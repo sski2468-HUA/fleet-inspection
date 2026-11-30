@@ -1783,7 +1783,7 @@ function exportAllXlsx(){
   // ③ 優良案例
   const bestRows=[];
   groups.forEach(({r})=>(r.best||[]).forEach((b,i)=>{
-    const ps=b.target==="ship"?[{name:"船上作法（"+(b.people||"全船")+"）",rank:""}]:(b.persons&&b.persons.length)?b.persons:[{name:b.people||"",rank:b.rank||""}];
+    const ps=b.target==="ship"?[{name:"船上作法（"+(b.people||"全船")+"）",rank:""}].concat((b.persons||[]).filter(p=>p&&String(p.name||"").trim())):(b.persons&&b.persons.length)?b.persons:[{name:b.people||"",rank:b.rank||""}];
     bestRows.push(Object.assign(head(r),{"No.":i+1,"分類 Category":b.category||"","涉及人員":ps.map(p=>p.name).filter(Boolean).join("、"),"職務":ps.map(p=>p.rank).filter(Boolean).join("、"),"描述 Brief":b.brief||"","照片數":(b.photos||[]).length}));
   }));
   // ④ 缺失明細（含船上改善回報與審核狀態）
@@ -3655,7 +3655,8 @@ function addBest(){
 function bestPersons(x){if(!x.persons)x.persons=(x.people||x.rank)?[{name:x.people||"",rank:x.rank||""}]:[{name:"",rank:""}];return x.persons;}
 function syncBest(i){const x=cur.best[i],ps=bestPersons(x);
   /* 2026-11-27 優良案例不一定是人員：「船上作法」時獲評對象記為部門（沒填就是「全船」），人員欄不用 */
-  if(x.target==="ship"){x.people=String(x.dept||"").trim()||"全船";x.rank="";return;}
+  /* 2026-11-30 船上作法也可以選人員：人員另存 pnames／pranks，people 仍記部門（舊資料、匯入相容） */
+  if(x.target==="ship"){const nm=ps.filter(p=>String(p.name||"").trim());x.pnames=nm.map(p=>p.name.trim()).join("、");x.pranks=[...new Set(nm.map(p=>p.rank).filter(Boolean))].join("、");x.people=String(x.dept||"").trim()||"全船";x.rank="";return;}
   x.people=ps.map(p=>p.name.trim()).filter(Boolean).join("、");x.rank=[...new Set(ps.map(p=>p.rank).filter(Boolean))].join("、");}
 function setBestTarget(i,t){collect();const x=cur.best[i];x.target=t==="ship"?"ship":"person";syncBest(i);renderBest();}
 function setBP(i,j,f,v){bestPersons(cur.best[i])[j][f]=v;syncBest(i);}
@@ -5440,7 +5441,7 @@ body.iav-full #iaView{width:100%}body.iav-full .wrap{margin-right:0!important}
         <td>${E(td||"")}${tp?`<div class="nil" style="font-size:12px">${E(tp)}</div>`:""}<div style="font-size:12px">${E(d.category||"")}</div></td>
         <td>${T(d.finding)}${d.regRef?`<div class="nil" style="font-size:12px;margin-top:3px">法規：${E(d.regRef)}</div>`:""}${photos(d.photos)}${reply}</td>
         <td class="rk">${E(d.risk||"")}</td></tr>`;}).join("");
-    const best=(r.best||[]).map((b,i)=>{const ps=b.target==="ship"?[{name:"🚢 船上作法："+(b.people||"全船"),rank:""}]:(b.persons&&b.persons.length)?b.persons:[{name:b.people||"",rank:b.rank||""}];
+    const best=(r.best||[]).map((b,i)=>{const ps=b.target==="ship"?[{name:"🚢 船上作法："+(b.people||"全船"),rank:""}].concat((b.persons||[]).filter(p=>p&&String(p.name||"").trim())):(b.persons&&b.persons.length)?b.persons:[{name:b.people||"",rank:b.rank||""}];
       return `<tr><td>${i+1}</td><td>${E(b.category||"")}</td><td>${T(b.brief)}${photos(b.photos)}</td><td>${ps.map(p=>E((p.name||"")+(p.rank?"（"+p.rank+"）":""))).join("<br>")}</td></tr>`;}).join("");
     const sugg=(r.sugg||[]).filter(s=>s.situation||s.suggestion).map((s,i)=>`<tr><td>${i+1}</td><td>${T(s.situation)}</td><td>${T(s.suggestion)}</td><td>${E((s.depts||[]).join("、"))}</td></tr>`).join("");
     return {t:`👁 ${E(ship)}　${E(sl(r.dateFrom))}${r.dateTo&&r.dateTo!==r.dateFrom?"～"+E(sl(r.dateTo)):""}`,s:`${E(types||"（未選檢查種類）")}　｜　${E(insp||"（未填檢查人）")}　｜　${E(r.psn||"")}`,
@@ -5793,8 +5794,8 @@ body.iav-full #iaView{width:100%}body.iav-full .wrap{margin-right:0!important}
     return `<div class="xb ${ok?"ok":"todo"}" id="best-${i}"><div class="xno"><i class="${ok?"ok":""}"></i>${i+1}</div>
       <div class="xc"><input type="text" value="${esc(x.category||"")}" placeholder="分類，例：壓載水管理" oninput="setB(${i},'category',this.value)"></div>
       <div class="xc"><div class="xseg">${[["person","👤 人員"],["ship","🚢 船上作法"]].map(([v,l])=>`<button type="button" class="${(ship?"ship":"person")===v?"on":""}" onclick="iaxBT(${i},'${v}')">${l}</button>`).join("")}</div>
-        ${ship?`<input type="text" value="${esc(x.dept||"")}" placeholder="相關部門（不填＝全船）" oninput="setB(${i},'dept',this.value);syncBest(${i})">`
-        :bestPersons(x).map((p,j)=>`<div class="xp"><input type="text" value="${esc(p.name)}" placeholder="姓名" oninput="setBP(${i},${j},'name',this.value)">${rankSelect(p.rank,`setBP(${i},${j},'rank',this.value)`)}<button type="button" class="btn sm" title="移除這位" onclick="delBP(${i},${j})">×</button></div>`).join("")+`<button type="button" class="btn sm" style="align-self:flex-start" onclick="addBP(${i})">＋ 人員</button>`}</div>
+        ${ship?`<input type="text" value="${esc(x.dept||"")}" placeholder="相關部門（不填＝全船）" oninput="setB(${i},'dept',this.value);syncBest(${i})">`:""}
+        ${bestPersons(x).map((p,j)=>`<div class="xp"><input type="text" value="${esc(p.name)}" placeholder="姓名" oninput="setBP(${i},${j},'name',this.value)">${rankSelect(p.rank,`setBP(${i},${j},'rank',this.value)`)}<button type="button" class="btn sm" title="移除這位" onclick="delBP(${i},${j})">×</button></div>`).join("")+`<button type="button" class="btn sm" style="align-self:flex-start" onclick="addBP(${i})">＋ 人員</button>`}</div>
       <div class="xc"><textarea class="xf" placeholder="描述 Brief（必填）" oninput="setB(${i},'brief',this.value);iaxGrow(this)">${esc(x.brief||"")}</textarea></div>
       <div class="xc xphc">${phList(x.photos||[],k=>`delPhoto('best',${i},${k})`,`addPhotos('best',${i},this,0)`)}</div>
       <button type="button" class="btn sm danger xdel" title="刪除這筆" onclick="delBest(${i})">✕</button></div>`;}

@@ -33076,7 +33076,7 @@ const IntAuditQueue={
       const payload=Object.assign({ship:r.ship,date,ym,itype:(r.types||[]).map(k=>k==="ISPS Audit"?"ISPS INTERNAL AUDIT":k).join("、"),code:"",item:b.category||"",comment:b.brief||"",rank:b.rank||"",person:b.people||""},meta);
       const ex=b.importedPosId!=null?App.sirePos.find(x=>String(x.id)===String(b.importedPosId)):null;
       /* 2026-11-27 船上優良作法：內部檢查登錄的優良案例選「船上作法」→ 正面評價 kind:"practice"（類別自動判斷，主系統改過就保留；分享設定不動） */
-      if(b.target==="ship"){payload.kind="practice";payload.rank="";payload.person="";payload.dept=b.dept||"";if(!(ex&&ex.pcat))payload.pcat=(typeof SPract!=="undefined")?SPract.guess((b.category||"")+" "+(b.brief||"")):"其他";}
+      if(b.target==="ship"){payload.kind="practice";payload.rank=b.pranks||"";payload.person=b.pnames||""; /* 2026-11-30 船上作法也可帶人員 */payload.dept=b.dept||"";if(!(ex&&ex.pcat))payload.pcat=(typeof SPract!=="undefined")?SPract.guess((b.category||"")+" "+(b.brief||"")):"其他";}
       else if(ex&&ex.kind==="practice"){delete ex.kind;delete ex.pcat;delete ex.dept;}
       if(ex){Object.assign(ex,payload);pUpd++;}
       else{const pid=(typeof SirePos!=="undefined")?SirePos.nextId():(App.sirePos.reduce((m,x)=>Math.max(m,+x.id||0),0)+1);
@@ -48819,6 +48819,8 @@ function airMergeReports(d,insp){
    一筆正面評價可以是「👤 人員表現」或「🚢 船上作法」。船上作法存在同一個 App.sirePos，多幾個欄位：
    kind:"practice"、pcat（類別）、dept（相關部門，空白＝全船）、share（分享給船隊）、showShip（分享時顯示船名）、sharedAt。
    人員欄位（rank／person）留空。內部檢查登錄的優良案例選「船上作法」的，匯入時自動帶成這種。 */
+/* 2026-11-30 使用者：「船上優良作法」先取消、之後重新規劃 → 主系統的對象切換、船上作法欄位、分享給船隊全部不顯示（資料保留，改回 false 即恢復） */
+window.SPRACT_OFF=true;
 const SPract={
   CATS:["安全作業","消防與救生","環保與污染防止","設備保養","航行與駕駛台","文件與紀錄","船員管理與訓練","生活與衛生","其他"],
   KW:[["消防與救生",/消防|滅火|救生|演習|演練|火警|fire|life/i],["環保與污染防止",/壓載|垃圾|油污|環保|排放|marpol|ballast|garbage|oil record/i],["航行與駕駛台",/航行|駕駛台|航儀|航程|ecdis|雷達|bridge|passage/i],
@@ -48830,7 +48832,7 @@ const SPract={
   st:{kind:"person",pcat:"",dept:"",share:false,showShip:true}
 };
 (function(){
-  if(typeof SirePos==="undefined")return;
+  if(typeof SirePos==="undefined"||window.SPRACT_OFF)return;
   function injectSeg(){const fb=$("#sire-filterbar");if(!fb||$("#sp-kseg"))return;
     const w=document.createElement("span");w.id="sp-kseg";w.style.cssText="display:inline-flex;align-items:center;gap:4px";
     w.innerHTML=`<span class="lbl" style="font-size:11px;font-weight:700;color:var(--ink-3);letter-spacing:1px;margin-left:8px">對象</span><span class="sp-kseg">${[["","全部"],["person","👤 人員"],["practice","🚢 船上作法"]].map(([k,l])=>`<button type="button" data-spk="${k}" class="${SPract.kf===k?"on":""}">${l}</button>`).join("")}</span>`;
