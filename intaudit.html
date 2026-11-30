@@ -6358,8 +6358,8 @@ body.iaemb #btnRescueImport{display:none!important}
 </script>
 <style id="iax-rv-css">
 /* ════ 前往審核：右邊審核視窗（2026-11-30，依「模擬_前往審核_右分割」）════ */
-body.iarv-on{padding-right:min(58vw,900px)}
-#iaRv{position:fixed;top:0;right:0;bottom:0;width:min(58vw,900px);z-index:900;background:#fff;border-left:1px solid var(--line);box-shadow:-8px 0 24px rgba(20,35,50,.14);display:flex;flex-direction:column}
+body.iarv-on{padding-right:var(--iarv-w,min(58vw,900px))}
+#iaRv{position:fixed;top:0;right:0;bottom:0;width:var(--iarv-w,min(58vw,900px));z-index:900;background:#fff;border-left:1px solid var(--line);box-shadow:-8px 0 24px rgba(20,35,50,.14);display:flex;flex-direction:column}
 #iaRv .rvh{padding:12px 16px;border-bottom:1px solid var(--line);display:flex;gap:10px;align-items:flex-start}
 #iaRv .rvh h2{margin:0;font-size:17px;color:var(--navy);line-height:1.35}
 #iaRv .rvh .meta{font-size:12.5px;color:var(--ink-2);margin-top:3px;line-height:1.5}
@@ -6382,7 +6382,7 @@ body.iarv-on{padding-right:min(58vw,900px)}
 #iaRv .rvf{padding:10px 16px;border-top:1px solid var(--line);display:flex;gap:10px;align-items:center;flex-wrap:wrap;font-size:12.5px;color:var(--ink-2)}
 #iaRv .rvf a{color:#2f6fb0;cursor:pointer;margin-left:auto}
 #iaRv .alldone{text-align:center;padding:34px 10px}#iaRv .alldone div{font-size:34px}
-@media(max-width:1100px){body.iarv-on{padding-right:0}#iaRv{width:min(78vw,900px)}}
+@media(max-width:1100px){body.iarv-on{padding-right:0}#iaRv{width:var(--iarv-w,min(78vw,900px))}}
 @media(max-width:767px){#iaRv{width:100%;border-left:0}#iaRv .cmp{grid-template-columns:1fr}#iaRv .rvh{padding:10px 12px}#iaRv .rvb{padding:10px 12px}}
 
 /* ════ 缺失審核／追蹤 上方整理（2026-11-30）════ */
@@ -6536,6 +6536,51 @@ body.iaemb.ia-sugg #suggPage{margin-top:6px}
   if(window.__iaSuggCtx)return;
   ["showHome","showList","showTrack","showYear","showSugg"].forEach(n=>{const f=window[n];if(typeof f!=="function")return;
     window[n]=function(){try{sessionStorage.setItem("ia_last_page",n);}catch(e){}return f.apply(this,arguments);};});
+})();
+</script>
+<script>
+/* 2026-11-30 新增的登錄單：還沒按過「💾 儲存草稿」／送出就按「取消」→ 不留草稿。
+   自動儲存或「儲存並前往下一步」已經先存上雲端的那一份，取消時一併刪掉；編輯既有的登錄單照原本流程。 */
+(function(){
+  let fresh=false;
+  const wrap=(n,fn)=>{const f=window[n];if(typeof f!=="function")return;window[n]=function(){fn();return f.apply(this,arguments);};};
+  wrap("newForm",()=>{fresh=true;});
+  wrap("editRec",()=>{fresh=false;});
+  wrap("saveDraft",()=>{fresh=false;});
+  wrap("submitForm",()=>{fresh=false;});
+  const _cancel=window.cancelForm;
+  window.cancelForm=async function(){
+    if(!fresh||!cur||cur.draft===false)return _cancel.apply(this,arguments);
+    try{collect();}catch(e){}
+    const typed=!!(cur.ship||cur.inspector||cur.overall||(cur.defs||[]).length||(cur.best||[]).length||(cur.sugg||[]).length);
+    if(typed&&!confirm("取消這張新的登錄單？\n\n取消後不會存成草稿，剛才填的內容會清掉。\n（要保留請按「💾 儲存草稿」）"))return;
+    try{stopAutoSave();}catch(e){}
+    const id=cur.id;fresh=false;
+    if(id!=null&&Store.rows.some(r=>r.id===id)){await Store.remove(id);try{IALog.log("取消","登錄單","新登錄單按取消，不留草稿");}catch(e){}}
+    cur=blank();showList();toast("已取消，這張登錄單沒有存成草稿");
+  };
+})();
+</script>
+<style id="iarv-drag-css">/* 2026-11-30 右邊審核視窗：左緣可拖拉調整寬度（滑鼠、觸控都可；雙擊回預設） */
+#iaRvDrag{position:absolute;left:-9px;top:0;bottom:0;width:18px;cursor:col-resize;z-index:5;touch-action:none}
+#iaRvDrag i{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:12px;height:64px;border-radius:6px;background:#9fb3c4;box-shadow:0 0 0 2px #fff,0 2px 6px rgba(20,40,60,.25)}
+#iaRvDrag i::before{content:"⋮⋮";position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);color:#fff;font-size:11px;letter-spacing:-3px;line-height:1}
+#iaRvDrag:hover i,#iaRvDrag.on i{background:#d97a2b}
+body.iarv-drg,body.iarv-drg *{cursor:col-resize!important;user-select:none!important}
+@media(max-width:767px){#iaRvDrag{display:none}}
+</style>
+<script>
+(function(){
+  try{const w=+localStorage.getItem("ia_rv_w");if(w)document.body.style.setProperty("--iarv-w",w+"px");}catch(e){}
+  function hook(){const p=document.getElementById("iaRv");if(!p||p.querySelector("#iaRvDrag"))return;
+    const h=document.createElement("div");h.id="iaRvDrag";h.title="拖拉調整左右寬度（雙擊回到預設）";h.innerHTML="<i></i>";p.appendChild(h);
+    h.addEventListener("pointerdown",e=>{if(e.button!==undefined&&e.button!==0)return;e.preventDefault();h.classList.add("on");document.body.classList.add("iarv-drg");try{h.setPointerCapture(e.pointerId);}catch(_){}
+      const mv=ev=>{const w=Math.round(Math.max(380,Math.min(innerWidth-280,innerWidth-ev.clientX)));document.body.style.setProperty("--iarv-w",w+"px");};
+      const up=()=>{h.removeEventListener("pointermove",mv);h.removeEventListener("pointerup",up);h.removeEventListener("pointercancel",up);h.classList.remove("on");document.body.classList.remove("iarv-drg");
+        const v=parseInt(document.body.style.getPropertyValue("--iarv-w"));try{if(v)localStorage.setItem("ia_rv_w",v);}catch(e){}};
+      h.addEventListener("pointermove",mv);h.addEventListener("pointerup",up);h.addEventListener("pointercancel",up);});
+    h.addEventListener("dblclick",()=>{document.body.style.removeProperty("--iarv-w");try{localStorage.removeItem("ia_rv_w");}catch(e){}});}
+  if(window.IARV){const _r=IARV.render;IARV.render=function(){const r=_r.apply(this,arguments);try{hook();}catch(e){}return r;};}
 })();
 </script>
 
