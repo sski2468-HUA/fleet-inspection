@@ -1,5 +1,32 @@
 <!DOCTYPE html>
 <html lang="zh-Hant">
+<script src="ship-busy.js"></script>
+<style id="boot-css">/* 2026-11-30 開啟時先蓋一層「系統載入中」，等登入視窗或首頁準備好才拿掉（不再先閃出「請先登入」的空首頁） */
+html.booting body>*:not(.gate-overlay):not(#shipBusy){visibility:hidden!important}
+html.booting,html.booting body{background:linear-gradient(135deg,#1c3a5e,#2f6690)!important;min-height:100vh}
+html.booting #shipBusy{background:transparent!important;backdrop-filter:none!important} /* 載入中用跳轉中的油輪動畫卡片 */</style>
+<script>/* 2026-11-30 載入畫面：油輪動畫卡片；等「登入視窗出現」或「登入後首頁真的畫好（不是請先登入）」才拿掉，最多 15 秒 */
+document.documentElement.classList.add("booting");
+(function(){
+  var t0=Date.now(),shown=false;
+  function vis(id){var e=document.getElementById(id);return !!e&&getComputedStyle(e).display!=="none";}
+  function homeReady(){
+    try{
+      if(typeof Role==="undefined"||!Role.cur)return false;
+      var empty=document.querySelectorAll(".hm-empty");
+      for(var i=0;i<empty.length;i++){if(/請先登入/.test(empty[i].textContent))return false;}
+      return !!document.querySelector("#home-body .hm-hello");
+    }catch(e){return false;}
+  }
+  function done(){document.documentElement.classList.remove("booting");if(shown&&window.ShipBusy)window.ShipBusy.hide();}
+  function chk(){
+    if(!shown&&window.ShipBusy){window.ShipBusy.show("系統載入中","請稍候");shown=true;}
+    if(vis("gateSite")||vis("gateIdentity")||homeReady()||Date.now()-t0>15000){done();return;}
+    setTimeout(chk,120);
+  }
+  chk();
+})();
+</script>
 <!-- ═══════════════════════════════════════════════════════════════════════
   v150（2026-07-04）改善紀錄：
   1. 併發覆蓋保護：自動同步／手動發布前比對雲端時間戳（_cloudSeen），
@@ -393,6 +420,7 @@
       已用模擬資料驗證：修正前匯出0筆，修正後正確匯出勾選的2筆。
 ═══════════════════════════════════════════════════════════════════════ -->
 <head>
+
 <meta charset="UTF-8">
 <script src="photo-cloud.js"></script>
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -2573,6 +2601,9 @@ body.tn header.topbar h2{font-size:17px}
 #dash-kpi{margin-bottom:16px}#dash-kpi .hm-sect{margin-top:0}
 /* 第 4 階段：嵌入頁 */
 .emb-bar{display:flex;gap:8px;align-items:center;justify-content:flex-end;margin:-4px 0 6px;flex-wrap:wrap}.emb-bar .hint{margin-right:auto}
+/* 2026-11-30 嵌入頁上方的「重新整理此頁／另開視窗」整列拿掉：統一在主系統裡操作，不另開視窗 */
+.emb-bar{display:none!important}
+.emb-bar{margin:-10px 0 2px!important;gap:6px!important;min-height:0}.emb-bar .hint{font-size:11px!important;line-height:1.2}.emb-bar .btn.sm{padding:1px 8px!important;font-size:11.5px!important;line-height:1.5!important;min-height:0!important;height:auto!important}
 .emb-frame{width:100%;border:0;border-radius:0;display:block;background:transparent;min-height:420px} /* 2026-11-24 嵌入頁不加框，看起來像主系統本來的頁面 */
 body:not(.emb-owner) .emb-bar{display:none!important} /* 「這一頁嵌在主系統裡…」只給 Owner 看 */
 @media (max-width:640px){.hm-g2{grid-template-columns:1fr}.hm-kpis{grid-template-columns:1fr 1fr 1fr}.hm-row{flex-wrap:wrap}}
@@ -2728,7 +2759,7 @@ https://github.com/nodeca/pako/blob/main/LICENSE
     <!-- ════════ 0. 首頁（2026-11-19 第 2 階段，依身分不同）════════ -->
     <section id="tab-home" class="tabpage show"><div id="home-body"><div style="padding:60px 20px;text-align:center;color:#6b7c88;font-size:15px">⏳ 資料載入中…</div></div></section>
     <!-- 2026-11-20 第 4 階段：內部檢查登錄／船舶訴求／PSC 熱區／分享自查彙整 嵌在主系統裡（同網域 iframe，登入共用） -->
-    <section id="tab-embed" class="tabpage"><div class="emb-bar"><span class="hint">這一頁嵌在主系統裡，資料和原本的頁面完全相同</span><button class="btn sm" onclick="Embed.reloadCur()" title="重新載入這一頁（還沒存的內容會不見）">🔄 重新整理此頁</button><button class="btn sm" onclick="Embed.popOut()" title="另開一個瀏覽器分頁開這一頁">↗ 另開視窗</button></div><div id="embed-body"></div></section>
+    <section id="tab-embed" class="tabpage"><div class="emb-bar"><span class="hint"></span><button class="btn sm" onclick="Embed.reloadCur()" title="重新載入這一頁（還沒存的內容會不見）">🔄 重新整理此頁</button><button class="btn sm" onclick="Embed.popOut()" title="另開一個瀏覽器分頁開這一頁">↗ 另開視窗</button></div><div id="embed-body"></div></section>
 
     <!-- ════════ 1. DASHBOARD ════════ -->
     <section id="tab-dash" class="tabpage">
@@ -3077,7 +3108,7 @@ https://github.com/nodeca/pako/blob/main/LICENSE
         <div class="card foldable" id="sp-card-type"><h3>各船型平均船齡<span class="fold-btn" onclick="CardFold.toggle('sp-card-type',()=>Sp.render())">▾ 收合</span></h3><div class="card-body"><div class="chartbox"><canvas id="ch-sp-type"></canvas></div></div></div>
       </div>
       <div class="card foldable" id="sp-card-ships" style="margin-bottom:14px">
-        <h3>各船船齡 <span class="hint" style="font-weight:400;margin-left:6px">紅＝高於篩選範圍平均</span><span class="fold-btn" onclick="CardFold.toggle('sp-card-ships',()=>Sp.render())">▾ 收合</span></h3>
+        <h3>各船船齡 <span class="hint" style="font-weight:400;margin-left:6px">深藍＝高於篩選範圍平均</span><span class="fold-btn" onclick="CardFold.toggle('sp-card-ships',()=>Sp.render())">▾ 收合</span></h3>
         <div class="card-body"><div class="chartbox" style="height:380px"><canvas id="ch-sp-ships"></canvas></div></div>
       </div>
       </div>
@@ -5002,7 +5033,10 @@ https://github.com/nodeca/pako/blob/main/LICENSE
         <style>
           #ig-page-execov .eo-chips{display:inline-flex;gap:6px;flex-wrap:wrap}
           #ig-page-execov .eo-grp{display:inline-flex;gap:5px;flex-wrap:wrap;align-items:center;padding:3px 6px;border-radius:10px;background:#f4f7f9}
-          #ig-page-execov .eo-gl{font-size:12px;font-weight:800;color:#52656f;cursor:pointer;padding:0 4px;white-space:nowrap}#ig-page-execov .eo-gl:hover{color:#1a4c75;text-decoration:underline}
+          #ig-page-execov .eo-gall{display:inline-flex;align-items:center;gap:5px;border:1.5px solid #1a4c75;border-radius:999px;padding:4px 11px;font-size:12.5px;font-weight:800;color:#1a4c75;background:#fff;cursor:pointer;margin:0;white-space:nowrap}
+          #ig-page-execov .eo-gall.on{background:#1a4c75;color:#fff}#ig-page-execov .eo-gall.part{background:#eef4fa}
+          #ig-page-execov .eo-gall input{width:14px;height:14px;margin:0;accent-color:#d97a2b}
+          #ig-page-execov .eo-gsep{width:1px;align-self:stretch;background:#cfd8e0;margin:2px 2px}
           #ig-page-execov .eo-pick{cursor:pointer;font-family:inherit;background:#fff;border:1.5px solid var(--line);border-radius:999px;padding:4px 12px;font-size:13px;color:var(--ink);margin:0 4px 4px 0;line-height:1.4}
           #ig-page-execov .eo-pick:hover{box-shadow:0 0 0 2px rgba(47,102,144,.18)}
           #ig-page-execov .eo-pick.on{background:#fff7e6;box-shadow:0 0 0 3px rgba(232,134,42,.35);font-weight:800}
@@ -5023,6 +5057,21 @@ https://github.com/nodeca/pako/blob/main/LICENSE
           .eot tr.noov td.sh{box-shadow:inset 4px 0 0 #d97a2b}
           .eot tr.noia.noov td.sh{box-shadow:inset 4px 0 0 #c0392b,inset 8px 0 0 #d97a2b}
           .eoe{display:block;border-radius:5px;padding:2px 5px;margin:2px 0;font-size:11.5px;line-height:1.35;white-space:nowrap;cursor:default}
+          /* 2026-11-30 月份總表：格子內文字自動換行、欄位不撐寬，盡量一個畫面看完 1～12 月 */
+          #eo-table:not(.eol){table-layout:fixed}
+          #eo-table:not(.eol) th{white-space:normal;line-height:1.25;padding:6px 3px}
+          #eo-table:not(.eol) th.sh{width:150px}
+          #eo-table:not(.eol) th.nc{width:44px;font-size:11.5px}
+          #eo-table:not(.eol) th.lc{width:92px;font-size:11.5px}
+          #eo-table:not(.eol) td{min-width:0}
+          #eo-table:not(.eol) td.sh{white-space:normal;min-width:0;line-height:1.3}
+          #eo-table:not(.eol) td.sh .en{display:block;margin-left:0}
+          #eo-table:not(.eol) td.n{min-width:0}
+          #eo-table .eod{display:none}
+          #eo-table:not(.eol) .eoe{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:11.5px;padding:2px 10px 2px 5px;position:relative;cursor:pointer}
+          #eo-table .eoe .eo-dot{position:absolute;top:4px;right:3px;width:6px;height:6px;border-radius:50%;background:#c0392b}
+          #eoPop{position:fixed;z-index:9000;background:#fff;border:1px solid #c9d5df;border-radius:8px;box-shadow:0 8px 22px rgba(20,40,60,.18);padding:8px 12px;font-size:12.5px;line-height:1.6;color:#1f2d3a;max-width:280px;display:none}
+          #eoPop b{color:#1a4c75}
           .eoe b{margin-right:3px}
           .eoe.audit{background:#efe6f7;color:#5b3290}.eoe.visit{background:#e4f1f2;color:#176670}.eoe.accompany{background:#fdeed9;color:#9a520c}.eoe.isps{background:#e8edf3;color:#34506e}.eoe.cross{background:#e3f3e8;color:#1f6f43}.eoe.psc{background:#e3f1f3;color:#1e7f8c}.eoe.sire{background:#f1eaf8;color:#7b4fa3}.eoe.cdi{background:#faf3df;color:#8a5f00}.eoe.rs{background:#fbeae7;color:#c0392b}.eoe.flag{background:#e7f0fa;color:#2e6db4}.eoe.term{background:#eef4e7;color:#5b7c3f}.eoe.oext{background:#eef2f4;color:#52656f}.eoe.ext{border-left:3px solid currentColor}
           #ig-page-execov .eo-vsw{display:inline-flex;border:1.5px solid #1a4c75;border-radius:7px;overflow:hidden}
@@ -13698,23 +13747,29 @@ const Sp={
     this.renderTable(rows);
   },
   drawCharts(rows,avg,byType){
+    /* 2026-11-30 圖表改素：單一主色（深藍），細長條、圓角，格線淡、圖例拿掉（標題已說明）；各船船齡只用深淺兩階藍分「高於／低於平均」 */
     const mk=(id,cfg)=>{if(typeof Chart==="undefined")return;if(this.charts[id])this.charts[id].destroy();const el=$("#"+id);if(!el)return;this.charts[id]=new Chart(el,cfg);};
-    const NAVY="#245d8a",ORANGE="#d97a2b",TEAL="#1e7f8c";
-    const base=()=>({responsive:true,maintainAspectRatio:false,plugins:{legend:{labels:{boxWidth:12,font:{size:11}}}}});
+    const NAVY="#1a4c75",LIGHT="#a9c0d4",GRID="#eef2f5",TICK="#6b7c8c";
+    const ax=(o)=>Object.assign({grid:{color:GRID,drawTicks:false},border:{display:false},ticks:{color:TICK,font:{size:11},padding:6}},o||{});
+    const base=(extra)=>Object.assign({responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false},tooltip:{backgroundColor:"#1f2d3a",padding:8,displayColors:false}},
+      scales:{x:ax({grid:{display:false}}),y:ax({beginAtZero:true,ticks:{color:TICK,font:{size:11},padding:6,precision:0}})}},extra||{});
+    const bar={borderRadius:4,borderSkipped:"start",maxBarThickness:44,categoryPercentage:.7,barPercentage:.85};
     // 船齡分布
-    const bins=["0–5","5–10","10–15","15–20","20+"],bc=[0,0,0,0,0];
+    const bins=["0–5 年","5–10 年","10–15 年","15–20 年","20 年以上"],bc=[0,0,0,0,0];
     rows.forEach(s=>{const a=this.ageOf(s);if(a==null)return;bc[a<5?0:a<10?1:a<15?2:a<20?3:4]++;});
-    mk("ch-sp-hist",{type:"bar",data:{labels:bins,datasets:[{label:"艘數",data:bc,backgroundColor:[TEAL,TEAL,ORANGE,ORANGE,"#c0392b"]}]},options:base()});
+    mk("ch-sp-hist",{type:"bar",data:{labels:bins,datasets:[Object.assign({label:"艘數",data:bc,backgroundColor:NAVY},bar)]},
+      options:base({plugins:{legend:{display:false},tooltip:{displayColors:false,callbacks:{label:c=>`${c.parsed.y} 艘`}}}})});
     // 各船型平均
-    const tk=Object.keys(byType).sort();
-    mk("ch-sp-type",{type:"bar",data:{labels:tk,datasets:[{label:"平均船齡（年）",data:tk.map(t=>+(byType[t].reduce((a,b)=>a+b,0)/byType[t].length).toFixed(1)),backgroundColor:NAVY}]},options:base()});
+    const tk=Object.keys(byType).sort(),VT={bulk:"散裝",tanker:"油輪"};
+    mk("ch-sp-type",{type:"bar",data:{labels:tk.map(t=>VT[t]||t),datasets:[Object.assign({label:"平均船齡",data:tk.map(t=>+(byType[t].reduce((a,b)=>a+b,0)/byType[t].length).toFixed(1)),backgroundColor:NAVY},bar,{maxBarThickness:56})]},
+      options:base({plugins:{legend:{display:false},tooltip:{displayColors:false,callbacks:{label:c=>`平均 ${c.parsed.y} 年`}}},scales:{x:ax({grid:{display:false}}),y:ax({beginAtZero:true,ticks:{color:TICK,font:{size:11},padding:6,callback:v=>v+" 年"}})}})});
     // 各船船齡
     const sk=rows.map(s=>[s.code,this.ageOf(s),s.vtype]).filter(x=>x[1]!=null).sort((a,b)=>b[1]-a[1]);
     mk("ch-sp-ships",{type:"bar",
-      data:{labels:sk.map(x=>x[0]),datasets:[{label:`船齡（平均 ${avg} 年）`,data:sk.map(x=>x[1]),backgroundColor:sk.map(x=>x[1]>avg?"#c0392b":(x[2]==="bulk"?TEAL:NAVY))}]},
+      data:{labels:sk.map(x=>x[0]),datasets:[{label:"船齡",data:sk.map(x=>x[1]),backgroundColor:sk.map(x=>x[1]>avg?NAVY:LIGHT),borderRadius:3,borderSkipped:"start",barPercentage:.7,categoryPercentage:.9}]},
       options:{responsive:true,maintainAspectRatio:false,indexAxis:"y",
-        plugins:{legend:{labels:{boxWidth:12,font:{size:11}}}},
-        scales:{x:{beginAtZero:true},y:{ticks:{autoSkip:false,font:{size:10}}}}}});
+        plugins:{legend:{display:false},tooltip:{backgroundColor:"#1f2d3a",displayColors:false,callbacks:{label:c=>`${c.parsed.x} 年（平均 ${avg} 年）`}}},
+        scales:{x:ax({beginAtZero:true,ticks:{color:TICK,font:{size:11},callback:v=>v+" 年"}}),y:ax({grid:{display:false},ticks:{autoSkip:false,color:TICK,font:{size:10}}})}}});
   },
   renderTable(rows){
     const k=this.sortKey,asc=this.sortAsc?1:-1;
@@ -15580,6 +15635,7 @@ if(typeof Dash!=="undefined"&&Dash.render&&!Dash._hmWrap){const _dr=Dash.render;
 const Embed={
   PAGES:{
     ia:{file:"intaudit.html",t:["🛠 內部檢查登錄","督導、稽核員上船檢查建檔；缺失審核／追蹤；年度檢查一覽"]},
+    iasugg:{file:"intaudit.html",t:["📌 船舶訴求","船上提出的訴求／建議：承辦、回覆、進一步動作"]}, // 2026-11-30 船舶訴求自己一個框框，不跟內部檢查登錄共用（共用時切換會停在錯的畫面）
     psc:{file:"psc-analysis.html",t:["⚓ PSC 檢查熱區","各港口／國家 PSC 檢查與缺失熱區分析"]},
     scs:{file:"selfcheck-share-summary.html",t:["📢 分享自查彙整","各船自查填答進度、需提醒的船舶、新建自訂自查"],host:"self"} // 嵌在「船舶自查 → 分享缺失自查」子標籤裡
   },
@@ -15587,7 +15643,7 @@ const Embed={
   EXT:{
     __intaudit_new__:["ia",null,"","__intaudit_new__"],
     __intaudit__:["ia","showTrack","?review=1","__intaudit_new__"],
-    __intaudit_sugg__:["ia","showSugg","?sugg=1","__intaudit_sugg__",["📌 船舶訴求","船上提出的訴求／建議：承辦、回覆、進一步動作"]],
+    __intaudit_sugg__:["iasugg",null,"?sugg=1","__intaudit_sugg__",["📌 船舶訴求","船上提出的訴求／建議：承辦、回覆、進一步動作"]],
     __psc_analysis__:["psc",null,"","__psc_analysis__"],
     __selfcheck_share_summary__:["scs",null,"","t:self"]
   },
@@ -15600,6 +15656,7 @@ const Embed={
     if(key==="ia"&&document.body.classList.contains("tn")&&!/#/.test(m[2]||"")){const q0=m[2]||"";this.fromExternal(/sugg=1/.test(q0)?"__intaudit_sugg__":/review=1/.test(q0)?"__intaudit__":"__intaudit_new__");return;}
     if(!key||!document.body.classList.contains("tn")){window.open(path,"_blank");return;}
     const rest=m[2]||"";const q=(rest.match(/^\?[^#]*/)||[""])[0],h=(rest.match(/#.*$/)||[""])[0];
+    if(key==="ia"&&/sugg=1/.test(q)){this.open("iasugg",{q,hash:h,reload:true,x:"__intaudit_sugg__",t:this.PAGES.iasugg.t});return;} // 2026-11-30 訴求用自己的框框
     this.open(key,{q,hash:h,reload:!!(q||h),x:key==="ia"?(/sugg=1/.test(q)?"__intaudit_sugg__":"__intaudit_new__"):key==="psc"?"__psc_analysis__":"t:self"});
   },
   open(key,o){
@@ -15619,7 +15676,7 @@ const Embed={
     }else if(o.fn){
       // 頁面已經開著：直接叫它切到指定畫面（例如 intaudit 的 showSugg／showTrack），不重新載入
       try{const w=f.contentWindow;if(w&&typeof w.leaveFormGuard==="function")w.leaveFormGuard(w[o.fn]);else if(w&&typeof w[o.fn]==="function")w[o.fn]();}catch(e){console.warn("Embed fn",e);}
-    }
+        }
     Object.values(this.frames).forEach(x=>x.style.display=x===f?"":"none");
     const pt=document.getElementById("pageTitle"),ps=document.getElementById("pageSub");
     const TT=o.t||P.t;if(pt)pt.textContent=TT[0];if(ps)ps.textContent=TT[1];
@@ -20829,7 +20886,10 @@ const ExecOverview={
     set("#eo-insp","全部檢查人",[...new Set(all.flatMap(e=>this.names(e.insp)))].sort());
     const col={audit:"#5b3290",visit:"#176670",cross:"#1f6f43",accompany:"#9a520c",isps:"#34506e",psc:"#1e7f8c",sire:"#7b4fa3",cdi:"#8a5f00",rs:"#c0392b",flag:"#2e6db4",term:"#5b7c3f",oext:"#52656f"};
     const chipOf=t=>`<label class="${this.on.has(t.k)?"on":""}" style="color:${col[t.k]}"><input type="checkbox" ${this.on.has(t.k)?"checked":""} onchange="ExecOverview.toggle('${t.k}',this.checked)">${t.t}</label>`;
-    const grp=(g,lbl,L)=>{const all=L.every(t=>this.on.has(t.k));return `<span class="eo-grp"><a class="eo-gl" title="${all?"全部取消":"全部勾選"}" onclick="ExecOverview.setGroup('${g}',${!all})">${lbl}${all?" ✓":""}</a>${L.map(chipOf).join("")}</span>`;};
+    const grp=(g,lbl,L)=>{const n=L.filter(t=>this.on.has(t.k)).length,all=n===L.length;
+      /* 2026-11-30 「全選內部／全選外部」做成明顯的勾選按鈕：全勾＝✓，勾一部分＝－，都沒勾＝空 */
+      return `<span class="eo-grp"><label class="eo-gall ${all?"on":n?"part":""}" title="${all?"按一下全部取消":"按一下全部勾選"}"><input type="checkbox" ${all?"checked":""} data-part="${n&&!all?1:""}" onchange="ExecOverview.setGroup('${g}',this.checked)">全選${lbl}</label><span class="eo-gsep"></span>${L.map(chipOf).join("")}</span>`;};
+    setTimeout(()=>document.querySelectorAll('#eo-types input[data-part="1"]').forEach(i=>i.indeterminate=true),0);
     $("#eo-types").innerHTML=grp("int","內部",this.TYPES.filter(t=>!t.ext))+grp("ext","外部",this.EXT);
     if(0)$("#eo-types").innerHTML=this.TYPES.map(t=>`<label class="${this.on.has(t.k)?"on":""}" style="color:${col[t.k]}"><input type="checkbox" ${this.on.has(t.k)?"checked":""} onchange="ExecOverview.toggle('${t.k}',this.checked)">${t.t}</label>`).join("");
   },
@@ -20855,10 +20915,14 @@ const ExecOverview={
     const tl=k=>this.TYPES.find(t=>t.k===k).t;
     $("#eo-table").classList.toggle("eol",this.view==="sup");
     if(this.view==="sup"){this.renderSup(rows,y,T,ov,iaShips);return;}
-    const head=`<thead><tr><th class="sh">船舶</th>${Array.from({length:12},(_,i)=>`<th class="${i+1===curM?"cur":""}">${i+1}月</th>`).join("")}${T.map(t=>`<th>${t.t}</th>`).join("")}<th>最近一次內稽<br><span style="font-weight:400;opacity:.85">最近訪船</span></th></tr></thead>`;
+    const head=`<thead><tr><th class="sh">船舶</th>${Array.from({length:12},(_,i)=>`<th class="${i+1===curM?"cur":""}">${i+1}月</th>`).join("")}${T.map(t=>`<th class="nc">${t.t}</th>`).join("")}<th class="lc">最近一次內稽<br><span style="font-weight:400;opacity:.85">最近訪船</span></th></tr></thead>`;
     const body=rows.map(s=>{
       const es=(by[s.code]||[]).sort((a,b)=>a.iso.localeCompare(b.iso)),noia=!iaShips.has(s.code);
-      const cells=Array.from({length:12},(_,i)=>`<td class="${i+1===curM?"cur":""}">${es.filter(e=>e.m===i+1).map(e=>`<span class="eoe ${e.k}${e.ext?" ext":""}" title="${esc(e.ext?e.src:tl(e.k))}｜${e.iso}｜${e.ext?"缺失 "+e.nd+" 項":esc(e.insp||"（未填檢查人）")}｜${esc(e.loc)}"><b>${esc(e.ext&&e.k==="oext"?e.src:tl(e.k))}</b>${e.m}/${e.d}<br>${this.cellTxt(e)}</span>`).join("")}</td>`).join("");
+      const cells=Array.from({length:12},(_,i)=>`<td class="${i+1===curM?"cur":""}">${es.filter(e=>e.m===i+1).map(e=>{
+        /* 2026-11-30 格子只寫「來源＋日期」；缺失數、檢查人、地點：滑鼠停留看提示，點一下跳小視窗（平板／手機用）。有缺失的外部檢查右上角一個紅點。列印時照樣印出明細（.eod） */
+        const lab=e.ext&&e.k==="oext"?String(e.src||"").replace(/^the\s+/i,"").replace(/\s+group$/i,""):({rs:"RS",term:"Term",cross:"交叉"}[e.k]||tl(e.k)); // 格子窄，長名稱用縮寫（提示裡寫全名）
+        const tip=`${e.ext?e.src:tl(e.k)}｜${e.iso}｜${e.ext?(e.nd?"缺失 "+e.nd+" 項":"零缺失"):"檢查人："+(e.insp||"（未填）")}${e.loc?"｜"+e.loc:""}`;
+        return `<span class="eoe ${e.k}${e.ext?" ext":""}" title="${esc(tip)}" data-tip="${esc(tip)}"><b>${esc(lab)}</b>${e.m}/${e.d}${e.ext&&e.nd?'<i class="eo-dot"></i>':""}<span class="eod"><br>${this.cellTxt(e)}</span></span>`;}).join("")}</td>`).join("");
       const noov=ov.noOV(s.code),late=!noov&&ov.late(s.code),lo=ov.last[s.code];
       const ovTag=noov?` <span class="eoe visit" style="display:inline-block;background:#fff1dc;color:#b5610f;margin:0 0 0 4px" title="本年度尚未訪船（交叉訪船不算）${lo?"；上次訪船 "+lo:""}">本年未訪船</span>`
         :late?` <span class="eoe visit" style="display:inline-block;background:#fff1dc;color:#b5610f;margin:0 0 0 4px" title="訪船每半年一次，至多超期 1 個月；上次訪船 ${lo}，已超過 7 個月">⏰ 逾7月未訪</span>`:"";
@@ -45418,7 +45482,7 @@ f();setInterval(f,3000);})();</script>
     if(tbar){tbar.classList.add("dfx-tabs");
       const old={};tbar.querySelectorAll(".df-tabbtn").forEach(b=>old[b.dataset.p]=b);
       ["view","list","listcompact","list3","edit"].forEach(k=>{if(old[k])old[k].style.setProperty("display","none","important");});
-      const T=[["x1","① 檢查結果","FINDINGS"],["x2","② 分類","CLASSIFICATION"],["x3","③ 對外回覆","OPERATOR RESPONSE"],["x4","④ 自訂列表","CUSTOM"]];
+      const T=[["x1","① 全部缺失","ALL FINDINGS"],["x2","② 分類","CLASSIFICATION"],["x3","③ 對外回覆","OPERATOR RESPONSE"],["x4","④ 自訂列表","CUSTOM"]];
       const frag=document.createDocumentFragment();
       T.forEach(([k,l,e])=>{const b=document.createElement("button");b.className="btn sm df-tabbtn dfx-t";b.dataset.p=k;b.innerHTML=`${l}<small>${e}</small>`;b.onclick=()=>DefsX.go(k);frag.appendChild(b);});
       const sp=document.createElement("span");sp.className="dfx-sep";frag.appendChild(sp);
@@ -45586,7 +45650,7 @@ f();setInterval(f,3000);})();</script>
       ["檢查員","Inspector",d=>`<td style="white-space:nowrap">${esc(d.inspector||"")}</td>`],["CODE","Ref.",d=>`<td class="cl-mono">${esc(d.code||"")}</td>`],["缺失內容","Finding",d=>`<td><div class="cl-det">${esc(d.detail||"")}</div></td>`],
       ["風險","Risk",d=>{const r=RK[String(d.risk)];return `<td>${r?`<span class="cl-rk ${r[1]}"><i></i>${r[0]}</span>`:""}</td>`;}],["須關注","Focus",d=>`<td>${d.ncFocus==="是"?'<span class="cl-fc">⚑ 須關注</span>':""}</td>`]],
     x2:null};
-  COLS.x2=[COLS.x1[0],COLS.x1[1],COLS.x1[4],COLS.x1[5],["問題別","Type",d=>`<td>${tags(d.ncProb)}</td>`],["大類","Category",d=>`<td>${tags(d.ncMain)}</td>`],["具體名稱","Item",d=>`<td>${tags(d.ncLeaf)}</td>`],["根因","Root Cause",d=>`<td>${tags(d.ncRoot)}</td>`],COLS.x1[6],COLS.x1[7]];
+  COLS.x2=[COLS.x1[0],COLS.x1[1],COLS.x1[2],COLS.x1[4],COLS.x1[5],["問題別","Type",d=>`<td>${tags(d.ncProb)}</td>`],["大類","Category",d=>`<td>${tags(d.ncMain)}</td>`],["具體名稱","Item",d=>`<td>${tags(d.ncLeaf)}</td>`],["根因","Root Cause",d=>`<td>${tags(d.ncRoot)}</td>`],COLS.x1[6],COLS.x1[7]];
   DefsX.renderClean=function(k){
     const box=$("#defs-page-reply");if(!box)return;
     const rows=Defs.filtered().slice().sort((a,b)=>String(normDateSlash(b.date)).localeCompare(String(normDateSlash(a.date)),undefined,{numeric:true}));
@@ -48392,7 +48456,7 @@ body.mob #spg-page-info>.filterbar.sp3-col>*:not(.lbl:first-child):not(.statline
     const extra=this.viewCols().filter(c=>!FIXED.includes(c.k));
     const so=(kk,t,cls)=>`<th class="sort ${cls||""}" onclick="Sp.sort('${kk}')">${t} ${this.sortKey===kk?(this.sortAsc?"▲":"▼"):""}</th>`;
     const thd=$("#sp-thead");
-    if(thd)thd.innerHTML=so("code","代碼")+so("zh","船名")+so("vtype","船型")+so("age","船齡")+so("imo","IMO","sp3-ht")+so("flag","船旗／船級","sp3-ht")+so("deckSup","督導","sp3-h2")+`<th>檢查燈號</th>`+
+    if(thd)thd.innerHTML=so("code","代碼")+so("zh","船名")+so("vtype","船型")+so("age","船齡")+so("imo","IMO","sp3-ht")+so("flag","船旗／船級","sp3-ht")+so("deckSup","督導","sp3-h2")+/* 2026-11-30 檢查燈號不顯示 */
       extra.map(c=>c.sort?so(c.k,esc(c.t),"sp3-h2"):`<th class="sp3-h2">${esc(c.t)}</th>`).join("")+`<th class="sp3-h2"></th>`;
     const ageH=s=>{const a=this.ageOf(s);return a==null?"—":`<div class="sp3-age ${a>=15?"old":""}"><i style="width:${Math.min(60,Math.round(a*2.2))}px"></i><span>${a}</span></div>`;};
     const cur=S3.cur,on=document.body.classList.contains("sp-on");
@@ -48400,12 +48464,12 @@ body.mob #spg-page-info>.filterbar.sp3-col>*:not(.lbl:first-child):not(.statline
       <td><b style="color:var(--navy)">${esc(s.code)}</b></td><td style="white-space:nowrap">${esc(s.zh||"")}<div class="sp3-en">${esc(s.name||"")}</div></td>
       <td><span class="sp3-tg ${esc(s.vtype||"other")}">${esc(vtl(s.vtype))}</span></td><td>${ageH(s)}</td>
       <td class="sp3-ht" style="font-family:var(--mono);font-size:12.5px">${esc(s.imo||"")}</td><td class="sp3-ht">${esc(s.flag||"")}<div class="sp3-en">${esc(s.cls||"")}</div></td>
-      <td class="sp3-ppl sp3-h2"><em>甲</em>${esc(s.deckSup||"—")}<br><em>機</em>${esc(s.engineSup||"—")}</td><td>${lightHtml(lights(s.code))}</td>
+      <td class="sp3-ppl sp3-h2"><em>甲</em>${esc(s.deckSup||"—")}<br><em>機</em>${esc(s.engineSup||"—")}</td>
       ${extra.map(c=>c.cell(s).replace(/^<td/,'<td class="sp3-h2"')).join("")}
-      <td class="sp3-h2"><button class="btn sm" onclick="Sp.openEdit('${esc(s.code)}')" title="編輯">✎</button></td></tr>`).join("")||`<tr><td colspan="9" class="hint" style="text-align:center;padding:18px">沒有符合條件的船舶</td></tr>`;
+      <td class="sp3-h2"><button class="btn sm" onclick="Sp.openEdit('${esc(s.code)}')" title="編輯">✎</button></td></tr>`).join("")||`<tr><td colspan="8" class="hint" style="text-align:center;padding:18px">沒有符合條件的船舶</td></tr>`;
     const mc=$("#sp3-mc");
     if(mc)mc.innerHTML=arr.map(s=>{const a=this.ageOf(s);return `<div class="sp3-mc ${on&&cur===s.code?"sp-cur":""}" data-sp3="${esc(s.code)}"><div class="n"><b>${esc(s.code)}</b>${esc(s.zh||s.name||"")}</div><div class="a ${a!=null&&a>=15?"old":""}">${a??"—"} 年</div>
-      <div class="m"><span class="sp3-tg ${esc(s.vtype||"other")}">${esc(vtl(s.vtype))}</span><span>${esc(s.deckSup||"—")}／${esc(s.engineSup||"—")}</span>${lightHtml(lights(s.code))}</div></div>`;}).join("")||`<div class="hint" style="padding:18px;text-align:center">沒有符合條件的船舶</div>`;
+      <div class="m"><span class="sp3-tg ${esc(s.vtype||"other")}">${esc(vtl(s.vtype))}</span><span>${esc(s.deckSup||"—")}／${esc(s.engineSup||"—")}{</span></div></div>`;}).join("")||`<div class="hint" style="padding:18px;text-align:center">沒有符合條件的船舶</div>`;
   };
   const _render=Sp.render;
   Sp.render=function(){try{layout();}catch(e){console.warn("sp3",e);}const r=_render.apply(this,arguments);
@@ -48977,5 +49041,24 @@ body.tn.sp-on table.cl-t.cl-x1 td:nth-child(6) .cl-det{max-width:none!important}
       const f=document.createElement("div");f.innerHTML=`<div class="iaq-fav"><b>★ 常用：</b>${[["toapply","待套用到缺失紀錄","or"],["pending","等待督導審核","pu"],["applied","已套用","gr"]].map(([k,l,c])=>`<button type="button" class="fc ${c} ${S.rk===k?"on":""} ${n[k]?"":"zero"}" data-rk="${k}"><b>${n[k]}</b><span>${l}</span></button>`).join("")}<button type="button" class="fc ${S.rk?"":"on"}" data-rk=""><b>${all.length}</b><span>全部</span></button><span style="flex:1"></span></div>`;
       const fav=f.firstChild;const w=ymPop((this.all||[]),()=>this.renderReplies());w.style.alignSelf="center";fav.appendChild(w);box.prepend(fav);
       fav.querySelectorAll("[data-rk]").forEach(b=>b.onclick=()=>{S.rk=b.dataset.rk;this.renderReplies();});}catch(e){console.warn("iaq replies",e);}return r;};
+})();
+</script>
+
+<script>
+/* 2026-11-30 執行情形一覽表：點格子裡的一筆，跳小視窗顯示來源、日期、缺失數／檢查人、地點（平板、手機沒有滑鼠停留提示） */
+(function(){
+  document.addEventListener("click",e=>{
+    const pop=document.getElementById("eoPop");
+    const it=e.target.closest&&e.target.closest("#eo-table .eoe[data-tip]");
+    if(!it){if(pop)pop.style.display="none";return;}
+    let p=pop;if(!p){p=document.createElement("div");p.id="eoPop";document.body.appendChild(p);}
+    const parts=it.dataset.tip.split("｜");
+    p.innerHTML=`<b>${esc(parts[0])}</b>　${esc(parts[1]||"")}`+parts.slice(2).map(s=>`<div>${esc(s)}</div>`).join("");
+    p.style.display="block";
+    const r=it.getBoundingClientRect(),w=p.offsetWidth,h=p.offsetHeight;
+    let x=Math.min(r.left,window.innerWidth-w-8),y=r.bottom+4;if(y+h>window.innerHeight-8)y=r.top-h-4;
+    p.style.left=Math.max(8,x)+"px";p.style.top=Math.max(8,y)+"px";
+  });
+  window.addEventListener("scroll",()=>{const p=document.getElementById("eoPop");if(p)p.style.display="none";},true);
 })();
 </script>

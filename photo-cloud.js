@@ -30,9 +30,10 @@ const PhotoCloud=(()=>{
     return JSON.parse(JSON.stringify(obj,(k,v)=>isEmbedded(v)?{name:v.name||"照片",pending:true}:v));
   }
   function pdfUrlFromSrc(s){const m=/#pdf=(.*)$/.exec(String(s||""));return m?decodeURIComponent(m[1]):"";}
-  async function uploadPdf(file){
+  async function uploadPdf(file,max){
     if(!cfg)throw new Error("PhotoCloud 尚未設定雲端連線");
-    if(file.size>PDF_MAX)throw new Error(`超過 5MB（${(file.size/1024/1024).toFixed(1)}MB），請壓縮或拆檔`);
+    const LIM=max||PDF_MAX; // 2026-11-27：檢附檢查報告可傳到 10MB（呼叫時帶 max），照片欄位的 PDF 仍維持 5MB
+    if(file.size>LIM)throw new Error(`超過 ${Math.round(LIM/1048576)}MB（${(file.size/1024/1024).toFixed(1)}MB），請壓縮或拆檔`);
     if(navigator.onLine===false)throw new Error("PDF 需連網上傳，請連上網路後再選一次");
     const hash=await sha256Hex(await file.arrayBuffer());
     const path=`p/${hash.slice(0,2)}/${hash}.pdf`;

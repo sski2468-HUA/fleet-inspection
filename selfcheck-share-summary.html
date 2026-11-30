@@ -5,7 +5,7 @@
    藏掉自己的大標題、「回主系統」按鈕；點到其他也已嵌入的頁面（內部檢查登錄、分享自查彙整、PSC 熱區）改由主系統切頁，
    不會在框框裡再開一層。直接開這個網址時（不在框框裡）完全照舊。 */
 (function(){var T=null;try{if(window.self!==window.top&&window.top.Embed)T=window.top;}catch(e){}
-  if(!T)return;document.documentElement.classList.add("emb");
+  if(!T){var inF=false;try{inF=window.self!==window.top;}catch(e){inF=true;}if(!inF)return;} /* 2026-11-30 讀不到主系統（例：本機檔案開啟）也照嵌入版面 */document.documentElement.classList.add("emb");
   /* 2026-11-24 看起來像主系統本來的頁面：只有 Owner 還看得到原本的深藍標題列（裡面有操作紀錄等管理功能） */
   try{var me=(T.Role&&T.Role.cur)||JSON.parse(localStorage.getItem("vsm_identity_v1"));if(me&&me.tier==="owner")document.documentElement.classList.add("emb-owner");}catch(e){}
   document.addEventListener("DOMContentLoaded",function(){var h=document.querySelector(".wrap>header");if(h&&h.parentNode)h.parentNode.appendChild(h);});
@@ -2332,9 +2332,12 @@ body.s3pk #scs3-peek{display:flex}body.s3pk .wrap{padding-right:min(480px,45vw)!
   window.__s3ship=code=>{
     const c=campaigns.find(x=>String(x.id)===String(S3.cur));if(!c)return;
     const r=allResponses.find(x=>String(x.campaign_id)===String(c.id)&&x.ship===code);
+    /* 2026-11-30 右邊分割也顯示「本船實際狀況」（it.note）；當事船、本船型不適用照實顯示，不再一律寫成「本輪無類似情形」 */
+    const note=it=>it.note?`\n<b>本船實際狀況：</b>${esc(it.note)}`:"";
     const ans=it=>{if(!it||!it.status||it.status==="pending")return `<span class="pd">未作答</span>`;
-      if(it.status==="similar")return `<span class="ng">⚠ 有類似問題／需處理</span>${it.closed?"（已結案）":"（未結案）"}${it.actual?`\n處理情形：${esc(it.actual)}`:""}${trackStr(it)?`\n追蹤：${esc(trackStr(it))}`:""}${it.trackDue?`　期限 ${esc(it.trackDue)}`:""}`;
-      return `<span class="ok">✓ 本輪無類似情形</span>${it.note?`\n${esc(it.note)}`:""}`;};
+      if(it.status==="similar"||it.status==="self")return `<span class="ng">⚠ ${it.status==="self"?"當事船":"有類似問題／需處理"}</span>${it.closed?"（已結案）":"（未結案）"}${note(it)}${it.actual?`\n<b>處理情形：</b>${esc(it.actual)}`:""}`+/* 2026-11-30 需追蹤的一律顯示追蹤方式、期限；還沒選就寫「尚未選擇」 */`\n<b>追蹤方式：</b>${trackStr(it)?esc(trackStr(it)):`<span class="pd">尚未選擇</span>`}　<b>追蹤期限：</b>${it.trackDue?esc(it.trackDue):`<span style="color:#8195a0">未設定</span>`}`;
+      if(it.status==="na")return `<span>➖ 本船型不適用</span>${note(it)}`;
+      return `<span class="ok">✓ 本輪無類似情形</span>${note(it)}`;};
     const items=(c.items||[]).map((q,i)=>{const it=r&&(r.items||[])[i];return `<div class="qa"><div class="q">第 ${i+1} 題　${esc(q.detail||[q.topic,q.key].filter(Boolean).join("：")||q.code||"")}</div><div class="a">${ans(it)}</div></div>`;}).join("");
     const open=r?(r.items||[]).filter(it=>it.status==="similar"&&!it.closed).length:0;
     const html=`<div class="s3p"><div class="meta">填寫人：${r?esc([r.checker_name,r.checker_title].filter(Boolean).join(" ")||"—"):"尚未開始"}${r?`　送出 ${r.submit_count||0} 次${r.submitted_at?"・最後 "+esc(shortDate(r.submitted_at)):""}`:""}</div>${items}</div>`;
@@ -2362,6 +2365,33 @@ body.s3pk #scs3-peek{display:flex}body.s3pk .wrap{padding-right:min(480px,45vw)!
     tabs();views();
   }
   if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",init);else init();
+})();
+</script>
+<style id="scs-emb-css">
+/* 2026-11-30 嵌在主系統時：深藍標題列整條藏起來（Owner 也一樣），管理功能收進分頁列右邊的「⋯」 */
+html.emb header{display:none!important}
+#scsMore{margin-left:auto;position:relative;display:none}
+html.emb #scsMore{display:inline-block}
+#scsMore>button{height:34px;min-width:40px;border:1px solid var(--line);background:#fff;border-radius:8px;font-size:16px;font-weight:800;color:var(--navy);cursor:pointer}
+#scsMore .pop{display:none;position:absolute;right:0;top:40px;z-index:50;background:#fff;border:1px solid var(--line);border-radius:10px;box-shadow:0 10px 26px rgba(20,35,50,.18);padding:6px;min-width:180px}
+#scsMore.open .pop{display:block}
+#scsMore .pop a,#scsMore .pop button{display:block;width:100%;text-align:left;border:0;background:none;padding:8px 10px;border-radius:6px;font:inherit;font-size:13.5px;color:var(--ink);text-decoration:none;cursor:pointer}
+#scsMore .pop a:hover,#scsMore .pop button:hover{background:#f1f4f7}
+</style>
+<script>
+(function(){
+  if(!document.documentElement.classList.contains("emb"))return;
+  function build(){const st=document.getElementById("subTabs");if(!st||document.getElementById("scsMore"))return;
+    const w=document.createElement("span");w.id="scsMore";w.innerHTML=`<button type="button" title="其他功能">⋯</button><div class="pop"></div>`;st.appendChild(w);
+    const pop=w.querySelector(".pop");
+    w.querySelector("button").onclick=e=>{e.stopPropagation();
+      const vis=id=>{const b=document.getElementById(id);return b&&b.style.display!=="none";};
+      pop.innerHTML=`<a href="selfcheck-share-guide.html" target="_blank" rel="noopener">📖 操作手冊</a>`+(vis("slogBtn")?`<button type="button" data-k="slog">📜 操作紀錄</button>`:"")+(vis("delPassBtn")?`<button type="button" data-k="pass">🔑 刪除密碼</button>`:"");
+      w.classList.toggle("open");};
+    pop.addEventListener("click",e=>{const b=e.target.closest("[data-k]");w.classList.remove("open");if(!b)return;
+      if(b.dataset.k==="slog")document.getElementById("slogBtn").click();if(b.dataset.k==="pass")document.getElementById("delPassBtn").click();});
+    document.addEventListener("click",()=>w.classList.remove("open"));}
+  if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",build);else build();
 })();
 </script>
 

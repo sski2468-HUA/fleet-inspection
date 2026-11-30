@@ -1,11 +1,13 @@
 <!DOCTYPE html>
 <html lang="zh-Hant">
 <head>
+<script src="ship-busy.js"></script>
+<script>window.__iaSuggCtx=/[?&]sugg=1/.test(location.search);</script>
 <script>/* 2026-11-20 第 4 階段：被嵌在主系統新版（index-v2 的 Embed）裡時，加 html.emb：
    藏掉自己的大標題、「回主系統」按鈕；點到其他也已嵌入的頁面（內部檢查登錄、分享自查彙整、PSC 熱區）改由主系統切頁，
    不會在框框裡再開一層。直接開這個網址時（不在框框裡）完全照舊。 */
 (function(){var T=null;try{if(window.self!==window.top&&window.top.Embed)T=window.top;}catch(e){}
-  if(!T)return;document.documentElement.classList.add("emb");
+  if(!T){var inF=false;try{inF=window.self!==window.top;}catch(e){inF=true;}if(!inF)return;} /* 2026-11-30 讀不到主系統（例：本機檔案開啟）也照嵌入版面 */document.documentElement.classList.add("emb");
   /* 2026-11-24 看起來像主系統本來的頁面：只有 Owner 還看得到原本的深藍標題列（裡面有操作紀錄等管理功能） */
   try{var me=(T.Role&&T.Role.cur)||JSON.parse(localStorage.getItem("vsm_identity_v1"));if(me&&me.tier==="owner")document.documentElement.classList.add("emb-owner");}catch(e){}
   document.addEventListener("DOMContentLoaded",function(){var h=document.querySelector(".wrap>header");if(h&&h.parentNode)h.parentNode.appendChild(h);});
@@ -279,6 +281,7 @@ th{background:#f0f3f5;font-size:13px;color:var(--ink-2)}
 .fchip.on{background:var(--navy);border-color:var(--navy);color:#fff}.fchip.on b{color:#fff}
 .modal{position:fixed;inset:0;background:rgba(15,30,45,.5);display:none;align-items:flex-start;justify-content:center;z-index:100;overflow:auto;padding:24px 10px}
 .modal .box{background:#fff;border-radius:10px;width:min(1440px,98vw);padding:18px 20px 22px;font-size:15px}
+.iadt{border-collapse:collapse;font-size:14px;min-width:680px}.iadt th{background:#eef3f7;text-align:left;padding:7px 8px;font-size:13px;white-space:nowrap}.iadt td{padding:7px 8px;border-bottom:1px solid #e3e9ef;vertical-align:top}
 .bt{table-layout:fixed;min-width:1280px}
 .ph.s,.ph.s img{width:48px;height:48px}.phadd.s{width:48px;height:48px;font-size:22px}
 .bt th{font-size:13px;padding:8px 8px;position:sticky;top:0}
@@ -502,7 +505,7 @@ th{background:#f0f3f5;font-size:13px;color:var(--ink-2)}
 
   <div class="toolbar">
     <!-- 2026-11-12 改版：首頁／檢查紀錄／缺失審核・追蹤（原缺失清單＋改善單審核合併）／訴求／分享自查／年度檢查一覽 -->
-    <button class="btn" id="btnHome" onclick="leaveFormGuard(showHome)">🏠 首頁</button>
+    <button class="btn" id="btnHome" onclick="leaveFormGuard(showHome)">📋 內檢總覽</button>
     <button class="btn primary" id="btnList" onclick="leaveFormGuard('list')">📋 檢查登錄單</button>
     <button class="btn" id="btnTrack" onclick="leaveFormGuard(showTrack)">✅ 缺失審核／追蹤<span class="n" id="btnReviewCount" style="display:none"></span></button>
     <button class="btn" id="btnReview" style="display:none" onclick="leaveFormGuard(showReview)">🔎 改善單審核清單（舊版）</button>
@@ -599,6 +602,7 @@ th{background:#f0f3f5;font-size:13px;color:var(--ink-2)}
         <input type="text" class="fq" id="fQ" placeholder="🔍 搜尋船名／檢查人／分類／缺失描述…" oninput="$('#stQ').value=this.value;renderList()">
         <span class="fsp"></span>
         <button class="btn sm" onclick="clearFilters()">清除篩選</button>
+        <button class="btn sm" id="iaDelBtn" style="display:none" onclick="IADel.open()" title="誤刪的登錄單／缺失（僅 Owner 可見，30 天內可還原）">🗑 已刪除<span id="iaDelN"></span></button>
         <button class="btn sm" onclick="reloadList()">🔄 重新整理</button>
         <button class="btn sm dark" onclick="exportAllXlsx()" title="把目前篩選出來的登錄紀錄完整匯出成一份 Excel（6 個分頁：基本資料／總體評價／優良案例／缺失明細／船舶訴求建議／發改善單）">⬇ 匯出 Excel</button>
       </div>
@@ -1779,7 +1783,7 @@ function exportAllXlsx(){
   // ③ 優良案例
   const bestRows=[];
   groups.forEach(({r})=>(r.best||[]).forEach((b,i)=>{
-    const ps=(b.persons&&b.persons.length)?b.persons:[{name:b.people||"",rank:b.rank||""}];
+    const ps=b.target==="ship"?[{name:"船上作法（"+(b.people||"全船")+"）",rank:""}]:(b.persons&&b.persons.length)?b.persons:[{name:b.people||"",rank:b.rank||""}];
     bestRows.push(Object.assign(head(r),{"No.":i+1,"分類 Category":b.category||"","涉及人員":ps.map(p=>p.name).filter(Boolean).join("、"),"職務":ps.map(p=>p.rank).filter(Boolean).join("、"),"描述 Brief":b.brief||"","照片數":(b.photos||[]).length}));
   }));
   // ④ 缺失明細（含船上改善回報與審核狀態）
@@ -1837,9 +1841,13 @@ async function delDefFromList(rid,i){
   const r=Store.rows.find(x=>x.id===rid);if(!r||!r.defs[i])return;
   const d=r.defs[i],key=d.uid?`${r.id}_${d.uid}`:null,rp=key?Store.replies[key]:null;
   const warn=(rp?"\n\n⚠ 船上已對這筆缺失回報過，回報內容會一併刪除。":"")+(r.imported?"\n\n⚠ 這張登錄單已匯入主系統，主系統裡的缺失紀錄不會被刪除。":"");
-  if(!confirm(`刪除這筆缺失？\n\n${d.category||""}：${String(d.finding||"").slice(0,60)}${warn}\n\n此動作無法復原。`))return;
+  if(!confirm(`刪除這筆缺失？\n\n${d.category||""}：${String(d.finding||"").slice(0,60)}${warn}\n\n刪除後 ${IADel.KEEP_DAYS} 天內，Owner 可從「🗑 已刪除」還原。`))return;
+  // 先放進「已刪除」清單（雲端），放不進去就不刪，避免誤刪救不回來
+  if(!await IADel.add({kind:"def",id:`${r.id}_${d.uid||("i"+i)}`,rid:r.id,idx:i,def:JSON.parse(JSON.stringify(d)),reply:rp?JSON.parse(JSON.stringify(rp)):null,
+    label:`${recLabel(r)}｜${d.category||""}：${String(d.finding||"").slice(0,60)}`}))return;
   const rec=JSON.parse(JSON.stringify(r));rec.defs.splice(i,1);rec.updatedAt=Date.now();
   const res=await Store.save(rec,Store.srvOf[rid]);
+  if(res.conflict||!res.ok){await IADel.drop(`${r.id}_${d.uid||("i"+i)}`);} // 沒刪成：把剛放進「已刪除」的那筆拿掉
   if(res.conflict){toast("⚠ 這張登錄單剛被其他人更新過，請按「🔄 重新整理」後再試一次",true);return;}
   if(res.ok){
     // ⚠ 原本刪缺失只提醒「回報內容會失去關聯」，卻沒有真的清掉 intaudit_replies 那一筆，
@@ -1964,7 +1972,105 @@ function renderList(){
   {const bar=$("#mySupBar"),on=mySupOnly&&mySupName();if(bar){bar.style.display=on?"":"none";if(on)bar.innerHTML=`<span>👤 目前只顯示<b>我督導的船</b>（${shownRecs.length} 張登錄單）</span><a onclick="toggleMySup()">✕ 看全部</a>`;}}
   updateReviewBadge();
 }
-async function delRec(id){if(!ownerOnly("刪除登錄單"))return;if(!confirm("確定刪除這張登錄單？此動作無法復原。"))return;const _r=Store.rows.find(x=>x.id===id);await Store.remove(id);IALog.log("刪除","登錄單",`${recLabel(_r)}（${((_r&&_r.defs)||[]).length} 筆缺失）`);renderList();}
+/* ══════ 已刪除（資源回收筒）2026-11-27 ══════
+   刪登錄單／刪缺失前，先把整份內容（含船上回報）放進 app_db「intaudit_deleted」；Owner／管理員可在
+   檢查登錄單頁「🗑 已刪除」查看、還原。超過 30 天的讀取時就不顯示，下次寫入清單時一併清掉。 */
+const IADel={
+  KEY:"intaudit_deleted",KEEP_DAYS:30,list:[],_loaded:false,_loading:null,
+  _fresh(p){const cut=Date.now()-this.KEEP_DAYS*86400000;return (Array.isArray(p)?p:[]).filter(x=>x&&x.id!=null&&(x.deletedAt||0)>=cut);},
+  async _fetchRaw(){const rows=await api(`app_db?select=payload&k=eq.${this.KEY}`);const p=rows&&rows[0]&&rows[0].payload;return Array.isArray(p)?p:[];},
+  async _write(list){
+    await api("app_db?on_conflict=k",{method:"POST",headers:H({"Prefer":"resolution=merge-duplicates,return=minimal"}),
+      body:JSON.stringify([{k:this.KEY,updated:Date.now(),by:(IAAuth.ident()||{}).name||"",payload:list}])});
+    this.list=list;
+  },
+  me(){return (IAAuth.ident()||{}).name||"";},
+  async load(){
+    if(Store.mode!=="cloud"||!IAAuth.canDelete())return;
+    if(this._loading)return this._loading;
+    this._loading=(async()=>{try{const raw=await this._fetchRaw(),fr=this._fresh(raw);this.list=fr;this._loaded=true;
+      if(fr.length!==raw.length)try{await this._write(fr);}catch(e){} // 超過 30 天的自動清除
+    }catch(e){console.warn("IADel.load",e);}finally{this._loading=null;}this.badge();})();
+    return this._loading;
+  },
+  /* 回傳 true＝已放進「已刪除」清單，可以繼續刪；false＝放不進去，不刪 */
+  async add(item){
+    if(Store.mode!=="cloud")return true; // 本機模式沒有雲端清單，照舊直接刪
+    item=Object.assign({},item,{deletedAt:Date.now(),deletedBy:this.me()});
+    try{const latest=this._fresh(await this._fetchRaw());await this._write(latest.filter(x=>String(x.id)!==String(item.id)).concat([item]));}
+    catch(e){toast("⚠ 沒有刪除：「已刪除」清單寫入雲端失敗（"+e.message+"），請確認網路後再試一次",true);return false;}
+    this.badge();return true;
+  },
+  async drop(id){try{const latest=this._fresh(await this._fetchRaw());await this._write(latest.filter(x=>String(x.id)!==String(id)));}catch(e){}this.badge();},
+  badge(){const b=$("#iaDelBtn");if(!b)return;const ok=IAAuth.canDelete()&&Store.mode==="cloud";b.style.display=ok?"":"none";
+    const n=$("#iaDelN");if(n)n.textContent=ok&&this.list.length?`（${this.list.length}）`:"";},
+  async restore(id){
+    if(!ownerOnly("還原"))return;
+    await this.load();const it=this.list.find(x=>String(x.id)===String(id));if(!it){toast("⚠ 找不到這筆（可能已經被還原或超過 30 天）",true);this.render();return;}
+    if(it.kind==="rec"){
+      if(Store.rows.some(r=>String(r.id)===String(it.rid))){toast("⚠ 這張登錄單目前還在清單裡，不用還原",true);return;}
+      const rec=Object.assign({},it.record,{id:it.rid});
+      const res=await Store.save(rec,null);if(!res||!res.ok)return;
+      for(const rp of (it.replies||[])){try{await api("intaudit_replies?on_conflict=id",{method:"POST",headers:H({"Prefer":"resolution=merge-duplicates,return=minimal"}),
+        body:JSON.stringify([{id:rp.id,record_id:rp.record_id,def_uid:rp.def_uid,status:rp.status,payload:rp.payload,updated_at:rp.updated_at||Date.now()}])});Store.replies[rp.id]=rp;}catch(e){toast("⚠ 船上回報有一筆還原失敗："+e.message,true);}}
+      try{MgrIA.split(Store.rows.find(r=>r.id===it.rid));}catch(e){}
+    }else{
+      const r=Store.rows.find(x=>String(x.id)===String(it.rid));
+      if(!r){toast("⚠ 這筆缺失所屬的登錄單已經不在了，請先還原那張登錄單",true);return;}
+      if(it.def.uid&&(r.defs||[]).some(d=>d.uid===it.def.uid)){toast("⚠ 這筆缺失目前還在登錄單裡，不用還原",true);return;}
+      let rec=JSON.parse(JSON.stringify(r));try{rec=MgrIA.merge(rec);}catch(e){}
+      rec.defs=rec.defs||[];rec.defs.splice(Math.min(it.idx==null?rec.defs.length:it.idx,rec.defs.length),0,it.def);rec.updatedAt=Date.now();
+      const res=await Store.save(rec,Store.srvOf[r.id]);
+      if(res.conflict){toast("⚠ 這張登錄單剛被其他人更新過，請按「🔄 重新整理」後再還原",true);return;}
+      if(!res.ok)return;
+      try{MgrIA.split(Store.rows.find(x=>x.id===r.id));}catch(e){}
+      if(it.reply){try{await api("intaudit_replies?on_conflict=id",{method:"POST",headers:H({"Prefer":"resolution=merge-duplicates,return=minimal"}),
+        body:JSON.stringify([{id:it.reply.id,record_id:it.reply.record_id,def_uid:it.reply.def_uid,status:it.reply.status,payload:it.reply.payload,updated_at:it.reply.updated_at||Date.now()}])});Store.replies[it.reply.id]=it.reply;}catch(e){toast("⚠ 船上回報還原失敗："+e.message,true);}}
+    }
+    await this.drop(id);
+    IALog.log("還原",it.kind==="rec"?"登錄單":"缺失",`${it.label}（原由 ${it.deletedBy||"—"} 刪除）`);
+    toast("✓ 已還原："+it.label);renderList();this.render();
+  },
+  async open(){
+    if(!ownerOnly("查看已刪除"))return;
+    let m=$("#iaDelModal");
+    if(!m){m=document.createElement("div");m.className="modal";m.id="iaDelModal";
+      m.addEventListener("click",e=>{if(e.target===m)m.style.display="none";});
+      m.innerHTML=`<div class="box" style="width:min(1000px,96vw)"><div style="display:flex;align-items:center;gap:8px;margin-bottom:6px"><h3 style="margin:0;color:var(--navy)">🗑 已刪除的登錄單／缺失</h3><span style="flex:1"></span><button class="btn sm" onclick="$('#iaDelModal').style.display='none'">✕ 關閉</button></div>
+        <div class="hint" style="margin-bottom:10px">刪掉的登錄單和缺失會在這裡保留 ${this.KEEP_DAYS} 天，只有 Owner／管理員看得到；誤刪按「↺ 還原」放回去（船上已回報的內容也一起還原）。超過 ${this.KEEP_DAYS} 天自動清除。</div><div id="iaDelBody"></div></div>`;
+      document.body.appendChild(m);}
+    m.style.display="flex";$("#iaDelBody").innerHTML='<p class="hint">讀取中…</p>';
+    await this.load();this.render();
+  },
+  render(){
+    const box=$("#iaDelBody");if(!box)return;
+    const L=this.list.slice().sort((a,b)=>b.deletedAt-a.deletedAt);
+    if(!L.length){box.innerHTML='<p class="hint" style="text-align:center;padding:16px">目前沒有已刪除的登錄單或缺失。</p>';return;}
+    const f=t=>new Date(t).toLocaleString("zh-TW",{hour12:false}),left=t=>Math.max(0,Math.ceil((t+this.KEEP_DAYS*86400000-Date.now())/86400000));
+    box.innerHTML=`<div style="overflow-x:auto"><table class="iadt" style="width:100%"><thead><tr><th style="width:70px">類型</th><th>內容</th><th style="width:90px">刪除者</th><th style="width:150px">刪除時間</th><th style="width:70px">剩餘</th><th style="width:150px"></th></tr></thead><tbody>${L.map(it=>`<tr>
+      <td><span class="tag" style="background:${it.kind==="rec"?"#e8eef5;color:#1a4c75":"#fdf0e3;color:#a85412"};border-radius:4px;padding:1px 6px;font-size:12px;font-weight:700">${it.kind==="rec"?"登錄單":"缺失"}</span></td>
+      <td>${esc(it.label||"")}${it.kind==="rec"&&(it.replies||[]).length?`<div class="hint">含船上回報 ${it.replies.length} 筆</div>`:it.reply?'<div class="hint">含船上回報</div>':""}</td>
+      <td>${esc(it.deletedBy||"—")}</td><td style="white-space:nowrap;font-size:12.5px">${esc(f(it.deletedAt))}</td><td style="white-space:nowrap">${left(it.deletedAt)} 天</td>
+      <td style="white-space:nowrap"><button class="btn sm" onclick="IADel.view('${esc(String(it.id))}')">👁 查看</button> <button class="btn sm dark" onclick="IADel.restore('${esc(String(it.id))}')">↺ 還原</button></td></tr>
+      <tr id="iadel-v-${esc(String(it.id))}" style="display:none"><td colspan="6"></td></tr>`).join("")}</tbody></table></div>`;
+  },
+  view(id){
+    const tr=document.getElementById("iadel-v-"+id);if(!tr)return;
+    if(tr.style.display!=="none"){tr.style.display="none";return;}
+    const it=this.list.find(x=>String(x.id)===String(id));if(!it)return;
+    const defs=it.kind==="rec"?((it.record||{}).defs||[]):[it.def];
+    tr.firstElementChild.innerHTML=`<div style="background:#f7f9fb;border-radius:8px;padding:10px 12px;font-size:13px;line-height:1.7">
+      ${it.kind==="rec"?`<div><b>檢查人：</b>${esc(inspList(it.record).join("、"))}　<b>地點：</b>${esc(it.record.psn||it.record.port||"")}</div>`:""}
+      ${defs.map((d,i)=>`<div style="margin-top:6px;padding:6px 8px;background:#fff;border:1px solid var(--line);border-radius:6px"><b>${i+1}. ${esc(d.category||"")}</b>${d.closeMode?`　<span class="hint">${esc(d.closeMode)}</span>`:""}<div style="white-space:pre-wrap">${esc(d.finding||"")}</div></div>`).join("")||'<div class="hint">（沒有缺失）</div>'}</div>`;
+    tr.style.display="";
+  }
+};
+{const _rl=renderList;renderList=function(){const r=_rl.apply(this,arguments);try{IADel.badge();if(!IADel._loaded&&!IADel._loading)IADel.load();}catch(e){}return r;};}
+async function delRec(id){if(!ownerOnly("刪除登錄單"))return;if(!confirm(`確定刪除這張登錄單？\n\n刪除後 ${IADel.KEEP_DAYS} 天內，Owner 可從「🗑 已刪除」還原；超過 ${IADel.KEEP_DAYS} 天自動清除。`))return;const _r=Store.rows.find(x=>x.id===id);
+  if(_r){const reps=Object.values(Store.replies).filter(x=>x&&String(x.record_id)===String(id)).map(x=>JSON.parse(JSON.stringify(x)));
+    let full=JSON.parse(JSON.stringify(_r));try{full=MgrIA.merge(full);}catch(e){}
+    if(!await IADel.add({kind:"rec",id:String(id),rid:id,record:full,replies:reps,srv:Store.srvOf[id]||null,label:`${recLabel(_r)}（${(full.defs||[]).length} 筆缺失）`}))return;}
+  await Store.remove(id);if(Store.rows.some(x=>x.id===id)){await IADel.drop(String(id));return;}IALog.log("刪除","登錄單",`${recLabel(_r)}（${((_r&&_r.defs)||[]).length} 筆缺失）`);renderList();}
 
 /* ══════════ 改善單審核清單：船上回報的改善內容在這裡由督導逐筆／批量審核結案 ══════════
    設計重點：審核（結案）這個判斷動作完全在這裡完成，直接把 intaudit_replies 這筆的 status
@@ -2449,7 +2555,7 @@ function showDraftNotice(r){
   $("#issueModalBody").innerHTML=`
     <div class="banner warn">這張登錄單還是<b>草稿</b>狀態，海技還看不到，也還不能發改善單給船上。</div>
     ${issues.length?`<p class="hint" style="margin:12px 0 4px"><b style="color:var(--bad)">還有 ${issues.length} 項沒填完：</b></p><ul style="margin:0 0 12px;padding-left:20px;line-height:1.9">${issues.map(x=>`<li>${esc(x)}</li>`).join("")}</ul>`:`<p class="hint" style="margin:12px 0">內容看起來都填好了，只是還沒按「🚀送出海技入系統」。</p>`}
-    <p class="hint" style="margin:0 0 14px">請按「✎編輯」打開，補齊後到「⑥下載/發改善單」按「🚀送出海技入系統」，才能發改善單。</p>
+    <p class="hint" style="margin:0 0 14px">請按「✎編輯」打開，補齊後到「⑦確認與送出」按「🚀送出海技入系統」，才能發改善單。</p>
     <div style="display:flex;gap:8px">
       <button class="btn primary" onclick="closeIssueModal();editRec(${r.id})">✎ 編輯這張單</button>
       <button class="btn" onclick="closeIssueModal()">知道了</button>
@@ -3259,7 +3365,7 @@ async function nextSec(){
   // 送出海技入系統」的單來說，等於每點一次「下一步」就把它悄悄改回草稿，就算完全沒改內容
   // 也一樣，使用者只是進來看一眼、按幾次下一步，回到清單卻發現已送出的單變成草稿。
   // 改成比照 autoSave() 同一套保護：已送出的單，「下一步」只單純換頁、不落地存檔；
-  // 真的要保留編輯內容，請在「⑥下載/發改善單」按「🚀送出海技入系統」正式重新送出。
+  // 真的要保留編輯內容，請在「⑦確認與送出」按「🚀送出海技入系統」正式重新送出。
   if(cur.draft===false){
     secTab=SECS[idx+1][0];
     renderSecTabs();
@@ -3372,7 +3478,7 @@ const snapNow=()=>{try{collect();return JSON.stringify(cur);}catch(e){return "";
 function setAutoState(msg,warn){const el=$("#autoState");if(!el)return;el.textContent=msg;el.style.color=warn?"#b5610f":"#2e8b57";}
 function startAutoSave(){
   stopAutoSave();lastSnap=snapNow();
-  setAutoState(cur.draft===false?"編輯已送出的登錄單：單純查看可直接離開；若有修改，請到「⑥下載/發改善單」按「🚀送出海技入系統」才會存檔":"",cur.draft===false);
+  setAutoState(cur.draft===false?"編輯已送出的登錄單：單純查看可直接離開；若有修改，請到「⑦確認與送出」按「🚀送出海技入系統」才會存檔":"",cur.draft===false);
   autoTimer=setInterval(autoSave,20000);
 }
 function stopAutoSave(){if(autoTimer){clearInterval(autoTimer);autoTimer=null;}}
@@ -3547,7 +3653,11 @@ function addBest(){
 }
 /* 涉及人員：可有多位（姓名＋職務）；people／rank 兩個字串欄位由 persons 自動彙整，匯入主系統與舊資料沿用 */
 function bestPersons(x){if(!x.persons)x.persons=(x.people||x.rank)?[{name:x.people||"",rank:x.rank||""}]:[{name:"",rank:""}];return x.persons;}
-function syncBest(i){const x=cur.best[i],ps=bestPersons(x);x.people=ps.map(p=>p.name.trim()).filter(Boolean).join("、");x.rank=[...new Set(ps.map(p=>p.rank).filter(Boolean))].join("、");}
+function syncBest(i){const x=cur.best[i],ps=bestPersons(x);
+  /* 2026-11-27 優良案例不一定是人員：「船上作法」時獲評對象記為部門（沒填就是「全船」），人員欄不用 */
+  if(x.target==="ship"){x.people=String(x.dept||"").trim()||"全船";x.rank="";return;}
+  x.people=ps.map(p=>p.name.trim()).filter(Boolean).join("、");x.rank=[...new Set(ps.map(p=>p.rank).filter(Boolean))].join("、");}
+function setBestTarget(i,t){collect();const x=cur.best[i];x.target=t==="ship"?"ship":"person";syncBest(i);renderBest();}
 function setBP(i,j,f,v){bestPersons(cur.best[i])[j][f]=v;syncBest(i);}
 function addBP(i){collect();bestPersons(cur.best[i]).push({name:"",rank:""});syncBest(i);renderBest();}
 function delBP(i,j){collect();const ps=bestPersons(cur.best[i]);ps.splice(j,1);if(!ps.length)ps.push({name:"",rank:""});syncBest(i);renderBest();}
@@ -3585,9 +3695,11 @@ function bestCardHtml(i,isLast){
   const x=cur.best[i];
   return `<div class="item" id="best-${i}"><div class="ih"><button class="btn sm" type="button" onclick="backBest()">← 返回清單</button>　優良案例 No.${i+1}<span class="sp"></span><button class="btn sm danger" onclick="delBest(${i})">🗑 刪除</button></div>
     <div class="fgrid"><label>分類 Category<input type="text" value="${esc(x.category)}" placeholder="例：作業記錄、壓載水記錄" oninput="setB(${i},'category',this.value)"></label>
-    <div class="fld" style="grid-column:span 2">涉及人員（姓名／職務）
+    <div class="fld fw">對象 <span class="hint" style="font-weight:400">優良案例可能是某位人員的表現，也可能是船上的作法／制度</span>
+      <div class="bt-seg"><button type="button" class="${x.target!=="ship"?"on":""}" onclick="setBestTarget(${i},'person')">👤 人員表現</button><button type="button" class="${x.target==="ship"?"on":""}" onclick="setBestTarget(${i},'ship')">🚢 船上作法</button></div></div>
+    ${x.target==="ship"?`<label style="grid-column:span 2">相關部門（選填）<input type="text" value="${esc(x.dept||"")}" placeholder="例：甲板部、輪機部、全船（不填就記為「全船」）" oninput="setB(${i},'dept',this.value);syncBest(${i});this.nextElementSibling.textContent='船上作法不需要填人員；匯入系統時獲評對象記為「'+(this.value.trim()||'全船')+'」'"><span class="hint" style="font-weight:400;display:block;margin-top:3px">船上作法不需要填人員；匯入系統時獲評對象記為「${esc(x.dept||"全船")}」</span></label>`:`<div class="fld" style="grid-column:span 2">涉及人員（姓名／職務）
       ${bestPersons(x).map((p,j)=>`<div style="display:grid;grid-template-columns:1fr 1fr auto;gap:8px;margin-bottom:6px"><input type="text" value="${esc(p.name)}" placeholder="姓名" oninput="setBP(${i},${j},'name',this.value)">${rankSelect(p.rank,`setBP(${i},${j},'rank',this.value)`)}<button class="btn sm danger" type="button" title="移除這位人員" onclick="delBP(${i},${j})">×</button></div>`).join("")}
-      <div><button class="btn sm" type="button" onclick="addBP(${i})">＋ 新增人員</button></div></div>
+      <div><button class="btn sm" type="button" onclick="addBP(${i})">＋ 新增人員</button></div></div>`}
     <label class="fw">描述 Brief<textarea oninput="setB(${i},'brief',this.value)">${esc(x.brief)}</textarea></label>
     <div class="fld fw">案例照片 Photos${phHtml("best",i,0)}</div></div>
     ${isLast?`<div class="ih-bottom"><button class="btn lg primary" type="button" onclick="addBest()" title="直接新增下一筆繼續填，接在這筆下面顯示">＋ 新增下一筆</button></div>`:""}
@@ -4626,7 +4738,7 @@ async function submitForm(){
 
 /* ══════════════════════════════════════════════════════════════════════════════
    2026-11-12 介面改版（使用者確認模擬畫面後實作）
-   ・🏠 首頁 Home：督導＝我的待辦／本月到期訪船／我經管的船；Owner／管理員＝全船隊
+   ・📋 內檢總覽 Home：督導＝我的待辦／本月到期訪船／我經管的船；Owner／管理員＝全船隊
    ・📋 檢查紀錄 RecList：一列一張登錄單（依月分段、分頁），狀態標籤就是「下一步」按鈕，左邊勾選可批次
    ・✅ 缺失審核／追蹤 Track：原「缺失清單列表」＋「改善單審核清單」合併；每列直接 ✔ 結案／↩ 退回
    ・📅 年度檢查一覽：獨立一頁（沿用原本內容）
@@ -5053,7 +5165,7 @@ const Home={
     const sum=[["rev","🔎 待審核","#2f6fb5"],["iss","📨 待發改善單","#c0392b"],["cls","📑 待發結案報告","#1f8a4c"],...(admin?[["imp","📥 待匯入主系統","#34506e"]]:[["drf","✎ 草稿未送出","#a0670f"]])].map(([k,t,c])=>`<span class="ux-sc" style="${k==="drf"?`border:1.5px solid ${c};color:${c}`:`background:${c};color:#fff`}${k==="imp"&&n(k)?";cursor:pointer":""}" ${k==="imp"&&n(k)?`onclick="Home.goPending()" title="到檢查紀錄只看「已送出・待海技匯入」"`:""}>${t} ${n(k)}</span>`).join("");
     const sgN=+(($("#btnSuggCount")||{}).textContent||0)||0;
     const rows=T.slice(0,40).map(x=>`<tr><td>${this.TAG[x.k]}</td><td>${opt.mine&&opt.mine.has(x.k+'|'+x.r.id)?'<span class="ux-metag" title="這件是要我自己動手的">我</span>':''}<b>${esc(shipLabel(x.r.ship))}</b><div class="hint" style="font-size:12px">${esc(dateText(x.r))} ${(x.r.types||[]).map(t=>(typeDef(t)||{label:t}).label).join("、")}${admin?"・"+esc(inspList(x.r).join("、")):""}</div></td><td>${x.txt}</td>${admin?`<td class="hint" style="font-size:12px">${esc(UX.shipSupNames(x.r.ship).join("／")||"—")}</td>`:""}<td>${x.w==null?'<span class="ux-pl x">—</span>':`<span class="ux-pl ${x.w>7?"r":x.w>2?"o":"x"}">${x.w?x.w+" 天":"今天"}</span>`}</td><td>${x.btn}</td></tr>`).join("");
-    return `<div class="ux-card"><div class="ux-hd">${opt.tabs?`<h2>❗ 待辦</h2>${opt.tabs}`:`<h2>❗ ${admin?"海技組待辦（全船隊）":"我的待辦"}</h2><span class="ux-cnt">${T.length}</span>`}<span class="hint" style="font-size:12.5px">只列「${opt.meView?"要我自己":"輪到"+(admin?"海技組／各督導":"我")}動手」的事；做完會自動從這裡消失</span></div>
+    return `<div class="ux-card"><div class="ux-hd">${opt.tabs?`<h2>❗ 內部檢查待辦</h2>${opt.tabs}`:`<h2>❗ ${admin?"內部檢查待辦（全船隊）":"內部檢查待辦"}</h2><span class="ux-cnt">${T.length}</span>`}<span class="hint" style="font-size:12.5px">只列「${opt.meView?"要我自己":"輪到"+(admin?"海技組／各督導":"我")}動手」的事；做完會自動從這裡消失</span></div>
       <div class="ux-sum">${sum}${admin&&sgN?`<span class="ux-sc" style="background:#7b4fa0;color:#fff;cursor:pointer" onclick="showSugg()">📌 訴求待承辦 ${sgN}</span>`:""}</div>
       ${T.length?`<div class="ux-tw"><table class="ux-T"><thead><tr><th style="width:140px">要做的事</th><th>船舶／登錄單</th><th>內容</th>${admin?'<th style="width:120px">負責督導</th>':""}<th style="width:80px">等了多久</th><th style="width:110px"></th></tr></thead><tbody>${rows}</tbody></table></div>${T.length>40?`<div class="hint" style="font-size:12px;margin-top:4px">只列前 40 件，其餘請到各清單查看</div>`:""}`:`<div class="hint" style="padding:10px 0">👍 目前沒有待辦。</div>`}</div>`;
   },
@@ -5269,5 +5381,1147 @@ window.addEventListener("beforeunload",e=>{
     window[n]=function(){if(R.classList.contains("sgside")&&!SgSplit.clearOthers("none"))return;return f.apply(this,arguments);};});
 })();
 </script>
+<!-- 2026-11-27 「⋯」選單加「👁 瀏覽填單內容」：右邊分割畫面唯讀顯示整張登錄單（不能改；已匯入主系統的單要跟「編輯」分開） -->
+<style id="iaview-css">
+body.iav-on .wrap{margin-right:min(52%,calc(100% - 460px))!important;transition:margin .15s}
+#iaView{display:none;position:fixed;top:0;right:0;bottom:0;width:min(52%,calc(100% - 460px));background:#fff;border-left:1px solid #dbe3ea;box-shadow:-8px 0 22px rgba(20,40,60,.12);z-index:900;flex-direction:column}
+body.iav-on #iaView{display:flex}
+body.iav-full #iaView{width:100%}body.iav-full .wrap{margin-right:0!important}
+#iaView .vh{display:flex;align-items:flex-start;gap:8px;padding:12px 16px;border-bottom:1px solid #dbe3ea;background:#f7f9fb}
+#iaView .vh b{font-size:16px;color:#1a4c75}#iaView .vh .s{font-size:12.5px;color:#6b7c88;margin-top:3px}
+#iaView .vh .x{margin-left:auto;display:flex;gap:6px;flex-shrink:0}
+#iaView .vh .x button{border:1px solid #c7d3de;background:#fff;border-radius:7px;padding:5px 10px;font-weight:700;cursor:pointer;font-family:inherit;font-size:12.5px}
+#iaView .ro{margin:10px 16px 0;padding:7px 12px;border-radius:8px;background:#eef2f6;color:#3d5266;font-size:12.5px;border:1px solid #d6e0e8}
+#iaView .ro.imp{background:#e9f5ee;border-color:#bfe0cc;color:#1f6b4a}
+#iaView .vb{flex:1;overflow:auto;padding:10px 16px 20px}
+#iaView h4{margin:14px 0 6px;font-size:14px;color:#1a4c75;border-bottom:2px solid #e3e9ee;padding-bottom:4px}
+#iaView .kv{display:grid;grid-template-columns:110px minmax(0,1fr);gap:5px 12px;font-size:13.5px}
+#iaView .kv>span{color:#6b7c88;font-size:12.5px}
+#iaView .pre{white-space:pre-line;overflow-wrap:anywhere}
+#iaView table{width:100%;border-collapse:collapse;font-size:13px}
+#iaView th{background:#f3f6f9;text-align:left;padding:6px 7px;font-size:12px;color:#5a6b78;white-space:nowrap}
+#iaView td{padding:7px;border-top:1px solid #e6ecf1;vertical-align:top}
+#iaView .md{display:inline-block;border-radius:6px;padding:1px 8px;font-size:12px;font-weight:700;background:#eef2f6;color:#33475b;white-space:nowrap}
+#iaView .md.FLOW{background:#fdf0e3;color:#a85412}#iaView .md.內控{background:#f1eaf8;color:#6a3d99}
+#iaView .rk{font-weight:800}
+#iaView .ph{display:flex;gap:4px;flex-wrap:wrap;margin-top:6px}#iaView .ph img{width:58px;height:58px;object-fit:cover;border-radius:6px;border:1px solid #dbe3ea;cursor:zoom-in}
+#iaView .ph a{font-size:12px}
+#iaView .rp{margin-top:6px;background:#f6f9fc;border-left:3px solid #2f6fb5;padding:5px 8px;border-radius:4px;font-size:12.5px}
+#iaView .nil{color:#9aa8b2}
+.ux-menu .iav-it{font-weight:700;color:#1a4c75}
+@media(max-width:900px){body.iav-on .wrap{margin-right:0!important}#iaView{width:100%}}
+</style>
+<script>
+(function(){
+  if(typeof RecList==="undefined"||typeof RecList.menu!=="function")return;
+  const E=s=>typeof esc==="function"?esc(s):String(s==null?"":s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+  const sl=v=>String(v||"").replace(/-/g,"/");
+  const fmt=t=>{if(!t)return "";const d=new Date(t);return isNaN(d)?String(t):`${d.getFullYear()}/${d.getMonth()+1}/${d.getDate()} ${String(d.getHours()).padStart(2,"0")}:${String(d.getMinutes()).padStart(2,"0")}`;};
+  const T=v=>String(v||"").trim()?`<span class="pre">${E(v)}</span>`:'<span class="nil">—</span>';
+  const src=p=>{try{return typeof PhotoCloud!=="undefined"&&PhotoCloud.src?PhotoCloud.src(p):(p.url||p.dataUrl||"");}catch(e){return p.url||p.dataUrl||"";}};
+  const isPdf=p=>{try{return typeof PhotoCloud!=="undefined"&&PhotoCloud.isPdf?PhotoCloud.isPdf(p):/\.pdf$/i.test(p.name||"");}catch(e){return false;}};
+  const photos=arr=>(arr&&arr.length)?`<div class="ph">${arr.map(p=>isPdf(p)?`<a href="${E(src(p))}" target="_blank" rel="noopener">📄 ${E(p.name||"PDF")}</a>`:`<img src="${E(src(p))}" title="${E(p.name||"")}" onclick="typeof openLightbox==='function'?openLightbox(this.src):window.open(this.src)">`).join("")}</div>`:"";
+  function panel(){let p=document.getElementById("iaView");if(!p){p=document.createElement("div");p.id="iaView";document.body.appendChild(p);}return p;}
+  function close(){document.body.classList.remove("iav-on","iav-full");document.querySelectorAll(".iav-cur").forEach(x=>x.classList.remove("iav-cur"));}
+  function html(r){
+    const types=(r.types||[]).map(k=>{try{return (typeDef(k)||{label:k}).label;}catch(e){return k;}}).join("、");
+    const insp=(typeof inspList==="function"?inspList(r):[r.inspector]).filter(Boolean).join("、");
+    const ship=typeof shipLabel==="function"?shipLabel(r.ship):r.ship;
+    const st=r.draft?"草稿（尚未送出）":r.closeReportAt?"已結案":r.issuedAt?"已發改善單":"已送出";
+    const crew=L=>(L&&L.length)?L.map(c=>`${E(c.name||"")}${c.rank?`（${E(c.rank)}）`:""}${c.brief?`：${E(c.brief)}`:""}`).join("<br>"):'<span class="nil">—</span>';
+    const defs=r.defs||[];
+    const defRows=defs.map((d,i)=>{
+      let td=d.type;try{td=(typeDef(d.type)||{label:d.type}).label;}catch(e){}
+      let tp="";try{tp=typeof topicText==="function"?topicText(d):"";}catch(e){}
+      let est="";try{est=typeof effStatus==="function"&&!r.draft?effStatus(r,d):"";}catch(e){}
+      const rp=d.uid&&typeof Store!=="undefined"&&Store.replies?Store.replies[`${r.id}_${d.uid}`]:null,pl=(rp&&rp.payload)||{};
+      const reply=(pl.action||pl.corrected||pl.evidence)?`<div class="rp"><b>船上改善：</b>${T(pl.action)}${pl.corrected?`<div>完成日期：${E(sl(pl.corrected))}</div>`:""}${pl.evidence?`<div>備註：${T(pl.evidence)}</div>`:""}${pl.reviewedBy?`<div>督導審核：${E(pl.reviewedBy)}</div>`:""}${photos(pl.photos)}</div>`:"";
+      return `<tr><td>${i+1}</td><td><span class="md ${E(d.closeMode||"")}">${E(d.closeMode||"—")}</span>${est?`<div class="nil" style="font-size:11.5px;margin-top:3px">${E(TK_ST&&TK_ST[est]||est)}</div>`:""}</td>
+        <td>${E(td||"")}${tp?`<div class="nil" style="font-size:12px">${E(tp)}</div>`:""}<div style="font-size:12px">${E(d.category||"")}</div></td>
+        <td>${T(d.finding)}${d.regRef?`<div class="nil" style="font-size:12px;margin-top:3px">法規：${E(d.regRef)}</div>`:""}${photos(d.photos)}${reply}</td>
+        <td class="rk">${E(d.risk||"")}</td></tr>`;}).join("");
+    const best=(r.best||[]).map((b,i)=>{const ps=b.target==="ship"?[{name:"🚢 船上作法："+(b.people||"全船"),rank:""}]:(b.persons&&b.persons.length)?b.persons:[{name:b.people||"",rank:b.rank||""}];
+      return `<tr><td>${i+1}</td><td>${E(b.category||"")}</td><td>${T(b.brief)}${photos(b.photos)}</td><td>${ps.map(p=>E((p.name||"")+(p.rank?"（"+p.rank+"）":""))).join("<br>")}</td></tr>`;}).join("");
+    const sugg=(r.sugg||[]).filter(s=>s.situation||s.suggestion).map((s,i)=>`<tr><td>${i+1}</td><td>${T(s.situation)}</td><td>${T(s.suggestion)}</td><td>${E((s.depts||[]).join("、"))}</td></tr>`).join("");
+    return {t:`👁 ${E(ship)}　${E(sl(r.dateFrom))}${r.dateTo&&r.dateTo!==r.dateFrom?"～"+E(sl(r.dateTo)):""}`,s:`${E(types||"（未選檢查種類）")}　｜　${E(insp||"（未填檢查人）")}　｜　${E(r.psn||"")}`,
+      ro:r.imported?`<div class="ro imp">🔒 唯讀瀏覽：這張已匯入主系統（${E(r.imported.by||"")} ${E(fmt(r.imported.at))}），不能在這裡修改。</div>`:`<div class="ro">👁 唯讀瀏覽：這裡只能看，不會改到資料。要修改請關閉後按「⋯ → ✎ 編輯」。</div>`,
+      b:`<h4>基本資料</h4><div class="kv"><span>狀態</span><div>${E(st)}</div><span>檢查日期</span><div>${E(sl(r.dateFrom))}${r.dateTo?" ～ "+E(sl(r.dateTo)):""}</div><span>檢查種類</span><div>${E(types)||'<span class="nil">—</span>'}</div><span>檢查人</span><div>${E(insp)||'<span class="nil">—</span>'}</div><span>地點</span><div>${T(r.psn)}</div>
+        <span>船長／大副</span><div>${E(r.master||"—")}／${E(r.co||"—")}</div><span>輪機長／大管輪</span><div>${E(r.ce||"—")}／${E(r.e2||"—")}</div>${r.issuedAt?`<span>發改善單</span><div>${E(fmt(r.issuedAt))}</div>`:""}</div>
+        <h4>總體評價</h4><div class="kv"><span>總體評價</span><div>${T(r.overall)}</div><span>表現亮眼船員</span><div>${crew(r.goodCrew)}</div><span>表現較差船員</span><div>${crew(r.poorCrew)}</div></div>
+        <h4>缺失明細（${defs.length}）</h4>${defs.length?`<table><thead><tr><th>#</th><th>結案方式</th><th>種類／分類</th><th>待改善描述</th><th>風險</th></tr></thead><tbody>${defRows}</tbody></table>`:'<div class="nil">無缺失</div>'}
+        <h4>優良案例（${(r.best||[]).length}）</h4>${best?`<table><thead><tr><th>#</th><th>分類</th><th>描述</th><th>人員</th></tr></thead><tbody>${best}</tbody></table>`:'<div class="nil">無</div>'}
+        <h4>船舶訴求／建議</h4>${sugg?`<table><thead><tr><th>#</th><th>狀況</th><th>建議</th><th>負責部門</th></tr></thead><tbody>${sugg}</tbody></table>`:'<div class="nil">無</div>'}`};
+  }
+  window.IAView={
+    open(id,el){
+      const r=(Store.rows||[]).find(x=>x.id===id);if(!r)return;
+      const h=html(r),p=panel();
+      p.innerHTML=`<div class="vh"><div><b>${h.t}</b><div class="s">${h.s}</div></div><div class="x"><button type="button" onclick="IAView.full()">${document.body.classList.contains("iav-full")?"⇲ 回左右分割":"⛶ 全螢幕"}</button><button type="button" onclick="IAView.close()">✕ 關閉</button></div></div>${h.ro}<div class="vb">${h.b}</div>`;
+      document.body.classList.add("iav-on");
+      document.querySelectorAll(".iav-cur").forEach(x=>x.classList.remove("iav-cur"));
+      const row=el&&el.closest("tr,.ux-row");if(row)row.classList.add("iav-cur");
+    },
+    close,
+    full(){document.body.classList.toggle("iav-full");const b=document.querySelector("#iaView .x button");if(b)b.textContent=document.body.classList.contains("iav-full")?"⇲ 回左右分割":"⛶ 全螢幕";}
+  };
+  /* 選單最上面加一項 */
+  const _m=RecList.menu;
+  RecList.menu=function(r){const s=_m.apply(this,arguments);
+    return s.replace('<div class="ux-menu">',`<div class="ux-menu"><div class="iav-it" onclick="RecList.closeMenus();IAView.open(${r.id},this)">👁 瀏覽填單內容</div>`);};
+  document.addEventListener("keydown",e=>{if(e.key==="Escape"&&document.body.classList.contains("iav-on"))close();});
+})();
+</script>
+<style>tr.iav-cur>td{background:#fff3e2!important}</style>
+
+<!-- 2026-11-27 送出海技前檢查「空白案件」：不小心多按的優良案例、缺失明細、亮眼／較差船員、船舶訴求，內容全空就跳提醒，刪掉後才能送出 -->
+<style id="bestship-css">.bt-seg{display:inline-flex!important;width:auto!important;max-width:max-content!important;align-self:flex-start!important;justify-self:start!important;border:1.5px solid #c7d3de;border-radius:8px;overflow:hidden;margin-top:4px}.bt-seg button{border:0;border-right:1px solid #dbe3ea;background:#fff;padding:7px 16px;font-weight:800;font-size:13.5px;cursor:pointer;font-family:inherit;color:#33475b}.bt-seg button:last-child{border-right:0}.bt-seg button.on{background:#1a4c75;color:#fff}</style>
+<style id="iablank-css">
+#iaBlank{position:fixed;inset:0;background:rgba(20,35,50,.45);z-index:3000;display:flex;align-items:center;justify-content:center;padding:16px}
+#iaBlank .bx{background:#fff;border-radius:12px;max-width:520px;width:100%;box-shadow:0 12px 40px rgba(0,0,0,.25);overflow:hidden}
+#iaBlank .hd{background:#fff4e5;border-bottom:1px solid #f3d6a8;padding:14px 18px;font-weight:800;color:#8a4b00;font-size:15.5px}
+#iaBlank .bd{padding:14px 18px;font-size:14px;line-height:1.6}
+#iaBlank ul{margin:8px 0 4px;padding-left:20px}
+#iaBlank li{margin:2px 0}
+#iaBlank .ft{display:flex;gap:8px;justify-content:flex-end;padding:12px 18px;border-top:1px solid #e6ecf1;flex-wrap:wrap}
+#iaBlank .ft button{border:1.5px solid #b9c6d2;background:#fff;border-radius:8px;padding:8px 16px;font-weight:800;cursor:pointer;font-family:inherit;font-size:14px}
+#iaBlank .ft button.go{background:#c0392b;border-color:#c0392b;color:#fff}
+</style>
+<script>
+(function(){
+  if(typeof submitForm!=="function")return;
+  const s=v=>String(v==null?"":v).trim();
+  const hasPh=a=>Array.isArray(a)&&a.length>0;
+  /* 「空白」＝使用者真的會填的欄位全部沒填（不看系統預設帶入的欄位） */
+  const blankBest=b=>!s(b.category)&&!s(b.brief)&&!(b.target!=="ship"&&s(b.people))&&!((b.persons||[]).some(p=>s(p.name)))&&!hasPh(b.photos);
+  const blankDef=d=>!s(d.finding)&&!s(d.category)&&!s(d.regRef)&&!hasPh(d.photos)&&!(d.uid&&typeof Store!=="undefined"&&Store.replies&&Store.replies[`${cur.id}_${d.uid}`]);
+  const blankCrew=c=>!s(c.name)&&!s(c.brief);
+  const blankSugg=x=>!s(x.situation)&&!s(x.suggestion);
+  function find(){
+    const L=[];const add=(arr,key,fn,label)=>(arr||[]).forEach((x,i)=>{if(x&&fn(x))L.push({key,i,label:`${label} #${i+1}`});});
+    add(cur.best,"best",blankBest,"③ 優良案例");
+    add(cur.defs,"defs",blankDef,"④ 缺失明細");
+    add(cur.goodCrew,"goodCrew",blankCrew,"② 表現亮眼船員");
+    add(cur.poorCrew,"poorCrew",blankCrew,"② 表現較差船員");
+    add(cur.sugg,"sugg",blankSugg,"⑤ 船舶訴求／建議");
+    return L;
+  }
+  /* 2026-11-27 按「返回檢查」直接跳到第一個空白項目，並閃一下提示 */
+  function jumpBlank(x){
+    if(!x)return;let id="";
+    if(x.key==="best"){setSec("best");if(typeof openBest==="function")openBest(x.i);id="best-"+x.i;}
+    else if(x.key==="defs"){const d=cur.defs[x.i];setSec("defs");if(d&&d.type&&typeof activeTab!=="undefined"){activeTab=d.type;}if(typeof openDef==="function")openDef(x.i);id="def-"+x.i;}
+    else if(x.key==="goodCrew"||x.key==="poorCrew"){setSec("overall");id=x.key==="goodCrew"?"goodCrew":"poorCrew";}
+    else if(x.key==="sugg"){setSec("sugg");}
+    setTimeout(()=>{const el=(id&&document.getElementById(id))||document.querySelector(".sec.on,#secBody")||null;if(!el)return;el.scrollIntoView({behavior:"smooth",block:"center"});
+      el.style.transition="box-shadow .3s";el.style.boxShadow="0 0 0 3px #d97a2b";setTimeout(()=>{el.style.boxShadow="";},2600);},250);
+  }
+  function ask(L){
+    return new Promise(res=>{
+      const m=document.createElement("div");m.id="iaBlank";
+      m.innerHTML=`<div class="bx" role="dialog" aria-modal="true"><div class="hd">⚠ 有 ${L.length} 項是空白的，送出前請先刪除</div>
+        <div class="bd">以下項目新增了但<b>內容全部空白</b>（可能是不小心多按了「新增」）：<ul>${L.map(x=>`<li>${x.label}</li>`).join("")}</ul>
+        空白的項目送進系統會變成一筆沒有內容的案件。請按「刪除空白項目並送出」，或「返回檢查」自己補填內容。</div>
+        <div class="ft"><button type="button" data-a="back">返回檢查</button><button type="button" class="go" data-a="del">🗑 刪除空白項目並送出</button></div></div>`;
+      document.body.appendChild(m);
+      m.addEventListener("click",e=>{const b=e.target.closest("[data-a]");if(!b)return;m.remove();res(b.dataset.a==="del");});
+    });
+  }
+  const _sf=submitForm;
+  submitForm=async function(){
+    try{if(typeof collect==="function")collect();}catch(e){}
+    const L=find();
+    if(L.length){
+      const ok=await ask(L);
+      if(!ok){try{jumpBlank(L[0]);}catch(e){}try{toast(L.length>1?`已跳到第一個空白項目（共 ${L.length} 項），補填或刪除後再送出`:"已跳到空白項目，補填或刪除後再送出");}catch(e){}return false;}
+      /* 由後往前刪，索引才不會亂 */
+      ["best","defs","goodCrew","poorCrew","sugg"].forEach(k=>{const idx=L.filter(x=>x.key===k).map(x=>x.i).sort((a,b)=>b-a);idx.forEach(i=>cur[k].splice(i,1));});
+      try{if(typeof IALog!=="undefined")IALog.log("刪除","空白項目",`${typeof recLabel==="function"?recLabel(cur):""}：送出前刪除空白 ${L.length} 項（${L.map(x=>x.label).join("、")}）`);}catch(e){}
+      try{toast(`✓ 已刪除 ${L.length} 個空白項目`);}catch(e){}
+      try{if(typeof renderSecTabs==="function")renderSecTabs();}catch(e){}
+    }
+    return _sf.apply(this,arguments);
+  };
+})();
+</script>
+
+<style id="iax-defs-css">
+/* ④ 缺失明細改版（2026-11-27）：一律「列表填」，一筆一列；⚡ 快速新增＝打字或貼上整段拆成多筆 */
+#defList .xrows{display:flex;flex-direction:column;gap:8px}
+.xr,.xhd{display:grid;grid-template-columns:34px 140px 150px minmax(0,1fr) 236px;gap:8px 10px;align-items:start}
+.xr.ia,.xhd.ia{grid-template-columns:34px 130px 140px minmax(0,1fr) 150px 236px}
+.xhd{padding:0 38px 2px 12px;font-size:12px;font-weight:800;color:var(--ink-2)}.xhd b{color:var(--bad,#c0392b)}
+.xr{position:relative;background:#fff;border:1px solid var(--line);border-left:4px solid var(--line-2);border-radius:10px;padding:10px 38px 10px 8px}
+.xr:nth-child(even){background:#eef3f8;border-color:#d6e0ea}.xr.todo{border-left-color:#e8a99f}.xr.m-flow{border-left-color:#a85412}.xr.m-ic{border-left-color:#6b46a3}.xr.m-sys{border-left-color:var(--teal)}
+.xr.nofm{background:#f6f7f8}
+.xr .xno{text-align:center;padding-top:6px;font-weight:800;color:var(--navy)}.xr .xno i{display:block;width:9px;height:9px;border-radius:50%;background:#c0392b;margin:0 auto 4px}.xr .xno i.ok{background:#2e7d4f}
+.xr .xno small{display:block;font-size:10px;font-weight:700;color:#8a6d00;line-height:1.2;margin-top:3px}
+.xr .xc{display:flex;flex-direction:column;gap:6px;min-width:0}
+.xr input,.xr select,.xr textarea{width:100%;font-size:13.5px;margin:0;box-sizing:border-box}
+.xr input,.xr select{height:34px}
+.xr input.opt,.xr select.opt{background:#fbfcfd;border-style:dashed}
+.xr textarea.xf{min-height:76px;resize:none;overflow:hidden;line-height:1.5}
+.xr .xdate{display:grid;grid-template-columns:30px minmax(0,1fr);align-items:center;gap:4px}.xr .xdate span,.xr .xk>span,.xr .xlv>span{font-size:11.5px;font-weight:800;color:var(--ink-2);white-space:nowrap}
+.xr .xside{display:flex;flex-direction:column;gap:5px;border-left:1px dashed var(--line);padding-left:10px}
+.xr .xk{display:grid;grid-template-columns:54px minmax(0,1fr);align-items:center;gap:4px}.xr .xk>span b{color:#c0392b}
+.xseg{display:flex;border:1.5px solid var(--line-2);border-radius:7px;overflow:hidden;background:#fff}
+.xseg button{flex:1;border:0;border-right:1px solid var(--line);background:#fff;padding:5px 4px;font-size:12.5px;font-weight:700;cursor:pointer;font-family:inherit;color:#33475b;white-space:nowrap}
+.xseg button:last-child{border-right:0}.xseg button.on{background:var(--navy);color:#fff}
+.xseg.cm button.on.flow{background:#a85412}.xseg.cm button.on.ic{background:#6b46a3}.xseg.cm button.on.sys{background:var(--teal)}
+.xseg.rk button.on.h{background:#c0392b}.xseg.rk button.on.m{background:#d4a017}.xseg.rk button.on.l{background:#2e7d4f}
+.xr .bad,.xr .xseg.bad,.xr .xc.bad input,.xr [data-f].bad{border-color:#e08a7e!important;box-shadow:0 0 0 2px rgba(192,57,43,.14)}
+.xr .xlv{display:flex;align-items:center;gap:6px}.xr .xlv .xseg{flex:1}
+.xr .xph{display:flex;flex-wrap:wrap;gap:4px;align-items:center}
+.xr .xph .th{position:relative;width:30px;height:30px}.xr .xph .th img{width:30px;height:30px;object-fit:cover;border-radius:5px;border:1px solid var(--line-2);cursor:zoom-in}
+.xr .xph .th button{position:absolute;top:-6px;right:-6px;width:16px;height:16px;border-radius:50%;border:0;background:#1f2d3a;color:#fff;font-size:10px;line-height:16px;padding:0;cursor:pointer}
+.xr .xph label.btn{padding:3px 9px;font-size:12px;cursor:pointer}.xr .xph small{font-size:11px;color:var(--ink-3)}
+.xr .xdel{position:absolute;top:8px;right:8px}
+.xcmleg{display:flex;flex-wrap:wrap;gap:4px 16px;align-items:center;font-size:12px;color:var(--ink-2);background:#f6f8fa;border:1px solid var(--line);border-radius:8px;padding:7px 10px;margin-bottom:8px}.xcmleg>b{color:var(--navy)}
+.xcmleg i{font-style:normal;font-weight:800;color:#fff;border-radius:4px;padding:0 6px;margin-right:5px;font-size:11px}.xcmleg i.flow{background:#a85412}.xcmleg i.ic{background:#6b46a3}.xcmleg i.sys{background:var(--teal)}
+.xfoot{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:10px}
+.xqab{background:#fff3e6!important;border:1.5px solid #e9a25f!important;color:#a85412!important;font-weight:800!important}.xqab small{font-weight:600;color:#c07a3a}
+.xqa{border:2px solid #e9a25f;border-radius:12px;background:#fff8f0;padding:12px;margin:0 0 12px;box-shadow:0 4px 14px rgba(217,122,43,.12)}
+.xqa .xqh{display:flex;gap:10px;align-items:baseline;flex-wrap:wrap;margin-bottom:8px}.xqa .xqh b{color:var(--navy);font-size:14.5px}
+.xqa .xqset{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 18px;background:#fff;border:1px solid #f0d2b4;border-radius:10px;padding:10px;margin-bottom:10px}
+.xqa .xqset .xk{display:grid;grid-template-columns:62px minmax(0,1fr);align-items:center;gap:6px}.xqa .xqset .xk>span{font-size:12px;font-weight:800;color:var(--ink-2)}
+.xqa .xqg{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);gap:12px;align-items:start}
+.xqa #xqTxt{width:100%;min-height:150px;font-size:14px;line-height:1.6;resize:none;overflow:hidden;box-sizing:border-box}
+.xqa .xqpv{border:1px solid var(--line);border-radius:10px;background:#fff;padding:8px;min-height:150px;display:flex;flex-direction:column;gap:6px}
+.xqa .xqr{display:grid;grid-template-columns:22px 120px minmax(0,1fr) auto 26px;gap:6px;align-items:start;border:1px solid #e3e9ef;border-radius:8px;padding:6px}
+.xqa .xqr>b{text-align:center;color:var(--ink-3);padding-top:6px}.xqa .xqr input{height:32px;font-size:13px;width:100%;box-sizing:border-box}.xqa .xqr textarea{width:100%;min-height:32px;resize:none;overflow:hidden;font-size:13.5px;line-height:1.45;box-sizing:border-box}
+.xqa .xqr .xph{display:flex;gap:3px;align-items:center}.xqa .xqr .xph .th{position:relative;width:28px;height:28px}.xqa .xqr .xph img{width:28px;height:28px;object-fit:cover;border-radius:5px}
+.xqa .xqr .xph .th button{position:absolute;top:-6px;right:-6px;width:15px;height:15px;border-radius:50%;border:0;background:#1f2d3a;color:#fff;font-size:9px;line-height:15px;padding:0;cursor:pointer}
+.xqa .xqr .xph label{padding:3px 8px;font-size:12px;cursor:pointer}
+.xqa .xqfoot{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:10px}.xqa .xqfoot .sp{flex:1}
+@media(max-width:1280px) and (min-width:901px){.xr.ia,.xhd.ia{grid-template-columns:34px 130px 140px minmax(0,1fr) 236px}.xr.ia .xside{grid-column:5;grid-row:1/span 2}.xr.ia .xcl{grid-column:4;grid-row:2;flex-direction:row}.xr.ia .xcl>*{flex:1}.xhd.ia span:nth-child(5){display:none}}
+@media(max-width:900px){
+ .xhd,.xhd.ia{display:none}
+ .xr,.xr.ia{grid-template-columns:28px minmax(0,1fr) minmax(0,1fr)}
+ .xr .xno{grid-row:span 4}.xr .xcd,.xr .xside,.xr .xcl{grid-column:2/4}.xr .xside{border-left:0;padding-left:0}
+ .xqa .xqset,.xqa .xqg{grid-template-columns:1fr}.xqa .xqr{grid-template-columns:20px minmax(0,1fr) 26px}.xqa .xqr textarea,.xqa .xqr .xph{grid-column:2/3}
+}
+</style>
+<script>
+/* ════ ④ 缺失明細改版（2026-11-27）════
+   原本：清單一行一筆、點開才編輯；另有「▦ 批量新增」彈出視窗。
+   改成：目前分頁的缺失全部「一筆一列」直接填（手機變成一筆一塊），欄位與原本相同（同一份資料，沒有新增欄位）；
+   一次要加很多筆，按「⚡ 快速新增」：先設共同結案方式／風險，再一行打一筆或把「1. 2. 3.」整段貼上，自動拆成多筆。
+   內稽／ISPS 分頁多顯示 CAEM-FM06 欄位（等級、負責部門、更正期限，存在 d.fm06，跟 ⑤ CAEM-FM06 同一份）。 */
+(function(){
+  if(typeof renderDefs!=="function")return;
+  const X={qa:false,cm:"FLOW",risk:"",text:"",items:[]};window.IAXDefs=X;
+  const isIA=t=>t===IA_KEY||t===ISPS_KEY;
+  const okDef=d=>String(d.category||"").trim()&&String(d.finding||"").trim()&&d.risk&&d.reported&&d.closeMode&&(!fm06Inc(d)||String(d.regRef||"").trim());
+  const rk=v=>v==="高"?"h":v==="中"?"m":v==="低"?"l":"";
+  function grow(t){if(!t)return;t.style.height="auto";t.style.height=t.scrollHeight+2+"px";}
+  window.iaxGrow=grow;
+  function phCell(i){const d=cur.defs[i],L=d.photos||[];
+    return `<div class="xph">${L.map((p,k)=>`<span class="th"><img src="${PhotoCloud.src(p)}" title="${esc(p.name||"")}" onclick="openLightbox(this.src)"><button type="button" title="刪除這張" onclick="delPhoto('def',${i},${k})">×</button></span>`).join("")}${L.length<MAX_DEF_PHOTOS?`<label class="btn sm">＋ 上傳<input type="file" accept="image/*,application/pdf,.pdf" multiple style="display:none" onchange="addPhotos('def',${i},this,${MAX_DEF_PHOTOS})"></label>`:""}<small>${L.length}/${MAX_DEF_PHOTOS}</small></div>`;}
+  function topicCell(i,d,td){
+    if(td&&td.topics)return `<select class="opt" data-f="topic" onchange="setTopic(${i},this.value)"><option value="">${esc(td.topicLabel||"主題")}（不特別標註）</option>${td.topics.map(t=>`<option ${d.topic===t?"selected":""}>${esc(t)}</option>`).join("")}</select>${d.topic==="其他"?`<input class="opt" type="text" value="${esc(d.topicOther||"")}" placeholder="請說明是哪一類" oninput="setD(${i},'topicOther',this.value)">`:""}`;
+    return `<input class="opt" type="text" data-f="topic" value="${esc(d.topic||"")}" placeholder="主題（選填）" oninput="setD(${i},'topic',this.value)">`;}
+  function limCell(i,d){const m=fm06LimMode(d),v=fm06R(d,"limit");
+    return `<select onchange="iaxLim(${i},this.value)"><option value="date" ${m==="date"?"selected":""}>更正期限：日期</option><option value="bd" ${m==="bd"?"selected":""}>Before departure</option><option value="other" ${m==="other"?"selected":""}>其他</option></select>${m==="date"?`<input type="date" value="${esc(fm06IsoOf(v))}" onchange="fm06SetRow(${i},'limit',this.value)">`:m==="other"?`<input type="text" list="fm6LimHist" value="${esc(v)}" placeholder="例：Next dry dock" oninput="fm06SetRow(${i},'limit',this.value)" onchange="fm06LimRemember(this.value)">`:""}`;}
+  window.iaxLim=(i,m)=>{fm06SetLimMode(i,m);renderDefs();};
+  window.iaxMode=(i,k)=>{collect();setMode(i,k);renderDefs();};
+  window.iaxRisk=(i,v)=>{collect();setD(i,"risk",v);const d=cur.defs[i];if(d.closeMode==="內控"&&!d.icLevel)d.icLevel=v;renderDefs();};
+  window.iaxLvl=(i,v)=>{fm06SetRow(i,"lvl",v);renderDefs();};
+  function rowHtml(i,n,td){
+    const d=cur.defs[i],m=modeOf(d.closeMode),ia=isIA(d.type),nf=ia&&d.closeMode&&d.closeMode!=="FLOW",ok=okDef(d);
+    const canDel=(!cur.id||cur.draft||IAAuth.canDelete());
+    const regPh=fm06Inc(d)?"法規章程（FLOW 必填）":"法規章程（選填）";
+    return `<div class="xr ${ia?"ia":""} ${m?"m-"+m.cls:""} ${ok?"":"todo"} ${nf?"nofm":""}" id="def-${i}">
+      <div class="xno"><i class="${ok?"ok":""}"></i>${n}${nf?"<small>不列入<br>FM06</small>":""}</div>
+      <div class="xc"><input type="text" data-f="category" value="${esc(d.category||"")}" placeholder="分類（必填）" oninput="setD(${i},'category',this.value)">${topicCell(i,d,td)}</div>
+      <div class="xc"><input type="text" class="${fm06Inc(d)?"":"opt"}" data-f="regRef" value="${esc(d.regRef||"")}" placeholder="${regPh}" oninput="setD(${i},'regRef',this.value)">
+        ${ia?`<div class="xlv"><span>等級</span><div class="xseg">${["O","NC"].map(v=>`<button type="button" class="${fm06R(d,"lvl")===v?"on":""}" onclick="iaxLvl(${i},'${v}')">${v}</button>`).join("")}</div></div>`:""}
+        <label class="xdate"><span>發現</span><input type="date" data-f="reported" value="${esc(d.reported||"")}" onchange="setD(${i},'reported',this.value)"></label></div>
+      <div class="xc xcd"><textarea class="xf" data-f="finding" placeholder="待改善描述 Finding Brief（必填）" oninput="setD(${i},'finding',this.value);iaxGrow(this)">${esc(d.finding||"")}</textarea></div>
+      ${ia?`<div class="xc xcl"><input type="text" list="fm6Dept" value="${esc(fm06R(d,"dept"))}" placeholder="負責部門，例：Deck dept" oninput="fm06SetRow(${i},'dept',this.value)">${limCell(i,d)}</div>`:""}
+      <div class="xside">
+        <div class="xk"><span>結案方式 <b>*</b></span><div class="xseg cm" data-f="closeMode">${MODES.map(mm=>`<button type="button" class="${mm.cls} ${d.closeMode===mm.k?"on":""}" title="${esc(mm.label)}" onclick="iaxMode(${i},'${mm.k}')">${mm.k==="FLOW"?"FLOW":mm.k==="內控"?"內控":"系統內"}</button>`).join("")}</div></div>
+        <div class="xk"><span>風險 <b>*</b></span><div class="xseg rk" data-f="risk">${["低","中","高"].map(v=>`<button type="button" class="${rk(v)} ${d.risk===v?"on":""}" onclick="iaxRisk(${i},'${v}')">${v}</button>`).join("")}</div></div>
+        <div class="xk"><span>照片</span>${phCell(i)}</div>
+      </div>
+      ${canDel?`<button type="button" class="btn sm danger xdel" title="刪除這筆" onclick="delDef(${i})">✕</button>`:""}
+    </div>`;}
+  /* ── ⚡ 快速新增 ── */
+  const PNUM=/^\s*(?:[(（]\s*\d{1,3}\s*[)）]|\d{1,3}\s*[.、．)）:：]|\d{1,3}\s+(?=\S)|[一二三四五六七八九十]{1,3}\s*[、.．]|[-•・●▪＊*])\s*/;
+  function parse(t){const lines=String(t||"").split(/\r?\n/),out=[];const numbered=lines.some(l=>PNUM.test(l));
+    lines.forEach(l=>{const s=l.trim();if(!s)return;if(!numbered||PNUM.test(l))out.push(s.replace(PNUM,"").trim());else if(out.length)out[out.length-1]+="\n"+s;else out.push(s);});
+    return out.filter(Boolean).map(s=>{const m=/^([^：:\n]{1,15})[：:]\s*([\s\S]+)$/.exec(s);return m?{cat:m[1].trim(),f:m[2].trim(),photos:[]}:{cat:"",f:s,photos:[]};});}
+  function qaPv(){const n=X.items.length;
+    if(!n)return `<div class="hint" style="padding:16px;text-align:center">左邊打字或貼上後，這裡會即時顯示拆好的每一筆</div>`;
+    return `<div class="hint" style="font-weight:700;color:var(--navy)">拆成 ${n} 筆 <span style="font-weight:400;color:var(--ink-3)">可以直接改；「分類：內容」會自動拆出分類</span></div>`+X.items.map((it,i)=>`<div class="xqr"><b>${i+1}</b><input value="${esc(it.cat)}" placeholder="分類（之後補也可以）" oninput="IAXDefs.items[${i}].cat=this.value"><textarea rows="1" oninput="IAXDefs.items[${i}].f=this.value;iaxGrow(this)">${esc(it.f)}</textarea>
+      <div class="xph">${it.photos.map((p,k)=>`<span class="th"><img src="${PhotoCloud.src(p)}"><button type="button" onclick="iaxQaPhDel(${i},${k})">×</button></span>`).join("")}${it.photos.length<MAX_DEF_PHOTOS?`<label class="btn sm">＋ 上傳<input type="file" accept="image/*,application/pdf,.pdf" multiple style="display:none" onchange="iaxQaPh(${i},this)"></label>`:""}</div>
+      <button type="button" class="btn sm" title="這筆不要" onclick="IAXDefs.items.splice(${i},1);iaxQaRefresh()">✕</button></div>`).join("");}
+  window.iaxQaRefresh=()=>{const v=$("#xqPv");if(v){v.innerHTML=qaPv();v.querySelectorAll("textarea").forEach(grow);}const b=$("#xqGo");if(b){b.disabled=!X.items.length;b.textContent=`✓ 加入缺失明細（${X.items.length} 筆）`;}};
+  window.iaxQaPh=async(i,input)=>{const files=[...input.files];input.value="";const it=X.items[i];if(!it)return;for(const f of files){if(it.photos.length>=MAX_DEF_PHOTOS)break;const p=await readImg(f);if(p)it.photos.push(p);}iaxQaRefresh();};
+  window.iaxQaPhDel=(i,k)=>{X.items[i].photos.splice(k,1);iaxQaRefresh();};
+  window.iaxQaInput=t=>{X.text=t.value;grow(t);const old=X.items;X.items=parse(t.value);X.items.forEach((it,i)=>{if(old[i]&&old[i].photos)it.photos=old[i].photos;});iaxQaRefresh();};
+  window.iaxQaToggle=()=>{collect();X.qa=!X.qa;X.text="";X.items=[];renderDefs();if(X.qa){const t=$("#xqTxt");if(t){t.scrollIntoView({block:"center"});t.focus();}}};
+  window.iaxQaSet=(k,v)=>{X[k]=X[k]===v&&k==="risk"?"":v;const box=$("#xqSet");if(box)box.innerHTML=qaSetHtml();};
+  function qaSetHtml(){return `<div class="xk"><span>結案方式 *</span><div class="xseg cm">${MODES.map(mm=>`<button type="button" class="${mm.cls} ${X.cm===mm.k?"on":""}" onclick="iaxQaSet('cm','${mm.k}')">${mm.k==="FLOW"?"FLOW":mm.k==="內控"?"內控":"系統內"}</button>`).join("")}</div></div>
+    <div class="xk"><span>風險</span><div class="xseg rk">${["低","中","高"].map(v=>`<button type="button" class="${rk(v)} ${X.risk===v?"on":""}" onclick="iaxQaSet('risk','${v}')">${v}</button>`).join("")}</div></div>`;}
+  window.iaxQaGo=()=>{if(!activeTab||!X.items.length)return;collect();const n=X.items.length;
+    X.items.forEach(it=>{const d=blankDef(activeTab);d.category=String(it.cat||"").trim();d.finding=String(it.f||"").trim();d.closeMode=X.cm||"";d.risk=X.risk||"";d.photos=it.photos||[];if(d.closeMode==="內控")d.icLevel=d.risk||"";cur.defs.push(d);});
+    X.qa=false;X.text="";X.items=[];defFilter="";renderDefs();updateCounts();
+    const rows=document.querySelectorAll("#defList .xr");if(rows.length>=n)rows[rows.length-n].scrollIntoView({behavior:"smooth",block:"center"});
+    toast(`✓ 已加入 ${n} 筆缺失，請在列表裡補法規、主題${isIA(activeTab)?"、等級、負責部門、更正期限":""}${X.risk?"":"、風險"}`);};
+  function qaHtml(){const td=typeDef(activeTab)||{label:activeTab};
+    return `<div class="xqa"><div class="xqh"><b>⚡ 快速新增${esc(td.label)}缺失</b><span class="hint">一行打一筆；或整段貼上，有「1. 2. 3.」編號會自動拆成多筆。</span></div>
+      <div class="xqset" id="xqSet">${qaSetHtml()}</div>
+      <div class="xqg"><div><textarea id="xqTxt" rows="6" placeholder="例：&#10;1. 垃圾管理計畫：垃圾站的塑料垃圾桶顏色未按照垃圾管理計畫執行&#10;2. 舷梯的旋轉平台未有標示乘重人數&#10;3. 救生筏操作張貼附近的燈未有應急標識，&#10;   且燈泡已損壞" oninput="iaxQaInput(this)">${esc(X.text)}</textarea>
+        <div style="margin-top:6px"><button type="button" class="btn sm" onclick="const t=$('#xqTxt');t.value='';iaxQaInput(t)">清空</button></div></div>
+        <div class="xqpv" id="xqPv">${qaPv()}</div></div>
+      <div class="xqfoot"><span class="hint">加入後會出現在下面的列表，再逐筆補法規、主題、發現日期${isIA(activeTab)?"、等級、負責部門、更正期限":""}</span><span class="sp"></span><button type="button" class="btn primary" id="xqGo" ${X.items.length?"":"disabled"} onclick="iaxQaGo()">✓ 加入缺失明細（${X.items.length} 筆）</button></div></div>`;}
+  /* ── 取代原本的 renderDefs／openDef ── */
+  renderDefs=function(){
+    pruneEmptyLegacySpecial();
+    const tabs=cur.types;
+    $("#defTabs").innerHTML=tabs.length?tabs.map(k=>{const t=typeDef(k)||{label:k};const lbl=t.label+(t.sarForm?"："+t.sarForm:"");const n=cur.defs.filter(d=>d.type===k).length;return `<button type="button" class="${k===activeTab?"on":""}" onclick="setTab('${k}')">${esc(lbl)}缺失<span class="n">${n}</span></button>`;}).join(""):`<span class="hint">請先在「① 檢查基本資料」勾選檢查種類（可複選）。</span>`;
+    const td=typeDef(activeTab),tdLbl=td?td.label+(td.sarForm?"："+td.sarForm:""):activeTab,tdItype=td&&td.sarForm?td.sarForm:activeTab;
+    $("#defTabHead").innerHTML=activeTab?`<button class="btn xqab" type="button" onclick="iaxQaToggle()">${X.qa?"✕ 收起快速新增":`⚡ 快速新增 <small>打字或貼上</small>`}</button><span class="hint">目前分頁：<b>${esc(tdLbl)}</b>——匯入系統的檢查來源＝<b>${esc(tdItype)}</b></span>`:"";
+    renderDefNav();
+    if(!activeTab){$("#defList").innerHTML="";return;}
+    const all=cur.defs.map((d,i)=>i).filter(i=>cur.defs[i].type===activeTab);
+    const idxs=all.filter(i=>!defFilter||(defFilter==="none"?!cur.defs[i].closeMode:cur.defs[i].closeMode===defFilter));
+    const ia=isIA(activeTab);
+    const leg=`<div class="xcmleg"><b>結案方式</b><span><i class="flow">FLOW</i>${ia?"列入 CAEM-FM06，":""}船隊在 FLOW 建 DMP-FM01 結案，本系統只留紀錄、不發改善單</span><span><i class="ic">內控</i>發改善單給船，督導審核結案</span><span><i class="sys">系統內</i>發改善單給船，海技審核結案</span></div>`;
+    const hd=`<div class="xhd ${ia?"ia":""}"><span>#</span><span>分類 <b>*</b>／主題</span><span>法規章程${ia?"／等級":""}／發現日期 <b>*</b></span><span>待改善描述 <b>*</b></span>${ia?"<span>負責部門／更正期限</span>":""}<span>結案方式 <b>*</b>／風險 <b>*</b>／照片</span></div>`;
+    const foot=`<div class="xfoot"><button type="button" class="btn sm" onclick="addDef()">＋ 新增一筆</button><span class="hint">${all.length?`還沒填完 ${all.filter(i=>!okDef(cur.defs[i])).length} 筆（紅點）；空白的送出時會提醒刪除`:""}</span></div>`;
+    $("#defList").innerHTML=(X.qa?qaHtml():"")+(idxs.length?hd+`<div class="xrows">${idxs.map(i=>rowHtml(i,all.indexOf(i)+1,td)).join("")}</div>`:`<p class="hint">${all.length?"這個篩選條件下沒有缺失。":"這個分頁還沒有缺失：按上方「⚡ 快速新增」一次加很多筆，或按下面「＋ 新增一筆」。"}</p>`)+foot+(ia?`<datalist id="fm6Dept"><option>Deck dept</option><option>Engine dept</option><option>Deck &amp; Engine dept</option></datalist><datalist id="fm6LimHist">${fm06LimHist().map(v=>`<option>${esc(v)}</option>`).join("")}</datalist>`:"");
+    $("#defList").querySelectorAll("textarea.xf,#xqTxt,#xqPv textarea").forEach(grow);
+  };
+  renderDefNav=function(){
+    const box=$("#defNav");if(!box)return;
+    if(!activeTab){box.innerHTML="";return;}
+    const idxs=cur.defs.map((d,i)=>i).filter(i=>cur.defs[i].type===activeTab);
+    const ia=activeTab===IA_KEY||activeTab===ISPS_KEY;
+    /* 結案方式說明：收合起來，點「ⓘ」才展開，一種一行（2026-11-27） */
+    const leg=`<details class="xcmd" ${window.__xcmdOpen?"open":""} ontoggle="window.__xcmdOpen=this.open"><summary>ⓘ 結案方式說明</summary><div class="xcmb">
+      <div><i class="flow">FLOW</i>${ia?"列入 CAEM-FM06；":""}船隊在 FLOW 系統建 DMP-FM01 結案，本系統只留紀錄、不發改善單</div>
+      <div><i class="ic">內控</i>發改善單給船，船上回報後由<b>督導</b>審核結案</div>
+      <div><i class="sys">系統內</i>發改善單給船，船上回報後由<b>海技</b>審核結案</div></div></details>`;
+    if(!idxs.length){box.innerHTML=`<div class="xnav">${leg}</div>`;return;}
+    const n=k=>idxs.filter(i=>k==="none"?!cur.defs[i].closeMode:cur.defs[i].closeMode===k).length;
+    const chip=(k,l,c)=>`<button type="button" class="fchip ${c} ${defFilter===k?"on":""}" onclick="setDefFilter('${k}')">${l}<b>${n(k)}</b></button>`;
+    box.innerHTML=`<div class="xnav"><span class="hint" style="font-weight:700">只看</span><button type="button" class="fchip ${defFilter===""?"on":""}" onclick="setDefFilter('')">全部<b>${idxs.length}</b></button>${chip("FLOW","FLOW","flow")}${chip("內控","內控","ic")}${chip("系統內結案","系統內","sys")}${chip("none","未選","none")}<span style="flex:1"></span>${leg}</div>`;
+  };
+  openDef=function(i){collect();const d=cur.defs[i];if(d&&d.type&&d.type!==activeTab)activeTab=d.type;defFilter="";renderDefs();
+    setTimeout(()=>{const el=$("#def-"+i);if(el){el.scrollIntoView({behavior:"smooth",block:"center"});el.style.outline="3px solid #e9a25f";setTimeout(()=>{el.style.outline="";},2200);}},30);};
+  addDef=function(){if(!activeTab){toast("⚠ 請先在「① 檢查基本資料」勾選檢查種類",true);return;}
+    collect();defFilter="";cur.defs.push(blankDef(activeTab));const i=cur.defs.length-1;renderDefs();updateCounts();
+    setTimeout(()=>{const el=$("#def-"+i);if(el){el.scrollIntoView({behavior:"smooth",block:"center"});const c=el.querySelector('[data-f="category"]');if(c)c.focus();}},30);};
+  /* 刪除後、改種類後也用新列表 */
+  /* 舊的「▦ 批量新增」視窗保留程式但不再有入口（功能由 ⚡ 快速新增取代） */
+})();
+</script>
+
+<style id="iax-bs-css">
+/* ③ 優良案例、⑥ 船舶訴求改版（2026-11-27）：一筆一列直接填＋⚡ 快速新增 */
+.xb,.xbh{display:grid;grid-template-columns:34px 150px 270px minmax(0,1fr) 160px;gap:8px 10px;align-items:start}
+.xs,.xsh{display:grid;grid-template-columns:34px minmax(0,1fr) minmax(0,1fr) 230px 150px;gap:8px 10px;align-items:start}
+.xbh,.xsh{padding:0 38px 2px 12px;font-size:12px;font-weight:800;color:var(--ink-2)}.xbh b,.xsh b{color:#c0392b}
+.xb,.xs{position:relative;background:#fff;border:1px solid var(--line);border-left:4px solid var(--line-2);border-radius:10px;padding:10px 38px 10px 8px}
+.xb:nth-child(even),.xs:nth-child(even){background:#eef3f8;border-color:#d6e0ea}.xb.todo,.xs.todo{border-left-color:#e8a99f}.xb.ok,.xs.ok{border-left-color:#7fb393}
+.xb .xno,.xs .xno{text-align:center;padding-top:6px;font-weight:800;color:var(--navy)}.xb .xno i,.xs .xno i{display:block;width:9px;height:9px;border-radius:50%;background:#c0392b;margin:0 auto 4px}.xb .xno i.ok,.xs .xno i.ok{background:#2e7d4f}
+.xb .xc,.xs .xc{display:flex;flex-direction:column;gap:6px;min-width:0}
+.xb input,.xb select,.xb textarea,.xs input,.xs textarea{width:100%;font-size:13.5px;margin:0;box-sizing:border-box}.xb input,.xb select{height:34px}
+.xb textarea.xf,.xs textarea.xf{min-height:76px;resize:none;overflow:hidden;line-height:1.5}
+.xb .xp{display:grid;grid-template-columns:minmax(0,1fr) 110px 26px;gap:5px}.xb .xp button{padding:0 6px}
+.xb .xph,.xs .xph{display:flex;flex-wrap:wrap;gap:4px;align-items:center}
+.xb .xph .th,.xs .xph .th{position:relative;width:30px;height:30px}.xb .xph img,.xs .xph img{width:30px;height:30px;object-fit:cover;border-radius:5px;border:1px solid var(--line-2);cursor:zoom-in}
+.xb .xph .th button,.xs .xph .th button{position:absolute;top:-6px;right:-6px;width:16px;height:16px;border-radius:50%;border:0;background:#1f2d3a;color:#fff;font-size:10px;line-height:16px;padding:0;cursor:pointer}
+.xb .xph label.btn,.xs .xph label.btn{padding:3px 9px;font-size:12px;cursor:pointer}
+.xb .xdel,.xs .xdel{position:absolute;top:8px;right:8px}
+.xs .xdep{display:flex;flex-wrap:wrap;gap:4px}.xs .xdep button{border:1px solid var(--line-2);background:#fff;border-radius:999px;padding:3px 10px;font-size:12.5px;font-weight:700;cursor:pointer;font-family:inherit;color:#33475b}
+.xs .xdep button.on{background:var(--navy);border-color:var(--navy);color:#fff}.xs .xdep.bad{outline:2px solid #e08a7e;outline-offset:2px;border-radius:8px}
+.xlist{display:flex;flex-direction:column;gap:8px}
+.xs.bad,.xb.bad{border-color:#e08a7e!important;box-shadow:0 0 0 2px rgba(192,57,43,.14)}
+@media(max-width:1100px) and (min-width:901px){.xs,.xsh{grid-template-columns:34px minmax(0,1fr) minmax(0,1fr) 200px}.xs .xphc{grid-column:2/5}.xsh span:nth-child(5){display:none}
+ .xb,.xbh{grid-template-columns:34px 140px 240px minmax(0,1fr)}.xb .xphc{grid-column:2/5}.xbh span:nth-child(5){display:none}}
+@media(max-width:900px){.xbh,.xsh{display:none}.xb,.xs{grid-template-columns:28px minmax(0,1fr)}.xb .xno,.xs .xno{grid-row:span 5}}
+</style>
+<script>
+/* ════ ③ 優良案例、⑥ 船舶訴求改版（2026-11-27）════
+   跟 ④ 缺失明細一樣：一筆一列直接填（手機一筆一塊），欄位與資料完全沿用原本（best.target/dept/persons/brief/photos；sugg.situation/suggestion/depts/photos）；
+   上方「⚡ 快速新增」可一行一筆或整段貼上「1. 2. 3.」拆成多筆。 */
+(function(){
+  if(typeof renderBest!=="function"||typeof renderSugg!=="function")return;
+  const grow=t=>{if(!t)return;t.style.height="auto";t.style.height=t.scrollHeight+2+"px";};
+  const PNUM=/^\s*(?:[(（]\s*\d{1,3}\s*[)）]|\d{1,3}\s*[.、．)）:：]|\d{1,3}\s+(?=\S)|[一二三四五六七八九十]{1,3}\s*[、.．]|[-•・●▪＊*])\s*/;
+  function split(t){const lines=String(t||"").split(/\r?\n/),out=[];const numbered=lines.some(l=>PNUM.test(l));
+    lines.forEach(l=>{const s=l.trim();if(!s)return;if(!numbered||PNUM.test(l))out.push(s.replace(PNUM,"").trim());else if(out.length)out[out.length-1]+="\n"+s;else out.push(s);});return out.filter(Boolean);}
+  const Q={best:{open:false,target:"person",text:"",items:[]},sugg:{open:false,depts:[],text:"",items:[]}};window.IAXBS=Q;
+  function parse(k,t){return split(t).map(s=>{
+    if(k==="sugg"){const m=/^([\s\S]*?)[，,。\s]*建議(?:作法)?[：:]\s*([\s\S]+)$/.exec(s);return m?{a:m[1].trim(),b:m[2].trim(),photos:[]}:{a:s,b:"",photos:[]};}
+    const m=/^([^：:\n]{1,15})[：:]\s*([\s\S]+)$/.exec(s);return m?{a:m[1].trim(),b:m[2].trim(),photos:[]}:{a:"",b:s,photos:[]};});}
+  function phList(L,del,add){return `<div class="xph">${L.map((p,k)=>`<span class="th"><img src="${PhotoCloud.src(p)}" title="${esc(p.name||"")}" onclick="openLightbox(this.src)"><button type="button" title="刪除這張" onclick="${del(k)}">×</button></span>`).join("")}<label class="btn sm">＋ 上傳<input type="file" accept="image/*,application/pdf,.pdf" multiple style="display:none" onchange="${add}"></label></div>`;}
+  /* ── 快速新增（共用） ── */
+  function qaPv(k){const q=Q[k],n=q.items.length;
+    if(!n)return `<div class="hint" style="padding:16px;text-align:center">左邊打字或貼上後，這裡會即時顯示拆好的每一筆</div>`;
+    const ph1=k==="sugg"?"船上反映狀況":"分類（之後補也可以）",ph2=k==="sugg"?"建議作法（選填）":"描述";
+    return `<div class="hint" style="font-weight:700;color:var(--navy)">拆成 ${n} 筆 <span style="font-weight:400;color:var(--ink-3)">可以直接改；${k==="sugg"?"寫「建議：」的後面會放進建議":"「分類：內容」會自動拆出分類"}</span></div>`+q.items.map((it,i)=>`<div class="xqr" ${k==="sugg"?'style="grid-template-columns:22px minmax(0,1fr) minmax(0,1fr) auto 26px"':""}><b>${i+1}</b>${k==="sugg"?`<textarea rows="1" placeholder="${ph1}" oninput="IAXBS.sugg.items[${i}].a=this.value;iaxGrow(this)">${esc(it.a)}</textarea>`:`<input value="${esc(it.a)}" placeholder="${ph1}" oninput="IAXBS.best.items[${i}].a=this.value">`}<textarea rows="1" placeholder="${ph2}" oninput="IAXBS.${k}.items[${i}].b=this.value;iaxGrow(this)">${esc(it.b)}</textarea>
+      <div class="xph">${it.photos.map((p,j)=>`<span class="th"><img src="${PhotoCloud.src(p)}"><button type="button" onclick="IAXBS.${k}.items[${i}].photos.splice(${j},1);iaxBsQaRefresh('${k}')">×</button></span>`).join("")}<label class="btn sm">＋ 上傳<input type="file" accept="image/*,application/pdf,.pdf" multiple style="display:none" onchange="iaxBsQaPh('${k}',${i},this)"></label></div>
+      <button type="button" class="btn sm" title="這筆不要" onclick="IAXBS.${k}.items.splice(${i},1);iaxBsQaRefresh('${k}')">✕</button></div>`).join("");}
+  window.iaxBsQaRefresh=k=>{const v=$("#xbqPv-"+k);if(v){v.innerHTML=qaPv(k);v.querySelectorAll("textarea").forEach(grow);}const b=$("#xbqGo-"+k);if(b){b.disabled=!Q[k].items.length;b.textContent=`✓ 加入${k==="sugg"?"船舶訴求":"優良案例"}（${Q[k].items.length} 筆）`;}};
+  window.iaxBsQaPh=async(k,i,input)=>{const files=[...input.files];input.value="";const it=Q[k].items[i];if(!it)return;for(const f of files){const p=await readImg(f);if(p)it.photos.push(p);}iaxBsQaRefresh(k);};
+  window.iaxBsQaInput=(k,t)=>{const q=Q[k];q.text=t.value;grow(t);const old=q.items;q.items=parse(k,t.value);q.items.forEach((it,i)=>{if(old[i]&&old[i].photos)it.photos=old[i].photos;});iaxBsQaRefresh(k);};
+  window.iaxBsQaToggle=k=>{collect();const q=Q[k];q.open=!q.open;q.text="";q.items=[];k==="best"?renderBest():renderSugg();if(q.open){const t=$("#xbqTxt-"+k);if(t){t.scrollIntoView({block:"center"});t.focus();}}};
+  window.iaxBsQaSet=(k,f,v)=>{const q=Q[k];if(f==="dept"){q.depts=q.depts.includes(v)?q.depts.filter(x=>x!==v):q.depts.concat(v);}else q[f]=v;const box=$("#xbqSet-"+k);if(box)box.innerHTML=qaSet(k);};
+  function qaSet(k){const q=Q[k];
+    if(k==="best")return `<div class="xk" style="grid-column:1/-1"><span>對象</span><div class="xseg" style="max-width:320px">${[["person","👤 人員表現"],["ship","🚢 船上作法"]].map(([v,l])=>`<button type="button" class="${q.target===v?"on":""}" onclick="iaxBsQaSet('best','target','${v}')">${l}</button>`).join("")}</div></div>`;
+    return `<div class="xk" style="grid-column:1/-1"><span>負責部門</span><div class="xdep" style="display:flex;flex-wrap:wrap;gap:4px">${SUGG_DEPTS.map(d=>`<button type="button" class="btn sm ${q.depts.includes(d)?"primary":""}" onclick="iaxBsQaSet('sugg','dept','${d}')">${q.depts.includes(d)?"✓ ":""}${d}</button>`).join("")}<span class="hint" style="align-self:center">整批套用，可多選；之後也能逐筆改</span></div></div>`;}
+  window.iaxBsQaGo=k=>{const q=Q[k];if(!q.items.length)return;collect();const n=q.items.length;
+    if(k==="best")q.items.forEach(it=>{cur.best.push({category:String(it.a||"").trim(),target:q.target==="ship"?"ship":"person",dept:"",persons:[{name:"",rank:""}],people:"",rank:"",brief:String(it.b||"").trim(),photos:it.photos||[]});syncBest(cur.best.length-1);});
+    else q.items.forEach(it=>cur.sugg.push({uid:newSuggUid(),situation:String(it.a||"").trim(),suggestion:String(it.b||"").trim(),depts:q.depts.slice(),photos:it.photos||[]}));
+    q.open=false;q.text="";q.items=[];k==="best"?renderBest():renderSugg();updateCounts();
+    const rows=document.querySelectorAll(k==="best"?"#bestList .xb":"#suggList .xs");if(rows.length>=n)rows[rows.length-n].scrollIntoView({behavior:"smooth",block:"center"});
+    toast(k==="best"?`✓ 已加入 ${n} 筆優良案例，請在列表裡補${q.target==="ship"?"相關部門":"姓名／職級"}`:`✓ 已加入 ${n} 筆船舶訴求，請在列表裡確認負責部門`);};
+  function qaHtml(k){const q=Q[k];
+    return `<div class="xqa"><div class="xqh"><b>⚡ 快速新增${k==="sugg"?"船舶訴求／建議":"優良案例"}</b><span class="hint">一行打一筆；或整段貼上，有「1. 2. 3.」編號會自動拆成多筆。</span></div>
+      <div class="xqset" id="xbqSet-${k}">${qaSet(k)}</div>
+      <div class="xqg"><div><textarea id="xbqTxt-${k}" class="xbqtxt" rows="6" placeholder="${k==="sugg"?"例：&#10;1. 冷凍庫溫度計老舊，讀數不準。建議：更換數位溫度計&#10;2. 靠港期間甲板部人力吃緊，&#10;   建議：靠港期間增派一名水手":"例：&#10;1. 航儀管理：二副航儀管理與文件記錄完整&#10;2. 壓載水管理：自製交換檢查表，兩人複核並拍照留存"}" oninput="iaxBsQaInput('${k}',this)">${esc(q.text)}</textarea>
+        <div style="margin-top:6px"><button type="button" class="btn sm" onclick="const t=$('#xbqTxt-${k}');t.value='';iaxBsQaInput('${k}',t)">清空</button></div></div>
+        <div class="xqpv" id="xbqPv-${k}">${qaPv(k)}</div></div>
+      <div class="xqfoot"><span class="hint">加入後會出現在下面的列表，再逐筆補${k==="sugg"?"負責部門、照片":"人員或部門、照片"}</span><span class="sp"></span><button type="button" class="btn primary" id="xbqGo-${k}" ${q.items.length?"":"disabled"} onclick="iaxBsQaGo('${k}')">✓ 加入${k==="sugg"?"船舶訴求":"優良案例"}（${q.items.length} 筆）</button></div></div>`;}
+  const qaBtn=k=>`<button type="button" class="btn xqab" onclick="iaxBsQaToggle('${k}')">${Q[k].open?"✕ 收起快速新增":`⚡ 快速新增 <small>打字或貼上</small>`}</button>`;
+  /* ── ③ 優良案例 ── */
+  const okBest=x=>String(x.brief||"").trim()&&(x.target==="ship"||bestPersons(x).some(p=>String(p.name||"").trim()));
+  window.iaxBT=(i,t)=>{setBestTarget(i,t);};
+  function bestRow(x,i){const ok=okBest(x),ship=x.target==="ship";
+    return `<div class="xb ${ok?"ok":"todo"}" id="best-${i}"><div class="xno"><i class="${ok?"ok":""}"></i>${i+1}</div>
+      <div class="xc"><input type="text" value="${esc(x.category||"")}" placeholder="分類，例：壓載水管理" oninput="setB(${i},'category',this.value)"></div>
+      <div class="xc"><div class="xseg">${[["person","👤 人員"],["ship","🚢 船上作法"]].map(([v,l])=>`<button type="button" class="${(ship?"ship":"person")===v?"on":""}" onclick="iaxBT(${i},'${v}')">${l}</button>`).join("")}</div>
+        ${ship?`<input type="text" value="${esc(x.dept||"")}" placeholder="相關部門（不填＝全船）" oninput="setB(${i},'dept',this.value);syncBest(${i})">`
+        :bestPersons(x).map((p,j)=>`<div class="xp"><input type="text" value="${esc(p.name)}" placeholder="姓名" oninput="setBP(${i},${j},'name',this.value)">${rankSelect(p.rank,`setBP(${i},${j},'rank',this.value)`)}<button type="button" class="btn sm" title="移除這位" onclick="delBP(${i},${j})">×</button></div>`).join("")+`<button type="button" class="btn sm" style="align-self:flex-start" onclick="addBP(${i})">＋ 人員</button>`}</div>
+      <div class="xc"><textarea class="xf" placeholder="描述 Brief（必填）" oninput="setB(${i},'brief',this.value);iaxGrow(this)">${esc(x.brief||"")}</textarea></div>
+      <div class="xc xphc">${phList(x.photos||[],k=>`delPhoto('best',${i},${k})`,`addPhotos('best',${i},this,0)`)}</div>
+      <button type="button" class="btn sm danger xdel" title="刪除這筆" onclick="delBest(${i})">✕</button></div>`;}
+  renderBest=function(){
+    const nav=$("#bestNav");if(nav)nav.innerHTML=qaBtn("best");
+    const L=cur.best||[];
+    $("#bestList").innerHTML=(Q.best.open?qaHtml("best"):"")+(L.length?`<div class="xbh"><span>#</span><span>分類</span><span>對象（人員／船上作法）</span><span>描述 <b>*</b></span><span>照片</span></div><div class="xlist">${L.map(bestRow).join("")}</div>`
+      :`<p class="hint">尚無優良案例；這些會匯入系統的「正面評價／優秀案例」。按上方「⚡ 快速新增」一次加很多筆，或按「＋ 新增一筆優良案例」。</p>`)+(L.length?`<div class="xfoot"><button type="button" class="btn sm" onclick="addBest()">＋ 新增一筆</button><span class="hint">還沒填完 ${L.filter(x=>!okBest(x)).length} 筆（紅點）；空白的送出時會提醒刪除</span></div>`:"");
+    $("#bestList").querySelectorAll("textarea.xf,.xbqtxt,.xqpv textarea").forEach(grow);
+  };
+  openBest=function(i){collect();renderBest();setTimeout(()=>{const el=$("#best-"+i);if(el){el.scrollIntoView({behavior:"smooth",block:"center"});el.style.outline="3px solid #e9a25f";setTimeout(()=>{el.style.outline="";},2200);}},30);};
+  showAllBest=function(){collect();renderBest();};backBest=function(){collect();renderBest();};
+  addBest=function(){collect();cur.best.push({category:"",target:"person",dept:"",persons:[{name:"",rank:""}],people:"",rank:"",brief:"",photos:[]});renderBest();updateCounts();
+    const i=cur.best.length-1;setTimeout(()=>{const el=$("#best-"+i);if(el){el.scrollIntoView({behavior:"smooth",block:"center"});const c=el.querySelector("input");if(c)c.focus();}},30);};
+  /* ── ⑥ 船舶訴求／建議 ── */
+  const okSugg=x=>String(x.situation||x.suggestion||"").trim()&&(x.depts||[]).length;
+  window.iaxSD=(i,d)=>{const s=cur.sugg[i];s.depts=s.depts||[];const on=!s.depts.includes(d);toggleSuggDept(i,d,on);renderSugg();};
+  function suggRow(x,i){const ok=okSugg(x);
+    return `<div class="xs ${ok?"ok":"todo"}" id="sugg-${i}"><div class="xno"><i class="${ok?"ok":""}"></i>${i+1}</div>
+      <div class="xc"><textarea class="xf" placeholder="現狀 Situation（船上反映的狀況）" oninput="setS(${i},'situation',this.value);iaxGrow(this)">${esc(x.situation||"")}</textarea></div>
+      <div class="xc"><textarea class="xf" placeholder="建議 Suggestion（選填）" oninput="setS(${i},'suggestion',this.value);iaxGrow(this)">${esc(x.suggestion||"")}</textarea></div>
+      <div class="xc"><div class="xdep">${SUGG_DEPTS.map(d=>`<button type="button" class="${(x.depts||[]).includes(d)?"on":""}" onclick="iaxSD(${i},'${d}')">${d}</button>`).join("")}</div></div>
+      <div class="xc xphc">${phList(x.photos||[],k=>`delPhoto('sugg',${i},${k})`,`addPhotos('sugg',${i},this,0)`)}</div>
+      <button type="button" class="btn sm danger xdel" title="刪除這筆" onclick="delSugg(${i})">✕</button></div>`;}
+  renderSugg=function(){
+    const nav=$("#suggNav");if(nav)nav.innerHTML=qaBtn("sugg");
+    const L=cur.sugg||[];
+    $("#suggList").innerHTML=(Q.sugg.open?qaHtml("sugg"):"")+(L.length?`<div class="xsh"><span>#</span><span>現狀 Situation</span><span>建議 Suggestion</span><span>負責部門 <b>*</b>（可多選）</span><span>照片</span></div><div class="xlist">${L.map(suggRow).join("")}</div>`
+      :`<p class="hint">尚無船舶訴求／建議。按上方「⚡ 快速新增」一次加很多筆，或按「＋ 新增一筆」。</p>`)+(L.length?`<div class="xfoot"><button type="button" class="btn sm" onclick="addSugg()">＋ 新增一筆</button><span class="hint">送出後會依所選部門在「船舶訴求/建議清單」立案；還沒填完 ${L.filter(x=>!okSugg(x)).length} 筆</span></div>`:"");
+    $("#suggList").querySelectorAll("textarea.xf,.xbqtxt,.xqpv textarea").forEach(grow);
+  };
+  addSugg=function(){collect();cur.sugg.push({uid:newSuggUid(),situation:"",suggestion:"",depts:[],photos:[]});renderSugg();updateCounts();
+    const i=cur.sugg.length-1;setTimeout(()=>{const el=$("#sugg-"+i);if(el){el.scrollIntoView({behavior:"smooth",block:"center"});const c=el.querySelector("textarea");if(c)c.focus();}},30);};
+})();
+</script>
+
+<style id="iax-basic-css">
+/* ① 基本資料、② 總體評價改版（2026-11-27）：版面緊湊、TOP4 合照搬到船長／大副／輪機長／大管輪下面並可貼人員標記、新增「檢附檢查報告」 */
+.card.sec[data-sec="basic"] .fgrid{grid-template-columns:repeat(4,minmax(0,1fr));gap:8px 12px}
+.card.sec[data-sec="basic"] .fgrid label,.card.sec[data-sec="basic"] .fgrid .fld{display:block!important}
+.card.sec[data-sec="basic"] .fgrid label>input,.card.sec[data-sec="basic"] .fgrid label>select{display:block;width:100%;margin-top:3px;box-sizing:border-box}
+.card.sec[data-sec="basic"] .fgrid .fld>.inspbox,.card.sec[data-sec="basic"] .fgrid .fld>.checks{margin-top:3px}
+.card.sec[data-sec="basic"] .fgrid>label:has(#fShipSel){order:1}.card.sec[data-sec="basic"] .fgrid>label:has(#fDateFrom){order:2}.card.sec[data-sec="basic"] .fgrid>label:has(#fDateTo){order:3}.card.sec[data-sec="basic"] .fgrid>label:has(#fPsn){order:4}
+.card.sec[data-sec="basic"] .fgrid>.fld:has(#fInspector){order:5;grid-column:1/-1}.card.sec[data-sec="basic"] .fgrid>.fld:has(#typeBox){order:6}
+.card.sec[data-sec="basic"] .fgrid>.fld:has(#fInspector)>.hint:last-child{display:none}
+#typeBox{gap:8px!important;align-items:center}
+#typeBox>label{display:inline-flex!important;flex-direction:row!important;align-items:center!important;gap:6px!important;width:auto!important;min-width:0!important;min-height:0!important;height:auto!important;padding:7px 16px!important;border:1.5px solid var(--line-2)!important;border-radius:999px!important;background:#fff!important;color:var(--ink)!important;font-size:13.5px!important;font-weight:700!important;box-shadow:none!important;cursor:pointer;text-align:left!important}
+#typeBox>label>input{display:none!important}
+#typeBox>label .hint{display:inline!important;font-size:12px!important;color:var(--ink-3)!important;font-weight:400!important}#typeBox>label .hint small{display:none!important}
+#typeBox>label:has(input:checked){background:#fdf0e3!important;border-color:#e8842c!important;color:#a85412!important}
+#typeBox>label:has(input:checked)::before{content:"✓";font-weight:800}
+#typeBox>label:hover{border-color:#e8842c!important}
+#typeBox>div{flex-basis:100%;margin-top:2px!important;padding-top:8px!important}
+.card.sec[data-sec="basic"] .fgrid>div:empty{display:none}
+.card.sec[data-sec="basic"] .fgrid label,.card.sec[data-sec="basic"] .fgrid .fld{font-size:12.5px;gap:3px}
+.card.sec[data-sec="basic"] .fgrid input,.card.sec[data-sec="basic"] .fgrid select{height:36px}
+.card.sec[data-sec="basic"] .fgrid .fld.fw .checks{gap:6px 14px}
+.xt4{display:grid;grid-template-columns:minmax(0,340px) minmax(0,1fr);gap:12px;margin-top:10px;padding-top:10px;border-top:1px dashed var(--line)}
+.xt4 .xt4h{grid-column:1/-1;font-size:12.5px;font-weight:700;color:var(--ink-2)}.xt4 .xt4h small{font-weight:400;color:var(--ink-3)}
+.xt4st{position:relative;border-radius:8px;overflow:hidden;background:#e9eef2;border:1px solid var(--line-2);line-height:0}
+.xt4st img.bg{width:100%;height:auto;display:block}
+.xt4st .emp{line-height:1.5;min-height:150px;display:flex;align-items:center;justify-content:center;color:var(--ink-3);font-size:13px;text-align:center;padding:10px}
+.xt4tag{position:absolute;transform:translate(-50%,-50%);display:inline-flex;align-items:center;gap:5px;background:rgba(255,255,255,.94);color:#1f2d3a;font-weight:700;font-size:12.5px;line-height:1.2;padding:3px 8px 3px 7px;border-radius:6px;box-shadow:0 1px 3px rgba(0,0,0,.18);border:1px solid rgba(31,45,58,.18);white-space:nowrap;user-select:none}
+.xt4tag:before{content:"";width:7px;height:7px;border-radius:50%;background:var(--c,#5a6b78);flex:none}
+.xt4tag small{font-weight:400;font-size:12px;color:#4a5a66}
+.xt4st.sm .xt4tag{font-size:10px;padding:1px 5px;gap:3px}.xt4st.sm .xt4tag:before{width:5px;height:5px}.xt4st.sm .xt4tag small{font-size:10px}
+.xt4side{display:flex;flex-direction:column;gap:8px;min-width:0}
+.xt4side .xt4btns{display:flex;gap:6px;flex-wrap:wrap}
+.xt4side .xt4list{font-size:12.5px;color:var(--ink-2)}
+.xt4side input{height:34px}
+#xt4m{position:fixed;inset:0;background:rgba(20,35,50,.55);z-index:300;display:flex;align-items:center;justify-content:center;padding:14px}
+#xt4m .bx{background:#fff;border-radius:12px;max-width:940px;width:100%;max-height:96vh;overflow:auto;box-shadow:0 12px 40px rgba(0,0,0,.3)}
+#xt4m .hd{display:flex;align-items:center;gap:8px;padding:12px 14px;border-bottom:1px solid var(--line);background:#f7f9fb}#xt4m .hd b{color:var(--navy);font-size:15px}#xt4m .hd .sp{flex:1}
+#xt4m .pal{padding:10px 14px;display:flex;flex-direction:column;gap:6px;border-bottom:1px solid var(--line)}
+#xt4m .chips{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.xt4chip{border:1px solid #c7d3de;cursor:grab;touch-action:none;user-select:none;background:#fff;color:#1f2d3a;border-radius:6px;padding:5px 10px;font-family:inherit;font-size:13px;display:inline-flex;align-items:center;gap:6px}
+.xt4chip:before{content:"";width:7px;height:7px;border-radius:50%;background:var(--c);flex:none}.xt4chip b{font-weight:700}
+.xt4chip.on{border-color:var(--navy);box-shadow:0 0 0 2px rgba(26,76,117,.15)}.xt4chip.used{color:#8195a0;background:#f7f9fb}.xt4chip.addp{border-style:dashed}.xt4chip.addp:before{display:none}
+#xt4m .add{display:flex;gap:6px;align-items:center;flex-wrap:wrap;background:#f7f9fb;border:1px dashed #c7d3de;border-radius:8px;padding:6px 8px}#xt4m .add select{width:110px;height:32px}#xt4m .add input{width:180px;height:32px}
+#xt4m .stg{padding:10px 14px;text-align:center}#xt4m .stg .xt4st{display:inline-block;max-width:100%;vertical-align:top}#xt4m .stg .xt4st img.bg{width:auto;max-width:100%;height:auto;max-height:62vh}
+#xt4m .stg.picking .xt4st{cursor:crosshair;outline:3px dashed #e9a25f;outline-offset:-3px}
+#xt4m .xt4tag{cursor:grab}#xt4m .xt4tag button{border:0;background:#eef2f6;color:#6b7c8c;border-radius:50%;width:18px;height:18px;line-height:16px;padding:0;cursor:pointer;font-size:13px}
+.xrep{margin-top:10px;padding-top:10px;border-top:1px dashed var(--line)}
+.xrep .xrh{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:12.5px;font-weight:700;color:var(--ink-2)}.xrep .xrh small{font-weight:400;color:var(--ink-3)}.xrep .xrh .sp{flex:1}
+.xrep .xrl{display:flex;flex-direction:column;gap:5px;margin-top:6px}
+.xrep .xri{display:flex;align-items:center;gap:8px;border:1px solid var(--line);border-radius:8px;padding:6px 10px;background:#fff;font-size:13px}.xrep .xri a{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--navy);font-weight:700}
+.card.sec[data-sec="overall"] #fOverall{min-height:90px!important;resize:none;overflow:hidden}
+@media(max-width:900px){.card.sec[data-sec="basic"] .fgrid{grid-template-columns:repeat(2,minmax(0,1fr))}.xt4{grid-template-columns:1fr}}
+@media(max-width:520px){.card.sec[data-sec="basic"] .fgrid{grid-template-columns:1fr}}
+</style>
+<script>
+/* ════ ① 基本資料／② 總體評價改版（2026-11-27）════
+   • TOP4 合照從 ② 搬到 ① 船長／大副／輪機長／大管輪下面；可「🏷 標記人員」：把名字拖到照片上的人旁邊（或點名字再點照片）。
+     標記存在 cur.top4.tags=[{r 身分,n 姓名,x,y（%）}]，只對第 1 張照片；舊版頁面存檔也會保留這個欄位。
+   • 新增「📎 檢附檢查報告」：PDF，單檔 ≤10MB，存在 cur.reports=[{name,url,path,type,size}]（Storage defect-photos）。 */
+(function(){
+  if(typeof renderTop4!=="function")return;
+  const T4C=r=>/^(船長|大副|輪機長|大管輪)$/.test(r)?"#1a4c75":/督導|檢查人/.test(r)?"#2e7d4f":"#8a97a3";
+  const growT=t=>{if(!t)return;t.style.height="auto";t.style.height=t.scrollHeight+2+"px";};
+  let pick=null,adding=false;
+  function tags(){cur.top4=cur.top4||{photos:[],cap:""};if(!Array.isArray(cur.top4.tags))cur.top4.tags=[];return cur.top4.tags;}
+  function people(){const g=id=>{const e=$(id);return e?e.value.trim():"";};
+    const L=[["船長",g("#fMaster")],["大副",g("#fCo")],["輪機長",g("#fCe")],["大管輪",g("#f2e")]].filter(x=>x[1]);
+    { /* 檢查人：是這條船的甲板／機務督導就標出來，不是的話標「檢查人」（檢查人不一定是該輪督導） */
+      const s=(typeof SHIPS!=="undefined"&&SHIPS.find(x=>x.code===cur.ship))||{};
+      const sp=v=>String(v||"").split(/[、,，\/／;；\s]+/).map(x=>x.trim()).filter(Boolean);
+      const has=(v,n)=>sp(v).some(x=>x===n||x.includes(n)||n.includes(x));
+      (typeof inspSel!=="undefined"?inspSel:[]).forEach(n=>L.push([has(s.deckSup,n)?"甲板督導":has(s.engineSup,n)?"機務督導":"檢查人",n]));}
+    (cur.top4.extra||[]).forEach((x,ei)=>L.push([x.r,x.n,ei]));
+    const seen=new Set();return L.filter(([r,n])=>{const k=r+"|"+n;if(seen.has(k))return false;seen.add(k);return true;});}
+  const ROLES=["甲板督導","機務督導","督導","二副","三副","三管","電機員","大廚","水手長","自訂…"];
+  let editIdx=-1;
+  const tagHtml=(t,i,edit)=>`<span class="xt4tag" style="left:${t.x}%;top:${t.y}%;--c:${T4C(t.r)}" data-ti="${i}">${esc(t.r)}<small>${esc(t.n)}</small>${edit?`<button type="button" data-tdel="${i}" title="移除">×</button>`:""}</span>`;
+  function stage(edit){const p=(cur.top4.photos||[])[0];
+    return `<div class="xt4st ${edit?"":"sm"}" id="${edit?"xt4stE":"xt4stS"}">${p?`<img class="bg" src="${PhotoCloud.src(p)}" alt="TOP4 合照" draggable="false">${tags().map((t,i)=>tagHtml(t,i,edit)).join("")}`:`<div class="emp">還沒有 TOP4 合照<br>請在右邊「＋ 上傳照片」</div>`}</div>`;}
+  /* ── ① 裡的 TOP4 區塊 ── */
+  renderTop4=function(){
+    const box=$("#xt4Box");if(!box){const ph=$("#top4Ph");if(ph)ph.innerHTML=phHtml("top4",0,0);return;}
+    const has=(cur.top4.photos||[]).length,tg=tags();
+    $("#xt4S").innerHTML=stage(false);
+    $("#top4Ph").innerHTML=phHtml("top4",0,0);
+    $("#xt4Btns").innerHTML=has?`<button type="button" class="btn sm primary" onclick="iaxT4Open()">🏷 標記人員</button>`:"";
+    $("#xt4List").innerHTML=tg.length?"已標記："+tg.map(t=>esc(t.r+" "+t.n)).join("、"):has?"還沒標記人員":"";
+  };
+  /* ── 標記人員視窗 ── */
+  window.iaxT4Open=()=>{collect();pick=null;adding=false;drawM();};
+  window.iaxT4Close=()=>{const m=$("#xt4m");if(m)m.remove();collect();renderTop4();};
+  function drawM(){let m=$("#xt4m");if(!m){m=document.createElement("div");m.id="xt4m";document.body.appendChild(m);bindM(m);}
+    const tg=tags(),used=new Set(tg.map(t=>t.r+"|"+t.n));
+    m.innerHTML=`<div class="bx"><div class="hd"><b>🏷 標記 TOP4 合照人員</b><span class="sp"></span><button type="button" class="btn sm" data-tclr="1">全部清除</button><button type="button" class="btn sm primary" onclick="iaxT4Close()">✓ 完成</button></div>
+      <div class="pal"><div class="hint">👉 把名字<b>直接拖到照片上</b>那個人旁邊放開（也可以先點名字、再點照片）；放好的標籤可以拖動調整，× 移除。名字取自 ① 船長／大副／輪機長／大管輪與檢查人（是該輪甲板／機務督導會標出來，其他標「檢查人」）。</div>
+        <div class="chips">${people().map(([r,n,ei])=>{const chip=`<button type="button" class="xt4chip ${pick&&pick.r===r&&pick.n===n?"on":""} ${used.has(r+"|"+n)?"used":""}" style="--c:${T4C(r)}" data-pr="${esc(r)}" data-pn="${esc(n)}"><b>${esc(r)}</b>${esc(n)}</button>`;
+          return ei==null?chip:`<span class="xt4grp">${chip}<button type="button" class="xt4mini" data-tedit="${ei}" title="修改">✎</button><button type="button" class="xt4mini" data-tex="${ei}" title="刪除這位">×</button></span>`;}).join("")||'<span class="hint">請先在 ① 填船長／大副／輪機長／大管輪的名字</span>'}
+        <button type="button" class="xt4chip addp" data-tadd="1">＋ 新增人員</button></div>
+        ${adding?(()=>{const ex=editIdx>=0?(cur.top4.extra||[])[editIdx]:null,isStd=ex&&ROLES.includes(ex.r),sel=ex?(isStd?ex.r:"自訂…"):"甲板督導";
+          return `<div class="add"><span class="hint">${ex?"修改人員：":"合照裡的其他人："}</span><select id="xt4r" onchange="document.getElementById('xt4rc').style.display=this.value==='自訂…'?'':'none'">${ROLES.map(x=>`<option ${x===sel?"selected":""}>${x}</option>`).join("")}</select><input id="xt4rc" placeholder="自訂身分，例：見習生" value="${ex&&!isStd?esc(ex.r):""}" style="${sel==="自訂…"?"":"display:none"}"><input id="xt4n" placeholder="姓名" value="${ex?esc(ex.n):""}"><button type="button" class="btn sm primary" data-taddok="1">${ex?"儲存":"加入"}</button><button type="button" class="btn sm" data-tadd="0">取消</button></div>`;})():""}</div>
+      <div class="stg ${pick?"picking":""}">${stage(true)}</div></div>`;}
+  function pctOf(st,cx,cy){const r=(st.querySelector("img.bg")||st).getBoundingClientRect();return {x:Math.max(2,Math.min(98,(cx-r.left)/r.width*100)),y:Math.max(3,Math.min(97,(cy-r.top)/r.height*100))};}
+  function place(r,n,x,y){const tg=tags(),i=tg.findIndex(t=>t.r===r&&t.n===n);const v={r,n,x:+x.toFixed(1),y:+y.toFixed(1)};if(i>=0)tg[i]=v;else tg.push(v);}
+  function bindM(m){
+    m.addEventListener("click",e=>{
+      if(e.target===m){iaxT4Close();return;}
+      const del=e.target.closest("[data-tdel]");if(del){tags().splice(+del.dataset.tdel,1);drawM();return;}
+      const clr=e.target.closest("[data-tclr]");if(clr){cur.top4.tags=[];drawM();return;}
+      const ad=e.target.closest("[data-tadd]");if(ad){adding=ad.dataset.tadd==="1";editIdx=-1;drawM();if(adding){const i=$("#xt4n");if(i)i.focus();}return;}
+      const ed=e.target.closest("[data-tedit]");if(ed){adding=true;editIdx=+ed.dataset.tedit;drawM();return;}
+      const ex=e.target.closest("[data-tex]");if(ex){const X=cur.top4.extra||[],o=X[+ex.dataset.tex];if(!o)return;if(!confirm(`刪除「${o.r} ${o.n}」？照片上的這個標籤也會一起拿掉。`))return;X.splice(+ex.dataset.tex,1);cur.top4.tags=tags().filter(t=>!(t.r===o.r&&t.n===o.n));adding=false;editIdx=-1;drawM();return;}
+      const ok=e.target.closest("[data-taddok]");if(ok){const n=($("#xt4n").value||"").trim();let r=$("#xt4r").value;if(r==="自訂…")r=($("#xt4rc").value||"").trim();
+        if(!r){toast("⚠ 請輸入自訂身分",true);return;}if(!n){toast("⚠ 請輸入姓名",true);return;}
+        const X=cur.top4.extra=cur.top4.extra||[];
+        if(editIdx>=0&&X[editIdx]){const o=X[editIdx];X[editIdx]={r,n};tags().forEach(t=>{if(t.r===o.r&&t.n===o.n){t.r=r;t.n=n;}});}
+        else{X.push({r,n});pick={r,n};}
+        adding=false;editIdx=-1;drawM();return;}
+      const st=e.target.closest("#xt4stE");if(st&&pick&&!e.target.closest(".xt4tag")){const p=pctOf(st,e.clientX,e.clientY);place(pick.r,pick.n,p.x,p.y);pick=null;drawM();}
+    });
+    let drag=null;
+    m.addEventListener("pointerdown",e=>{
+      const ch=e.target.closest(".xt4chip[data-pr]");const tg=e.target.closest("#xt4m .xt4tag");
+      if(tg&&!e.target.closest("[data-tdel]")){drag={kind:"tag",i:+tg.dataset.ti,sx:e.clientX,sy:e.clientY,moved:false};e.preventDefault();return;}
+      if(ch){drag={kind:"chip",r:ch.dataset.pr,n:ch.dataset.pn,sx:e.clientX,sy:e.clientY,moved:false,ghost:null};e.preventDefault();}
+    });
+    window.addEventListener("pointermove",e=>{if(!drag||!$("#xt4m"))return;
+      if(!drag.moved&&Math.hypot(e.clientX-drag.sx,e.clientY-drag.sy)<5)return;drag.moved=true;
+      if(drag.kind==="tag"){const st=$("#xt4stE"),el=st&&st.querySelector(`.xt4tag[data-ti="${drag.i}"]`);if(!el)return;const p=pctOf(st,e.clientX,e.clientY);el.style.left=p.x+"%";el.style.top=p.y+"%";drag.p=p;}
+      else{if(!drag.ghost){const g=document.createElement("span");g.className="xt4tag";g.style.cssText=`position:fixed;z-index:400;pointer-events:none;--c:${T4C(drag.r)}`;g.innerHTML=`${esc(drag.r)}<small>${esc(drag.n)}</small>`;document.body.appendChild(g);drag.ghost=g;}
+        drag.ghost.style.left=e.clientX+"px";drag.ghost.style.top=e.clientY+"px";}});
+    window.addEventListener("pointerup",e=>{if(!drag)return;const d=drag;drag=null;if(d.ghost)d.ghost.remove();if(!$("#xt4m"))return;
+      if(d.kind==="tag"){if(d.moved&&d.p){const t=tags()[d.i];if(t){t.x=+d.p.x.toFixed(1);t.y=+d.p.y.toFixed(1);}}return;}
+      if(!d.moved){pick=pick&&pick.r===d.r&&pick.n===d.n?null:{r:d.r,n:d.n};drawM();return;}
+      const st=$("#xt4stE");if(!st)return;const r=(st.querySelector("img.bg")||st).getBoundingClientRect();
+      if(e.clientX>=r.left&&e.clientX<=r.right&&e.clientY>=r.top&&e.clientY<=r.bottom){const p=pctOf(st,e.clientX,e.clientY);place(d.r,d.n,p.x,p.y);pick=null;drawM();}});
+  }
+  /* ── 📎 檢附檢查報告 ── */
+  const fmtSz=b=>b>=1048576?(b/1048576).toFixed(1)+" MB":Math.max(1,Math.round((b||0)/1024))+" KB";
+  window.iaxRenderReports=()=>{const box=$("#xrepBox");if(!box||!cur)return;const L=cur.reports||[];
+    box.innerHTML=`<div class="xrh">📎 檢附檢查報告 <small>選填；檢查員給的報告、照片集等 PDF，可多份，單檔 10MB 以內（需連網上傳）</small><span class="sp"></span><label class="btn sm">＋ 上傳報告<input type="file" accept="application/pdf,.pdf" multiple style="display:none" onchange="iaxAddReports(this)"></label></div>
+      ${L.length?`<div class="xrl">${L.map((p,i)=>`<div class="xri">📄<a href="${esc(p.url||"#")}" target="_blank" rel="noopener" title="${esc(p.name||"")}">${esc(p.name||"報告.pdf")}</a><span class="hint">${fmtSz(p.size)}</span><button type="button" class="btn sm danger" title="移除" onclick="iaxDelReport(${i})">✕</button></div>`).join("")}</div>`:""}`;};
+  window.iaxAddReports=async input=>{const files=[...input.files];input.value="";if(!files.length)return;cur.reports=cur.reports||[];
+    for(const f of files){if(!PhotoCloud.isPdfFile(f)){toast(`⚠「${f.name}」不是 PDF，未加入`,true);continue;}
+      try{toast(`「${f.name}」上傳中…`);const p=await PhotoCloud.uploadPdf(f,10*1048576);if(p){cur.reports.push(Object.assign({name:f.name,size:f.size,type:"application/pdf"},p));toast(`✓「${f.name}」已上傳`);}}
+      catch(e){toast(`⚠「${f.name}」沒有加入：${e.message||e}`,true);}}
+    iaxRenderReports();};
+  window.iaxDelReport=i=>{if(!confirm("移除這份報告？"))return;(cur.reports||[]).splice(i,1);iaxRenderReports();};
+  /* ── 搬版面：TOP4 從 ② 移到 ①、加報告區 ── */
+  function layout(){
+    const basic=document.querySelector('.card.sec[data-sec="basic"]');if(!basic||$("#xt4Box"))return;
+    const c4=basic.querySelector(".fgrid.c4");
+    const oldPh=$("#top4Ph"),oldFld=oldPh&&oldPh.closest(".fld");if(oldFld)oldFld.remove();
+    const t4=document.createElement("div");t4.id="xt4Box";t4.className="xt4";(c4||basic).after(t4);
+    t4.innerHTML=`<div class="xt4h">TOP 4 合照 <small>選填；上傳後可按「🏷 標記人員」，把名字拖到照片上的人旁邊，報告裡的照片會印上這些標籤</small></div>
+      <div id="xt4S"></div>
+      <div class="xt4side"><div id="top4Ph"></div><div class="xt4btns" id="xt4Btns"></div><div class="xt4list" id="xt4List"></div>
+        <label id="xt4CapL" style="display:flex;flex-direction:column;gap:3px;font-size:12.5px;font-weight:600;color:var(--ink-2)">補充說明（選填）</label></div>`;
+    const rep=document.createElement("div");rep.id="xrepBox";rep.className="xrep";t4.after(rep);
+    /* 照片說明欄：原本的輸入框（collect／openForm 都用 #fTop4Cap）整個搬過來，不重建，避免讀不到 */
+    const oldCap=$("#fTop4Cap");if(oldCap){const l=oldCap.closest("label");oldCap.placeholder="督導要補充的話（選填），例：在船參加安全會議後合照";$("#xt4CapL").appendChild(oldCap);if(l&&l.id!=="xt4CapL")l.remove();}
+    const ov=$("#fOverall");if(ov&&!ov._g){ov._g=1;ov.addEventListener("input",()=>growT(ov));}
+  }
+  layout();
+  /* 開表單時也畫報告區、總體評價高度 */
+  const _of=openForm;
+  openForm=function(){const r=_of.apply(this,arguments);try{layout();renderTop4();iaxRenderReports();growT($("#fOverall"));}catch(e){console.warn("iax-basic",e);}return r;};
+  /* collect：照片說明欄搬家後仍要讀到；舊的 collect 用 #fTop4Cap 讀，元素還在（換位置），不用改 */
+  /* 名字改了，標記視窗的名字清單下次打開就會更新；已貼上的標籤保留原姓名 */
+})();
+</script>
+
+<style id="iax-done-css">
+/* CAEM-FM06 分頁改成「預覽／簽名」、最後一步改成「確認與送出」三張卡片、線上檢視報告（2026-11-27） */
+.xfm6note{background:#fff8ec;border:1px dashed #e0b860;border-radius:8px;padding:8px 12px;font-size:13px;color:#7a5200;margin:6px 0 10px}
+details.xfm6more{margin:10px 0;border:1px solid var(--line);border-radius:8px;padding:6px 10px;background:#fafcfd}details.xfm6more>summary{cursor:pointer;font-weight:700;color:var(--navy);font-size:13.5px}
+.xdn-sum{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;margin-bottom:12px}
+.xdn-sum div{background:#fff;border:1px solid var(--line);border-radius:10px;padding:8px 10px}.xdn-sum b{display:block;font-size:20px;color:var(--navy);font-variant-numeric:tabular-nums}.xdn-sum span{font-size:12px;color:var(--ink-2)}
+.xdn-cards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-bottom:12px}
+.xdn-c{border:1.5px solid var(--line);border-radius:12px;background:#fff;padding:14px;display:flex;flex-direction:column;gap:8px}
+.xdn-c .t{display:flex;align-items:center;gap:8px;font-weight:800;color:var(--navy);font-size:15px}.xdn-c .t i{font-style:normal;display:inline-flex;align-items:center;justify-content:center;width:24px;height:24px;border-radius:50%;background:var(--navy);color:#fff;font-size:13px}
+.xdn-c.done{border-color:#7fb393;background:#f4fbf6}.xdn-c.done .t i{background:#2e7d4f}.xdn-c.wait{opacity:.75}.xdn-c.wait .t i{background:#c3ced5}
+.xdn-c .st{font-size:12.5px}.xdn-c .st b.ok{color:#2e7d4f}.xdn-c .st b.no{color:#c0392b}
+.xdn-c .btn{width:100%;justify-content:center}.xdn-c .row2{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+details.xdn-opt{border:1px solid var(--line);border-radius:10px;padding:8px 12px;background:#fafcfd;margin-top:6px}details.xdn-opt>summary{cursor:pointer;font-weight:700;color:var(--ink-2)}
+#xrpt{position:fixed;inset:0;background:#5b6772;z-index:500;display:flex;flex-direction:column}
+#xrpt .rb{display:flex;align-items:center;gap:8px;padding:10px 16px;background:#1f2d3a;color:#fff;flex-wrap:wrap}#xrpt .rb b{font-size:15px}#xrpt .rb .sp{flex:1}
+#xrpt .rb .xseg button{padding:5px 12px}
+#xrpt .rs{flex:1;overflow:auto;padding:20px 12px}
+.xpaper{background:#fff;max-width:840px;margin:0 auto 20px;padding:34px 40px;box-shadow:0 4px 18px rgba(0,0,0,.35);font-family:"Times New Roman","Microsoft JhengHei",serif;color:#111;font-size:13.5px;line-height:1.55}
+.xpaper h1{text-align:center;font-size:19px;margin:0}.xpaper .en{text-align:center;font-size:12px;color:#444;margin:2px 0 14px}
+.xpaper h2{font-size:14.5px;margin:16px 0 6px;padding:3px 8px;background:#1a4c75;color:#fff}
+.xpaper table{width:100%;border-collapse:collapse;font-size:13px}.xpaper td,.xpaper th{border:1px solid #6d7a86;padding:4px 7px;vertical-align:top;text-align:left}.xpaper th{background:#eef1f4;font-weight:700;white-space:nowrap}
+.xpaper .pre{white-space:pre-line}.xpaper .t4i{width:100%;display:block;border:1px solid #999}.xpaper .cap{font-size:12px;color:#333;margin-top:4px}
+.xpaper .mb{display:inline-block;font-size:11px;font-weight:700;border:1px solid #888;padding:0 5px;border-radius:3px}
+.xpaper .pp{display:flex;flex-wrap:wrap;gap:4px;margin-top:4px}.xpaper .pp img{width:90px;height:68px;object-fit:cover;border:1px solid #999}
+@media print{body>*:not(#xrpt){display:none!important}#xrpt{position:static;background:#fff}#xrpt .rb{display:none}#xrpt .rs{padding:0;overflow:visible}.xpaper{box-shadow:none;margin:0;max-width:none;padding:0}}
+@media(max-width:900px){.xdn-sum{grid-template-columns:repeat(3,minmax(0,1fr))}.xdn-cards{grid-template-columns:1fr}.xpaper{padding:18px 14px}}
+</style>
+<script>
+/* ════ 最後階段（2026-11-27）════
+   • 分頁名稱：「CAEM-FM06 內部稽查綜合報告」→「CAEM-FM06 預覽／簽名」；「下載／發改善單」→「確認與送出」。
+   • CAEM-FM06：等級／負責部門／更正期限／法規已在 ④ 缺失明細（內稽分頁）填，這裡的明細表收進「結案後補填／核對明細」。
+   • 確認與送出：上面統計、三張卡片（① 送出海技 → ② 發改善單 → ③ 報告：線上檢視／下載 Word），其他選用功能收起來。
+   • TOP4 標籤印進照片：產生 Word（exportWord）與線上報告時，用 canvas 把標籤畫進第 1 張 TOP4 照片。 */
+(function(){
+  if(typeof renderDownloadTab!=="function")return;
+  try{SEC_DEFS.forEach(s=>{if(s[0]==="fm06")s[1]="CAEM-FM06 預覽／簽名";if(s[0]==="download")s[1]="確認與送出";});}catch(e){}
+  try{const h=document.querySelector('.card.sec[data-sec="download"] h3');if(h)h.innerHTML='<span class="secno" data-k="download">⑦</span> 確認與送出';}catch(e){}
+  /* ── TOP4 照片＋標籤合成一張圖 ── */
+  const T4C=r=>/^(船長|大副|輪機長|大管輪)$/.test(r)?"#1a4c75":/督導|檢查人/.test(r)?"#2e7d4f":"#8a97a3";
+  window.iaxT4Composite=function(r){return new Promise(res=>{const p=r&&r.top4&&(r.top4.photos||[])[0],T=(r&&r.top4&&r.top4.tags)||[];if(!p||PhotoCloud.isPdf&&PhotoCloud.isPdf(p)){res("");return;}
+    const im=new Image();im.crossOrigin="anonymous";
+    im.onload=()=>{try{const W=1200,H=Math.round(W*im.naturalHeight/im.naturalWidth)||675,cv=document.createElement("canvas");cv.width=W;cv.height=H;const g=cv.getContext("2d");g.drawImage(im,0,0,W,H);
+      const fs=Math.round(W/52),F=w=>`${w} ${fs}px "Microsoft JhengHei",sans-serif`;
+      T.forEach(t=>{g.font=F(400);const nw=g.measureText(" "+t.n).width;g.font=F(700);const rw=g.measureText(t.r).width;
+        const pad=fs*.45,dot=fs*.42,w=pad+dot+fs*.35+rw+nw+pad,h=fs*1.55,x=t.x/100*W-w/2,y=t.y/100*H-h/2,rr=fs*.35;
+        g.save();g.shadowColor="rgba(0,0,0,.25)";g.shadowBlur=fs*.3;g.fillStyle="rgba(255,255,255,.94)";g.beginPath();g.roundRect?g.roundRect(x,y,w,h,rr):g.rect(x,y,w,h);g.fill();g.restore();
+        g.strokeStyle="rgba(31,45,58,.25)";g.lineWidth=1.5;g.beginPath();g.roundRect?g.roundRect(x,y,w,h,rr):g.rect(x,y,w,h);g.stroke();
+        g.fillStyle=T4C(t.r);g.beginPath();g.arc(x+pad+dot/2,y+h/2,dot/2,0,Math.PI*2);g.fill();
+        g.textBaseline="middle";g.fillStyle="#1f2d3a";g.font=F(700);g.fillText(t.r,x+pad+dot+fs*.35,y+h/2+1);g.font=F(400);g.fillStyle="#4a5a66";g.fillText(" "+t.n,x+pad+dot+fs*.35+rw,y+h/2+1);});
+      res(cv.toDataURL("image/jpeg",.9));}catch(e){console.warn("TOP4 合成失敗",e);res("");}};
+    im.onerror=()=>res("");im.src=PhotoCloud.src(p);});};
+  /* Word：有標籤時，暫時把第 1 張 TOP4 換成合成圖再產生（只影響這次下載的檔案，不改存檔資料） */
+  if(typeof exportWord==="function"){const _ew=exportWord;
+    exportWord=async function(id,ver){const ix=Store.rows.findIndex(x=>x.id===id),r=Store.rows[ix];
+      if(r&&r.top4&&(r.top4.tags||[]).length&&(r.top4.photos||[])[0]){const c=await iaxT4Composite(r);
+        if(c){const r2=JSON.parse(JSON.stringify(r));r2.top4.photos[0]={name:"TOP4.jpg",dataUrl:c};Store.rows[ix]=r2;try{return await _ew.apply(this,arguments);}finally{const j=Store.rows.findIndex(x=>x.id===id);if(j>=0&&Store.rows[j]===r2)Store.rows[j]=r;}}}
+      return _ew.apply(this,arguments);};}
+  /* ── CAEM-FM06 分頁：明細表收起來 ── */
+  if(typeof renderFm06==="function"){const _rf=renderFm06;
+    renderFm06=function(){const r=_rf.apply(this,arguments);try{const box=$("#fm06Body");if(!box)return r;
+      const h4=[...box.querySelectorAll("h4")].find(h=>/稽核發現/.test(h.textContent));
+      if(h4&&!box.querySelector("details.xfm6more")){const d=document.createElement("details");d.className="xfm6more";d.innerHTML=`<summary>✎ 結案後補填「結案日期／結案單位」、核對明細</summary>`;
+        const nodes=[];let n=h4;while(n&&!(n.tagName==="LABEL"&&/評語/.test(n.textContent))&&!(n.classList&&n.classList.contains("fld"))){nodes.push(n);n=n.nextElementSibling;}
+        h4.before(d);nodes.forEach(x=>{if(x.tagName!=="DATALIST")d.appendChild(x);});
+        const note=document.createElement("div");note.className="xfm6note";note.innerHTML=`📝 稽核發現的<b>等級、法規章程、負責部門、更正期限</b>，請在「④ 缺失明細」的內稽分頁直接填，這裡會自動帶入；下面填評語、簽名，再按「🖨 列印／下載 PDF」。`;d.before(note);}
+    }catch(e){console.warn("iax fm06",e);}return r;};}
+  /* ── 確認與送出 ── */
+  const _rd=renderDownloadTab;
+  renderDownloadTab=function(){
+    const box=$("#downloadTabBody");if(!box||!cur){return _rd.apply(this,arguments);}
+    _rd.apply(this,arguments);
+    const opts=[...box.querySelectorAll("div")].filter(d=>d.parentElement&&d.parentElement.parentElement===box&&/^\s*選用/.test((d.querySelector(".hint")||{}).textContent||""));
+    const ds=cur.defs||[],n=k=>ds.filter(d=>d.closeMode===k).length,sent=cur.draft===false;
+    const nIssue=ds.filter(d=>d.closeMode!=="FLOW").length,nFlowT=ds.length-nIssue,hasFlow=ds.some(d=>d.closeMode==="FLOW");
+    const fmtT=t=>t?new Date(t).toLocaleString("zh-TW",{hour12:false}):"";
+    const issued=!!(cur.issuedAt||cur.orderIssuedAt||cur.issued);
+    box.innerHTML=`<div class="xdn-sum"><div><b>${(cur.best||[]).length}</b><span>優良案例</span></div><div><b>${ds.length}</b><span>缺失明細</span></div><div><b>${n("FLOW")}</b><span>FLOW</span></div><div><b>${n("內控")+n("系統內結案")}</b><span>發改善單（內控＋系統內）</span></div><div><b>${(cur.sugg||[]).length}</b><span>船舶訴求／建議</span></div></div>
+      <div class="xdn-cards">
+        <div class="xdn-c ${sent?"done":""}"><div class="t"><i>1</i>送出海技入系統</div>
+          <div class="st">${sent?'<b class="ok">✓ 已送出</b>，海技看得到、可以匯入主系統':'<b class="no">尚未送出</b>——送出後海技才看得到，也才能發改善單'}</div>
+          <button type="button" class="btn ${sent?"":"primary"}" onclick="submitForm()">🚀 ${sent?"重新送出（更新內容）":"送出海技入系統"}</button></div>
+        <div class="xdn-c ${sent?"":"wait"}"><div class="t"><i>2</i>發改善單給船</div>
+          <div class="st">${!sent?'<b class="no">請先完成 ①</b>':nIssue?`共 ${nIssue} 項待改善${nFlowT?`（另 ${nFlowT} 項 FLOW 附提醒）`:""}`:nFlowT?`只有 FLOW 缺失：發 FLOW 提醒`:"沒有缺失要發"}</div>
+          <button type="button" class="btn ${sent&&(nIssue||nFlowT)?"primary":""}" ${sent&&(nIssue||nFlowT)?"":"disabled"} onclick="issueOrderInTab()">📨 ${nIssue||!nFlowT?"發改善單給船":"發 FLOW 提醒給船"}</button></div>
+        <div class="xdn-c ${cur.wordDlAt?"done":""}"><div class="t"><i>3</i>檢查報告</div>
+          <div class="st">${cur.wordDlAt?`<b class="ok">✓ ${esc(cur.wordDlBy||"")} ${fmtT(cur.wordDlAt)} 已下載</b>`:"先線上看一次，再下載 Word 自行留存"}</div>
+          <button type="button" class="btn primary" onclick="iaxReport('mgr')">👁 線上檢視報告</button>
+          <div class="row2"><button type="button" class="btn sm" ${hasFlow?"":'disabled title="這張單沒有 FLOW 缺失"'} onclick="dlWordInTab('ship')">⬇ 給船上版</button><button type="button" class="btn sm" onclick="dlWordInTab('mgr')">⬇ 呈主管版</button></div></div>
+      </div>
+      <details class="xdn-opt"><summary>👁 核對填單內容（全部）</summary><div style="margin-top:8px">${recordPreviewHtml(cur)}</div></details>
+      <details class="xdn-opt" id="xdnOpt"><summary>其他選用功能（備份 JSON 等）</summary><div id="xdnOptBody" style="margin-top:8px"></div></details>`;
+    const ob=$("#xdnOptBody");opts.forEach(o=>ob.appendChild(o));if(!opts.length)$("#xdnOpt").remove();
+  };
+  /* ── 線上檢視報告 ── */
+  const MODE_LBL={FLOW:"FLOW","內控":"內控","系統內結案":"系統內結案"};
+  window.iaxReport=async function(ver){collect();ver=ver==="ship"?"ship":"mgr";const r=cur;
+    let v=$("#xrpt");if(!v){v=document.createElement("div");v.id="xrpt";document.body.appendChild(v);}
+    v.innerHTML=`<div class="rb"><b>📄 檢查報告（線上檢視）</b><span class="sp"></span></div><div class="rs"><div class="xpaper"><p style="text-align:center;color:#888">產生中…</p></div></div>`;
+    const img=await iaxT4Composite(r)||(r.top4&&(r.top4.photos||[])[0]&&!PhotoCloud.isPdf(r.top4.photos[0])?PhotoCloud.src(r.top4.photos[0]):"");
+    const defs=(r.defs||[]).filter(d=>ver==="mgr"||d.closeMode==="FLOW");
+    const ph=L=>(L||[]).filter(p=>!PhotoCloud.isPdf(p)).length?`<div class="pp">${(L||[]).filter(p=>!PhotoCloud.isPdf(p)).map(p=>`<img src="${PhotoCloud.src(p)}">`).join("")}</div>`:"";
+    const tl=k=>{const t=typeDef(k)||{label:k};return t.label+(t.sarForm?"："+t.sarForm:"");};
+    const crew=(L)=>(L||[]).filter(c=>c&&(c.name||c.brief)).map(c=>esc(`${c.name||""}${c.rank?"（"+c.rank+"）":""}：${c.brief||""}`)).join("<br>")||"—";
+    v.innerHTML=`<div class="rb"><b>📄 檢查報告（線上檢視）</b><span class="xseg">${[["mgr","呈主管版（全部缺失）"],["ship","給船上版（只含 FLOW）"]].map(([k,t])=>`<button type="button" class="${ver===k?"on":""}" onclick="iaxReport('${k}')">${t}</button>`).join("")}</span><span class="sp"></span>
+      <button type="button" class="btn sm" onclick="window.print()">🖨 列印／存 PDF</button><button type="button" class="btn sm" onclick="dlWordInTab('${ver}')">⬇ 下載 Word</button><button type="button" class="btn sm" onclick="$('#xrpt').remove()">✕ 關閉</button></div>
+     <div class="rs"><div class="xpaper">
+      <h1>內部檢查報告</h1><div class="en">Internal Inspection Report　｜　${ver==="mgr"?"呈主管版":"給船上版"}</div>
+      <h2>一、基本資料</h2><table><tr><th>船名</th><td>${esc(shipLabel(r.ship))}</td><th>檢查日期</th><td>${esc(dateText(r))}</td></tr>
+       <tr><th>檢查種類</th><td>${esc((r.types||[]).map(tl).join("、"))}</td><th>檢查人</th><td>${esc(r.inspector||"")}</td></tr>
+       <tr><th>地點</th><td colspan="3">${esc(r.psn||"")}</td></tr>
+       <tr><th>船長／大副</th><td>${esc(r.master||"")}／${esc(r.co||"")}</td><th>輪機長／大管輪</th><td>${esc(r.ce||"")}／${esc(r.e2||"")}</td></tr></table>
+      ${img?`<h2>二、TOP4 合照</h2><img class="t4i" src="${img}" alt="TOP4 合照"><div class="cap">${(r.top4.tags||[]).length?"照片人員："+r.top4.tags.map(t=>esc(t.r+" "+t.n)).join("、"):""}${r.top4.cap?`　${esc(r.top4.cap)}`:""}</div>`:""}
+      <h2>三、總體評價</h2><table><tr><td class="pre">${esc(r.overall||"")||"—"}</td></tr></table>
+      <table style="margin-top:6px"><tr><th style="width:120px">表現亮眼船員</th><td>${crew(r.goodCrew)}</td></tr>${ver==="mgr"?`<tr><th>表現較差船員</th><td>${crew(r.poorCrew)}</td></tr>`:""}</table>
+      <h2>四、優良案例（${(r.best||[]).length} 項）</h2>${(r.best||[]).length?`<table><tr><th style="width:30px">#</th><th style="width:110px">分類</th><th style="width:150px">對象</th><th>描述</th></tr>${r.best.map((b,i)=>`<tr><td>${i+1}</td><td>${esc(b.category||"")}</td><td>${b.target==="ship"?"船上作法（"+esc(b.dept||"全船")+"）":esc(b.people||"")}</td><td class="pre">${esc(b.brief||"")}${ph(b.photos)}</td></tr>`).join("")}</table>`:"<p>—</p>"}
+      <h2>五、缺失明細（${defs.length} 項）</h2>${defs.length?`<table><tr><th style="width:30px">#</th><th style="width:120px">種類／分類</th><th>待改善描述</th><th style="width:78px">結案方式</th><th style="width:36px">風險</th></tr>${defs.map((d,i)=>`<tr><td>${i+1}</td><td>${esc(tl(d.type))}<br><b>${esc(d.category||"")}</b></td><td class="pre">${esc(d.finding||"")}${d.regRef?`<div style="font-size:12px;color:#555">法規：${esc(d.regRef)}</div>`:""}${ph(d.photos)}</td><td><span class="mb">${esc(MODE_LBL[d.closeMode]||"未選")}</span></td><td>${esc(d.risk||"")}</td></tr>`).join("")}</table>`:"<p>—</p>"}
+      ${ver==="mgr"?`<h2>六、船舶訴求／建議（${(r.sugg||[]).length} 項）</h2>${(r.sugg||[]).length?`<table><tr><th style="width:30px">#</th><th>現狀</th><th>建議</th><th style="width:110px">負責部門</th></tr>${r.sugg.map((s,i)=>`<tr><td>${i+1}</td><td class="pre">${esc(s.situation||"")}</td><td class="pre">${esc(s.suggestion||"")}</td><td>${esc((s.depts||[]).join("、"))}</td></tr>`).join("")}</table>`:"<p>—</p>"}`:""}
+      ${(r.reports||[]).length?`<h2>附件：檢附檢查報告</h2><p>${r.reports.map(p=>`📄 <a href="${esc(p.url||"#")}" target="_blank" rel="noopener">${esc(p.name||"報告.pdf")}</a>`).join("<br>")}</p>`:""}
+      <div style="margin-top:18px;font-size:12px;color:#555;text-align:right">檢查人：${esc(r.inspector||"")}</div>
+     </div></div>`;};
+})();
+</script>
+
+<style id="iax-fix2-css">
+/* 2026-11-27 使用者回饋：新增人員可改／刪、選單字被吃掉、職級字被吃掉、表單上方太亂 */
+.xt4grp{display:inline-flex;align-items:center;gap:2px}
+.xt4mini{border:1px solid #c7d3de;background:#fff;border-radius:5px;width:24px;height:28px;padding:0;cursor:pointer;color:#4a5d70;font-size:13px}
+.xt4mini:hover{border-color:var(--navy);color:var(--navy)}
+#xt4m .add select{width:132px!important;height:34px!important;font-size:13.5px;padding:0 6px}
+#xt4m .add input{height:34px!important}#xt4m #xt4rc{width:150px!important}
+.xb,.xbh{grid-template-columns:34px 150px 300px minmax(0,1fr) 160px}
+.xb .xp{grid-template-columns:minmax(0,1fr) 132px 26px!important}.xb .xp select{font-size:13px;padding:0 4px}
+/* ── 表單上方整理：結案方式統計與「已填項目」長串藏起來（各分頁標籤上已有筆數），分頁標籤一排 ── */
+#formPage .sticky .cchips>.hint:first-child,#formPage .sticky .cchips>.cchip{display:none!important}
+#formPage #sumLine{display:none!important}
+#formPage .sticky .cchips{align-items:center;gap:8px}
+#formPage #secTabs{display:flex!important;flex-wrap:nowrap!important;overflow-x:auto;gap:6px;padding-bottom:2px;scrollbar-width:thin}
+#formPage #secTabs button{white-space:nowrap;flex:none}
+.card.sec[data-sec="defs"] h3 .hint{display:none}
+#defTabHead>.hint{display:none}
+</style>
+
+<style id="iax-deftidy-css">
+/* ④ 缺失明細上方整理（2026-11-27）：種類分頁與「⚡ 快速新增」同一排、篩選與「ⓘ 結案方式說明」同一排，說明收合 */
+.card.sec[data-sec="defs"]{display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:12px;align-items:center}
+.card.sec[data-sec="defs"]>*{grid-column:1/-1}
+.card.sec[data-sec="defs"]>#defTabs{grid-column:1;margin:0!important}
+.card.sec[data-sec="defs"]>#defTabHead{grid-column:2;margin:0!important;justify-content:flex-end}
+.card.sec[data-sec="defs"]>#defNav{margin:10px 0 8px!important}
+#defTabs button{padding:6px 14px!important;font-size:14px!important}
+.xnav{display:flex;align-items:center;gap:6px;flex-wrap:wrap;position:relative;padding:8px 0;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+.xnav .fchip{padding:3px 11px;font-size:12.5px}
+details.xcmd>summary{cursor:pointer;list-style:none;font-size:12.5px;font-weight:700;color:var(--navy);padding:4px 10px;border:1px solid var(--line-2);border-radius:999px;background:#fff;user-select:none}
+details.xcmd>summary::-webkit-details-marker{display:none}
+details.xcmd[open]>summary{background:#eef3f7}
+details.xcmd .xcmb{position:absolute;right:0;top:calc(100% + 4px);z-index:30;width:min(460px,92vw);background:#fff;border:1px solid var(--line-2);border-radius:10px;box-shadow:0 8px 24px rgba(20,35,50,.18);padding:10px 12px;display:flex;flex-direction:column;gap:7px;font-size:13px;line-height:1.5;color:var(--ink-2)}
+details.xcmd .xcmb i{font-style:normal;display:inline-block;min-width:52px;text-align:center;font-weight:800;color:#fff;border-radius:4px;padding:0 6px;margin-right:8px;font-size:11.5px}
+details.xcmd .xcmb i.flow{background:#a85412}details.xcmd .xcmb i.ic{background:#6b46a3}details.xcmd .xcmb i.sys{background:var(--teal)}
+@media(max-width:700px){.card.sec[data-sec="defs"]>#defTabs,.card.sec[data-sec="defs"]>#defTabHead{grid-column:1/-1}.card.sec[data-sec="defs"]>#defTabHead{margin-top:8px!important;justify-content:flex-start}details.xcmd[open]{flex-basis:100%}details.xcmd .xcmb{position:static;width:auto;margin-top:6px;box-shadow:none}}
+</style>
+
+<style id="iax-emb-css">
+/* 檢查登錄單列表整理（2026-11-27，模擬「內部檢查登錄_嵌入版列表」）：
+   嵌在主系統時藏標題列、首頁分頁；常用卡片、篩選列跟主系統同模板、日期一個選單、統計縮一行 */
+body.iaemb header{display:none!important}
+/* 2026-11-30 改名「內檢總覽」後不再跟主系統首頁重複，嵌入時也顯示 */
+body.iaemb #btnRescueImport{display:none!important}
+.iaxfav{display:flex;gap:8px;align-items:stretch;flex-wrap:wrap;margin:0 0 10px}.iaxfav>b{align-self:center;color:#a85412;font-size:14px}
+.iaxfav .fc{background:#fff;border:1px solid var(--line);border-top:3px solid var(--navy);border-radius:8px;padding:6px 14px;min-width:92px;cursor:pointer;font-family:inherit;text-align:left}
+.iaxfav .fc b{display:block;font-size:19px;font-family:monospace;color:var(--ink)}.iaxfav .fc span{font-size:12px;color:var(--ink-2)}
+.iaxfav .fc.on{background:#eef4fa;border-color:var(--navy)}.iaxfav .fc.red{border-top-color:#c0392b}.iaxfav .fc.or{border-top-color:#e8842c}.iaxfav .fc.gr{border-top-color:#2e7d4f}
+.iaxfav .fc.zero b{color:#b2bdc6}
+#listCounts{display:none!important}
+.iaxsum{display:flex;gap:4px 14px;flex-wrap:wrap;align-items:center;font-size:12.5px;color:var(--ink-2);padding:2px 4px 8px}.iaxsum b{color:var(--ink);font-family:monospace;font-size:13.5px}
+.fcard .frow{align-items:center}
+.fcard .frow>#fQ{order:-2;flex:0 1 300px!important}
+.fcard .frow>.iaxdt{order:-1}
+.fcard .frow>span[style*="flex-basis:100%"]{display:none}
+.iaxdd{position:relative;display:inline-block}
+.iaxdd>button{height:34px;border:1px solid var(--line-2);background:#fff;border-radius:8px;padding:0 12px;font-family:inherit;font-size:13.5px;cursor:pointer;color:#33475b;white-space:nowrap}
+.iaxdd>button b{color:var(--navy);margin-left:3px}.iaxdd.has>button{border-color:var(--navy);background:#eef4fa}
+.iaxpop{position:absolute;top:40px;left:0;z-index:60;background:#fff;border:1px solid var(--line-2);border-radius:12px;box-shadow:0 10px 28px rgba(20,35,50,.2);padding:12px;display:none;width:min(560px,92vw)}
+.iaxdd.open .iaxpop{display:block}
+.iaxpop .tb{display:flex;gap:4px;border-bottom:1px solid var(--line);margin-bottom:10px}.iaxpop .tb button{border:0;background:none;padding:6px 12px;font-weight:800;cursor:pointer;font-family:inherit;color:#6b7c8c;border-bottom:3px solid transparent}.iaxpop .tb button.on{color:var(--navy);border-bottom-color:#e8842c}
+.iaxpop .qk{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px}.iaxpop .qk button{border:1px solid var(--line-2);background:#fff;border-radius:999px;padding:4px 12px;font-size:12.5px;font-weight:700;cursor:pointer;font-family:inherit}
+.iaxpop .yr{display:grid;grid-template-columns:62px repeat(12,minmax(0,1fr));gap:4px;align-items:center;margin-bottom:6px}
+.iaxpop .yr .y{font-weight:800;color:var(--navy);font-size:13px;cursor:pointer;line-height:1.2}.iaxpop .yr .y small{display:block;font-size:10.5px;font-weight:600;color:#8195a0}
+.iaxpop .yr button.m{border:1px solid var(--line);background:#fff;border-radius:6px;padding:6px 0;font-size:12px;cursor:pointer;font-family:inherit}
+.iaxpop .yr button.m.in{background:#dfeaf5;border-color:#9cbad6}.iaxpop .yr button.m.edge{background:var(--navy);color:#fff;border-color:var(--navy)}
+.iaxpop .ft{display:flex;align-items:center;gap:8px;margin-top:8px;font-size:12px;color:#8195a0}.iaxpop .ft .sp{flex:1}
+.iaxpop .dr{display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-size:13px}.iaxpop .dr input{height:34px}
+.iaxmore{width:min(320px,92vw)}.iaxmore label{display:flex;flex-direction:column;gap:3px;font-size:12px;font-weight:700;color:var(--ink-2);margin-bottom:8px}.iaxmore select{width:100%!important;height:34px}
+@media(max-width:700px){.iaxpop .yr{grid-template-columns:44px repeat(6,minmax(0,1fr))}.iaxpop .yr .y{grid-row:span 2}.fcard .frow>#fQ{flex:1 1 100%!important}}
+</style>
+<script>
+/* ════ 檢查登錄單列表整理（2026-11-27）════ */
+(function(){
+  const EMB=(()=>{try{return window.self!==window.top||/[?&]embed=1/.test(location.search);}catch(e){return true;}})();
+  if(EMB)document.body.classList.add("iaemb");
+  /* 嵌入時：首頁跟主系統首頁重複，開啟時直接到「檢查登錄單」；匯入備份檔改到「⋯」 */
+  if(EMB){ /* 首頁分頁藏起來；程式任何時候要回首頁，一律改到「檢查登錄單」 */
+    /* 2026-11-30：首頁改名「內檢總覽」，嵌入時照常顯示、預設停在這裡（原本改到檢查登錄單的設定取消） */
+    
+    const nb=$("#btnNew");if(nb&&!$("#iaxMoreBtn")){const b=document.createElement("button");b.className="btn";b.id="iaxMoreBtn";b.title="其他功能";b.textContent="⋯";b.onclick=()=>{if(confirm("要匯入「存檔失敗時下載的備份檔（JSON）」嗎？"))Rescue.pick();};nb.before(b);}}
+  /* ── 常用卡片＋一行摘要（取代原本三排統計）── */
+  const CARD={act:"red",needIssue:"red",needFlow:"red",needClose:"gr",tracking:"",draft:"or",done:"gr"};
+  function favs(){const lc=$("#listCounts");if(!lc)return;const fcard=lc.closest(".fcard");if(!fcard)return;
+    let fav=$("#iaxFav");if(!fav){fav=document.createElement("div");fav.id="iaxFav";fav.className="iaxfav";fcard.before(fav);}
+    let sum=$("#iaxSum");if(!sum){sum=document.createElement("div");sum.id="iaxSum";sum.className="iaxsum";fcard.after(sum);}
+    const chips=[...lc.querySelectorAll("span[onclick^=\"setStageFlt\"]")].map(s=>{const k=(s.getAttribute("onclick").match(/setStageFlt\('([^']*)'\)/)||[])[1];const n=(s.querySelector("b")||{}).textContent||"0";return {k,n,l:s.textContent.replace(/[❗⏳✎✓✔]/g,"").replace(/\d+\s*$/,"").trim()};}).filter(x=>x.k);
+    const all=(typeof Store!=="undefined"?Store.rows.length:0);const cur=typeof stageFlt!=="undefined"?stageFlt:"";
+    fav.innerHTML=`<b>★ 常用：</b><button type="button" class="fc ${cur?"":"on"}" data-k=""><b>${all}</b><span>全部</span></button>`+chips.map(c=>`<button type="button" class="fc ${CARD[c.k]||""} ${cur===c.k?"on":""} ${+c.n?"":"zero"}" data-k="${c.k}"><b>${c.n}</b><span>${esc(c.l)}</span></button>`).join("");
+    fav.querySelectorAll(".fc").forEach(b=>b.onclick=()=>{const k=b.dataset.k;if(!k){if(cur)setStageFlt(cur);}else setStageFlt(k);});
+    const ch=[...lc.querySelectorAll(".cchip")].map(s=>s.textContent.replace(/\s+/g," ").trim());const tot=[...lc.querySelectorAll(".hint")].map(h=>h.textContent).find(t=>/張登錄單/.test(t))||"";
+    const m=t=>(t.match(/(\d[\d,]*)\s*筆/)||[])[1]||"0";
+    const f=ch.find(t=>/FLOW/.test(t))||"",ic=ch.find(t=>/^內控/.test(t))||"",sy=ch.find(t=>/系統內/.test(t))||"",cl=ch.find(t=>/^已結案/.test(t))||"",op=ch.find(t=>/^未結案/.test(t))||"";
+    sum.innerHTML=`<span>${esc(tot.replace(/^共\s*/,"共 "))}</span><span>｜ FLOW <b>${m(f)}</b>・內控 <b>${m(ic)}</b>・系統內結案 <b>${m(sy)}</b></span><span>｜ 內控＋系統內：已結案 <b style="color:#2e7d4f">${m(cl)}</b>・未結案 <b style="color:#c0392b">${m(op)}</b></span>`;}
+  /* ── 📅 期間：一個選單（年月格子＋指定日期）── */
+  window.IAXDATE={df:"",dt:""};
+  const _yp=ymRangePass;
+  ymRangePass=function(r,fromId,toId){if(!_yp.apply(this,arguments))return false;if(fromId==="fYmFrom"&&(IAXDATE.df||IAXDATE.dt)){const d=String(r.dateFrom||"");if(!d)return false;if(IAXDATE.df&&d<IAXDATE.df&&String(r.dateTo||d)<IAXDATE.df)return false;if(IAXDATE.dt&&d>IAXDATE.dt)return false;}return true;};
+  const pad=n=>String(n).padStart(2,"0"),NOW=new Date(),NYM=NOW.getFullYear()+"-"+pad(NOW.getMonth()+1);
+  const ymAdd=(ym,k)=>{const [y,m]=ym.split("-").map(Number),d=new Date(y,m-1+k,1);return d.getFullYear()+"-"+pad(d.getMonth()+1);};
+  let tab="ym",anchor="",showOld=false;
+  function setSel(id,v){const s=$("#"+id);if(!s)return;if(v&&![...s.options].some(o=>o.value===v)){const o=document.createElement("option");o.value=v;o.textContent=v.replace("-","/");s.appendChild(o);}s.value=v||"";}
+  function setYm(f,t){IAXDATE.df=IAXDATE.dt="";setSel("fYmFrom",f);setSel("fYmTo",t);renderList();}
+  function label(){const f=($("#fYmFrom")||{}).value||"",t=($("#fYmTo")||{}).value||"";
+    if(IAXDATE.df||IAXDATE.dt)return (IAXDATE.df||"最早").replace(/-/g,"/")+" ～ "+(IAXDATE.dt||"最新").replace(/-/g,"/");
+    if(!f&&!t)return "全部期間";if(f&&f===t)return f.replace("-"," 年 ")+" 月";
+    if(f&&t&&f.slice(0,4)===t.slice(0,4)&&f.endsWith("-01")&&t.endsWith("-12"))return f.slice(0,4)+" 整年";
+    return (f||"最早").replace("-","/")+" ～ "+(t||"最新").replace("-","/");}
+  function years(){const ys=new Set();(typeof Store!=="undefined"?Store.rows:[]).forEach(r=>{const y=String(r.dateFrom||"").slice(0,4);if(/^\d{4}$/.test(y))ys.add(+y);});ys.add(NOW.getFullYear());return [...ys].sort((a,b)=>b-a);}
+  function popHtml(){const f=($("#fYmFrom")||{}).value||"",t=($("#fYmTo")||{}).value||"",Y=years(),vis=showOld?Y:Y.slice(0,2);
+    return `<div class="tb"><button type="button" class="${tab==="ym"?"on":""}" data-tab="ym">🗓 年月</button><button type="button" class="${tab==="d"?"on":""}" data-tab="d">📆 指定日期</button></div>`+(tab==="ym"?
+      `<div class="qk">${[["本月",0,0],["上個月",-1,-1],["近 3 個月",-2,0],["近 6 個月",-5,0],["近 12 個月",-11,0]].map(([l,a,b])=>`<button type="button" data-q="${ymAdd(NYM,a)}|${ymAdd(NYM,b)}">${l}</button>`).join("")}<button type="button" data-q="|">全部期間</button></div>
+      ${vis.map(y=>`<div class="yr"><div class="y" data-y="${y}">${y}<small>整年</small></div>${Array.from({length:12},(_,i)=>{const ym=y+"-"+pad(i+1),fut=ym>NYM;const inR=f&&t&&ym>=f&&ym<=t,edge=ym===f||ym===t||ym===anchor;return `<button type="button" class="m ${inR?"in":""} ${edge?"edge":""}" data-m="${ym}" ${fut?"disabled style=\"opacity:.35\"":""}>${i+1}月</button>`;}).join("")}</div>`).join("")}
+      ${Y.length>2&&!showOld?`<button type="button" class="btn sm" style="width:100%" data-old="1">▾ 顯示較早年份</button>`:""}
+      <div class="ft">點一個月＝那個月；再點另一個月＝區間（可以跨年）。點年份＝整年。<span class="sp"></span><button type="button" class="btn sm primary" data-close="1">完成</button></div>`
+      :`<div class="dr">從 <input type="date" id="iaxDf" value="${IAXDATE.df}"> 到 <input type="date" id="iaxDt" value="${IAXDATE.dt}"></div><div class="ft">依檢查日期（起）篩選，只填一邊也可以。<span class="sp"></span><button type="button" class="btn sm" data-dclr="1">清除</button><button type="button" class="btn sm primary" data-dok="1">套用</button></div>`);}
+  function dateUi(){const row=$("#fYmFrom")&&$("#fYmFrom").closest(".frow");if(!row)return;const old=$("#fYmFrom").parentElement;
+    let dd=$("#iaxDt0");if(!dd){dd=document.createElement("span");dd.id="iaxDt0";dd.className="iaxdd iaxdt";dd.innerHTML=`<button type="button">📅 <b></b> ▾</button><div class="iaxpop"></div>`;old.before(dd);old.style.display="none";
+      dd.querySelector("button").onclick=e=>{e.stopPropagation();const o=!dd.classList.contains("open");document.querySelectorAll(".iaxdd.open").forEach(x=>x.classList.remove("open"));if(o){anchor="";dd.querySelector(".iaxpop").innerHTML=popHtml();dd.classList.add("open");}};
+      dd.querySelector(".iaxpop").addEventListener("click",e=>{e.stopPropagation();const p=dd.querySelector(".iaxpop"),b=e.target.closest("button,[data-y]");if(!b)return;const D=b.dataset;
+        if(D.tab){tab=D.tab;p.innerHTML=popHtml();return;}
+        if(D.q!=null){const [a,c]=D.q.split("|");setYm(a,c);anchor="";p.innerHTML=popHtml();return;}
+        if(D.y){setYm(D.y+"-01",D.y+"-12");anchor="";p.innerHTML=popHtml();return;}
+        if(D.m){if(!anchor){anchor=D.m;setYm(D.m,D.m);}else{const a=anchor<D.m?anchor:D.m,c=anchor<D.m?D.m:anchor;setYm(a,c);anchor="";}p.innerHTML=popHtml();return;}
+        if(D.old){showOld=true;p.innerHTML=popHtml();return;}
+        if(D.close){dd.classList.remove("open");return;}
+        if(D.dok){IAXDATE.df=$("#iaxDf").value;IAXDATE.dt=$("#iaxDt").value;setSel("fYmFrom","");setSel("fYmTo","");renderList();dd.classList.remove("open");return;}
+        if(D.dclr){IAXDATE.df=IAXDATE.dt="";renderList();p.innerHTML=popHtml();return;}});}
+    dd.querySelector("button b").textContent=label();dd.classList.toggle("has",label()!=="全部期間");}
+  /* ── 更多條件：結案方式／狀態／登錄單 收進一個選單 ── */
+  function moreUi(){const row=$("#fMode")&&$("#fMode").closest(".frow");if(!row)return;let dd=$("#iaxMore");
+    if(!dd){dd=document.createElement("span");dd.id="iaxMore";dd.className="iaxdd";dd.innerHTML=`<button type="button">更多條件 ▾</button><div class="iaxpop iaxmore"></div>`;$("#fMode").before(dd);
+      const pop=dd.querySelector(".iaxpop");[["fMode","結案方式"],["fStatus","缺失結案狀態"],["fRec","登錄單"]].forEach(([id,l])=>{const s=$("#"+id);if(!s)return;const lab=document.createElement("label");lab.textContent=l;lab.appendChild(s);pop.appendChild(lab);});
+      pop.addEventListener("click",e=>e.stopPropagation());
+      dd.querySelector("button").onclick=e=>{e.stopPropagation();const o=!dd.classList.contains("open");document.querySelectorAll(".iaxdd.open").forEach(x=>x.classList.remove("open"));if(o)dd.classList.add("open");};}
+    const n=["fMode","fStatus","fRec"].filter(id=>($("#"+id)||{}).value).length;dd.querySelector("button").innerHTML=`更多條件${n?` <b style="color:#fff;background:#e8842c;border-radius:999px;padding:0 6px;font-size:11.5px">${n}</b>`:""} ▾`;dd.classList.toggle("has",!!n);}
+  document.addEventListener("click",()=>document.querySelectorAll(".iaxdd.open").forEach(x=>x.classList.remove("open")));
+  /* clearFilters 也要清掉指定日期 */
+  if(typeof clearFilters==="function"){const _cf=clearFilters;clearFilters=function(){IAXDATE.df=IAXDATE.dt="";return _cf.apply(this,arguments);};}
+  const _rl=renderList;
+  renderList=function(){const r=_rl.apply(this,arguments);try{dateUi();moreUi();favs();}catch(e){console.warn("iax-emb",e);}return r;};
+})();
+</script>
+
+<style id="iax-sg-css">
+/* 船舶訴求頁整理（2026-11-27，依「模擬_船舶訴求頁整理」）：常用卡片、篩選下拉、部門小卡一排 */
+#suggPage .subbar .subhint{display:none}
+#suggPage .fcard .frow2{display:none!important}
+#suggPage .fcard .frow{align-items:center}
+#suggPage .fcard .frow>#sgQ{order:-2;flex:0 1 280px!important}
+#sgDeptStats{flex-wrap:nowrap!important;overflow-x:auto;padding-bottom:4px}
+#sgDeptStats>*{flex:0 0 auto}
+#sgFav{margin:0 14px 10px}
+#sgSum{font-size:12.5px;color:var(--ink-2);margin:0 16px 8px}
+#sgPer .iaxpop{width:min(560px,92vw)!important}
+.sgdd .iaxpop{width:auto;min-width:230px}
+.sgdd .iaxpop .op{display:flex;justify-content:space-between;gap:16px;width:100%;text-align:left;border:0;background:none;padding:7px 8px;border-radius:6px;cursor:pointer;font-family:inherit;font-size:13.5px}
+.sgdd .iaxpop .op:hover{background:#f3f6f9}.sgdd .iaxpop .op.on{background:#eef4fa;color:var(--navy);font-weight:800}.sgdd .iaxpop .op b{color:#8195a0;font-weight:700}
+.sgdd .iaxpop .ym{display:flex;gap:6px;align-items:center;flex-wrap:wrap;padding:6px 8px;font-size:12.5px;border-top:1px solid var(--line);margin-top:4px}.sgdd .iaxpop .ym input{height:32px}
+</style>
+<script>
+/* ════ 船舶訴求頁整理（2026-11-27）════
+   原本「訴求來源／進一步動作／處理狀態」三排按鈕 → 常用卡片（處理狀態＋承辦未判斷）、訴求來源／進一步動作下拉、📅 期間下拉。
+   點卡片或下拉項目時，直接觸發原本那排按鈕的動作（同一套篩選邏輯，不另外寫）。 */
+(function(){
+  if(typeof renderSuggPage!=="function")return;
+  const SG={f:"",t:"",df:"",dt:""};window.IAXSG=SG;
+  const pad=n=>String(n).padStart(2,"0"),NOW=new Date(),NYM=NOW.getFullYear()+"-"+pad(NOW.getMonth()+1);
+  const ymAdd=(ym,k)=>{const [y,m]=ym.split("-").map(Number),d=new Date(y,m-1+k,1);return d.getFullYear()+"-"+pad(d.getMonth()+1);};
+  const dOf=c=>String((c.r&&c.r.dateFrom)||(c.g&&(c.g.date||c.g.meetingDate))||"").slice(0,10);
+  const datePass=c=>{if(!SG.f&&!SG.t&&!SG.df&&!SG.dt)return true;const d=dOf(c);if(!d)return false;const ym=d.slice(0,7);return !(SG.f&&ym<SG.f)&&!(SG.t&&ym>SG.t)&&!(SG.df&&d<SG.df)&&!(SG.dt&&d>SG.dt);};
+  /* 各部門統計跟著期間變動（2026-11-27） */
+  if(typeof renderSuggDeptStats==="function"){const _rds=renderSuggDeptStats;renderSuggDeptStats=function(){const o=suggCases;suggCases=function(){return o.apply(this,arguments).filter(datePass);};try{return _rds.apply(this,arguments);}finally{suggCases=o;}};}
+  const _bf=suggBaseFiltered;
+  suggBaseFiltered=function(){const r=_bf.apply(this,arguments);if(!SG.f&&!SG.t&&!SG.df&&!SG.dt)return r;
+    return r.filter(c=>{const d=dOf(c);if(!d)return false;const ym=d.slice(0,7);if(SG.f&&ym<SG.f)return false;if(SG.t&&ym>SG.t)return false;if(SG.df&&d<SG.df)return false;if(SG.dt&&d>SG.dt)return false;return true;});};
+  function chips(id){const box=$("#"+id);return box?[...box.querySelectorAll("[onclick]")].map(s=>({el:s,on:s.classList.contains("on"),n:(s.querySelector("b")||{}).textContent||"",l:s.textContent.replace(/\d+\s*$/,"").trim()})):[];}
+  function dd(id,lbl,items){let w=$("#"+id);const row=$("#sgQ").closest(".frow");
+    if(!w){w=document.createElement("span");w.id=id;w.className="iaxdd sgdd";w.innerHTML=`<button type="button"></button><div class="iaxpop"></div>`;const fsp=row.querySelector(".fsp");(fsp||row.lastChild).before(w);
+      w.querySelector("button").onclick=e=>{e.stopPropagation();const o=!w.classList.contains("open");document.querySelectorAll(".iaxdd.open").forEach(x=>x.classList.remove("open"));if(o)w.classList.add("open");};
+      w.querySelector(".iaxpop").addEventListener("click",e=>e.stopPropagation());}
+    const on=items.find(x=>x.on);const val=on&&!/^全部/.test(on.l)?on.l:"全部";
+    w.querySelector("button").innerHTML=`${lbl} <b>${esc(val)}</b> ▾`;w.classList.toggle("has",val!=="全部");
+    const pop=w.querySelector(".iaxpop");pop.innerHTML="";items.forEach(x=>{const b=document.createElement("button");b.type="button";b.className="op"+(x.on?" on":"");b.innerHTML=`<span>${esc(x.l)}</span><b>${esc(x.n)}</b>`;b.onclick=()=>{w.classList.remove("open");x.el.click();};pop.appendChild(b);});}
+  function period(){const row=$("#sgQ").closest(".frow");let w=$("#sgPer");
+    if(!w){w=document.createElement("span");w.id="sgPer";w.className="iaxdd sgdd";w.innerHTML=`<button type="button"></button><div class="iaxpop"></div>`;$("#sgQ").after(w);w.style.order="-1";
+      w.querySelector("button").onclick=e=>{e.stopPropagation();const o=!w.classList.contains("open");document.querySelectorAll(".iaxdd.open").forEach(x=>x.classList.remove("open"));if(o){draw();w.classList.add("open");}};
+      w.querySelector(".iaxpop").addEventListener("click",e=>e.stopPropagation());}
+    const lab=SG.df||SG.dt?`${(SG.df||"最早").replace(/-/g,"/")} ～ ${(SG.dt||"最新").replace(/-/g,"/")}`:!SG.f&&!SG.t?"全部期間":SG.f===SG.t?SG.f.replace("-"," 年 ")+" 月":`${(SG.f||"最早").replace("-","/")} ～ ${(SG.t||"最新").replace("-","/")}`;
+    w.querySelector("button").innerHTML=`📅 <b>${lab}</b> ▾`;w.classList.toggle("has",lab!=="全部期間");
+    /* 2026-11-27 使用者：跟主系統一樣的年月格子（點一個月＝那個月；再點另一個月＝區間；點年份＝整年）＋指定日期 */
+    function draw(){const pop=w.querySelector(".iaxpop");SG.tab=SG.tab||"ym";
+      const Y=[...new Set(suggCases().map(c=>+dOf(c).slice(0,4)).filter(Boolean).concat(NOW.getFullYear()))].sort((a,b)=>b-a),vis=SG.old?Y:Y.slice(0,2);
+      const qk=[["本月",NYM,NYM],["上個月",ymAdd(NYM,-1),ymAdd(NYM,-1)],["近 3 個月",ymAdd(NYM,-2),NYM],["近 6 個月",ymAdd(NYM,-5),NYM],["近 12 個月",ymAdd(NYM,-11),NYM],["全部期間","",""]];
+      pop.innerHTML=`<div class="tb"><button type="button" class="${SG.tab==="ym"?"on":""}" data-tab="ym">🗓 年月</button><button type="button" class="${SG.tab==="d"?"on":""}" data-tab="d">📆 指定日期</button></div>`+(SG.tab==="ym"?
+        `<div class="qk">${qk.map(([l,a,b],i)=>`<button type="button" data-q="${i}">${l}</button>`).join("")}</div>`+vis.map(y=>`<div class="yr"><div class="y" data-y="${y}">${y}<small>整年</small></div>${Array.from({length:12},(_,i)=>{const ym=y+"-"+pad(i+1),fut=ym>NYM,inR=SG.f&&SG.t&&ym>=SG.f&&ym<=SG.t,edge=ym===SG.f||ym===SG.t||ym===SG.anchor;return `<button type="button" class="m ${inR?"in":""} ${edge?"edge":""}" data-m="${ym}" ${fut?"disabled style=\"opacity:.35\"":""}>${i+1}月</button>`;}).join("")}</div>`).join("")
+        +(Y.length>2&&!SG.old?`<button type="button" class="btn sm" style="width:100%" data-old="1">▾ 顯示較早年份</button>`:"")+`<div class="ft">點一個月＝那個月；再點另一個月＝區間（可以跨年）。點年份＝整年。<span class="sp"></span><button type="button" class="btn sm primary" data-close="1">完成</button></div>`
+        :`<div class="dr">從 <input type="date" id="sgDf" value="${SG.df}"> 到 <input type="date" id="sgDt" value="${SG.dt}"></div><div class="ft">只填一邊也可以。<span class="sp"></span><button type="button" class="btn sm" data-dclr="1">清除</button><button type="button" class="btn sm primary" data-dok="1">套用</button></div>`);
+      pop.onclick=e=>{e.stopPropagation();const b=e.target.closest("button,[data-y]");if(!b)return;const D=b.dataset;
+        const set=(a,c)=>{SG.f=a;SG.t=c;SG.df=SG.dt="";renderSuggPage();};
+        if(D.tab){SG.tab=D.tab;draw();return;}
+        if(D.q!=null){const q=qk[+D.q];SG.anchor="";set(q[1],q[2]);draw();return;}
+        if(D.y){SG.anchor="";set(D.y+"-01",D.y+"-12");draw();return;}
+        if(D.m){if(!SG.anchor){SG.anchor=D.m;set(D.m,D.m);}else{const a=SG.anchor<D.m?SG.anchor:D.m,c=SG.anchor<D.m?D.m:SG.anchor;SG.anchor="";set(a,c);}draw();return;}
+        if(D.old){SG.old=true;draw();return;}
+        if(D.close){w.classList.remove("open");return;}
+        if(D.dok){SG.df=$("#sgDf").value;SG.dt=$("#sgDt").value;SG.f=SG.t="";w.classList.remove("open");renderSuggPage();return;}
+        if(D.dclr){SG.df=SG.dt="";renderSuggPage();draw();return;}};}}
+  function fav(){const fc=$("#suggPage .fcard");if(!fc)return;let f=$("#sgFav");if(!f){f=document.createElement("div");f.id="sgFav";f.className="iaxfav";fc.before(f);}
+    const st=chips("sgStatusChips"),fa=chips("sgFaChips"),un=fa.find(x=>/承辦未判斷/.test(x.l));
+    const cls={"未結案":"red","待承辦":"red","處理中":"or","已結案":"gr"};
+    f.innerHTML=`<b>★ 常用：</b>`;st.forEach(x=>{const b=document.createElement("button");b.type="button";b.className=`fc ${cls[x.l]||""} ${x.on?"on":""} ${+x.n?"":"zero"}`;b.innerHTML=`<b>${esc(x.n)}</b><span>${esc(x.l)}</span>`;b.onclick=()=>x.el.click();f.appendChild(b);});
+    if(un){const b=document.createElement("button");b.type="button";b.className=`fc or ${un.on?"on":""} ${+un.n?"":"zero"}`;b.innerHTML=`<b>${esc(un.n)}</b><span>進一步動作未判斷</span>`;b.onclick=()=>un.el.click();f.appendChild(b);}
+    /* 新增、匯出移到上方標題列右邊 */
+    const sb=$("#suggPage .subbar");const add=[...document.querySelectorAll("#suggPage .fcard button")].find(b=>/SuggExt\.openNew/.test(b.getAttribute("onclick")||""));
+    if(sb&&add&&add.parentElement!==sb){add.style.marginLeft="";sb.appendChild(add);}
+    const ex=[...document.querySelectorAll("#suggPage .fcard button")].find(b=>/exportSuggXlsx/.test(b.getAttribute("onclick")||""));if(sb&&ex&&ex.parentElement!==sb){const help=[...sb.querySelectorAll("button")].find(b=>/說明/.test(b.textContent));(help||sb.lastChild).before(ex);}
+    const stat=$("#sgStat");let s=$("#sgSum");if(!s){s=document.createElement("div");s.id="sgSum";fc.after(s);}if(stat)s.textContent=stat.textContent;}
+  const _rs=renderSuggPage;
+  renderSuggPage=function(){const r=_rs.apply(this,arguments);try{dd("sgSrcDD","訴求來源",chips("sgSrcChips"));dd("sgFaDD","進一步動作",chips("sgFaChips"));period();fav();}catch(e){console.warn("iax-sg",e);}return r;};
+  if(typeof clearSuggFilters==="function"){const _c=clearSuggFilters;clearSuggFilters=function(){SG.f=SG.t=SG.df=SG.dt="";try{suggSrcFlt="";suggFaFlt="";}catch(e){}return _c.apply(this,arguments);};}
+})();
+</script>
+<style id="iax-rv-css">
+/* ════ 前往審核：右邊審核視窗（2026-11-30，依「模擬_前往審核_右分割」）════ */
+body.iarv-on{padding-right:min(58vw,900px)}
+#iaRv{position:fixed;top:0;right:0;bottom:0;width:min(58vw,900px);z-index:900;background:#fff;border-left:1px solid var(--line);box-shadow:-8px 0 24px rgba(20,35,50,.14);display:flex;flex-direction:column}
+#iaRv .rvh{padding:12px 16px;border-bottom:1px solid var(--line);display:flex;gap:10px;align-items:flex-start}
+#iaRv .rvh h2{margin:0;font-size:17px;color:var(--navy);line-height:1.35}
+#iaRv .rvh .meta{font-size:12.5px;color:var(--ink-2);margin-top:3px;line-height:1.5}
+#iaRv .rvx{margin-left:auto;border:0;background:none;font-size:22px;cursor:pointer;color:#6b7c8c;line-height:1;padding:2px 6px}
+#iaRv .prog{display:flex;align-items:center;gap:10px;padding:8px 16px;background:#f7f9fb;border-bottom:1px solid var(--line);font-size:13px;flex-wrap:wrap}
+#iaRv .bar{flex:1;min-width:110px;height:8px;background:#e4e9ee;border-radius:99px;overflow:hidden}#iaRv .bar i{display:block;height:100%;background:#2e7d4f}
+#iaRv .seg{display:flex;gap:4px}#iaRv .seg a{padding:3px 10px;border-radius:99px;border:1px solid var(--line);cursor:pointer;font-size:12.5px;font-weight:700;background:#fff;color:#33475b}#iaRv .seg a.on{background:var(--navy);color:#fff;border-color:var(--navy)}
+#iaRv .rvb{flex:1;overflow:auto;padding:12px 16px 16px;display:flex;flex-direction:column;gap:10px}
+#iaRv .it{border:1px solid var(--line);border-left:4px solid #2f6fb0;border-radius:8px;padding:10px 12px}
+#iaRv .it.done{border-left-color:#2e7d4f;background:#f6fbf8}#iaRv .it.ret{border-left-color:#8e44ad;background:#faf7fc}
+#iaRv .ith{display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-size:12.5px;color:var(--ink-2);margin-bottom:8px}
+#iaRv .ith .n{background:var(--navy);color:#fff;border-radius:6px;padding:0 7px;font-weight:800}
+#iaRv .cmp{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+#iaRv .cmp h5{margin:0 0 4px;font-size:12px;color:var(--ink-2)}
+#iaRv .cmp .t{line-height:1.6;white-space:pre-wrap;word-break:break-word;font-size:14px}
+#iaRv .who{font-size:12px;color:var(--ink-2);margin-top:5px}
+#iaRv .act{margin-top:10px}
+#iaRv .act .ux-rvb{display:flex;gap:8px;align-items:center;flex-wrap:wrap}#iaRv .act .ux-who2{margin-left:auto}
+#iaRv .act .ux-ok,#iaRv .act .ux-retd{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+#iaRv .rvf{padding:10px 16px;border-top:1px solid var(--line);display:flex;gap:10px;align-items:center;flex-wrap:wrap;font-size:12.5px;color:var(--ink-2)}
+#iaRv .rvf a{color:#2f6fb0;cursor:pointer;margin-left:auto}
+#iaRv .alldone{text-align:center;padding:34px 10px}#iaRv .alldone div{font-size:34px}
+@media(max-width:1100px){body.iarv-on{padding-right:0}#iaRv{width:min(78vw,900px)}}
+@media(max-width:767px){#iaRv{width:100%;border-left:0}#iaRv .cmp{grid-template-columns:1fr}#iaRv .rvh{padding:10px 12px}#iaRv .rvb{padding:10px 12px}}
+
+/* ════ 缺失審核／追蹤 上方整理（2026-11-30）════ */
+#trackPage .ux-flt>#tkSrcSeg,#trackPage .ux-flt>#tkInsp,#trackPage .ux-flt>#tkMode,#trackPage .ux-flt>#tkRisk,#trackPage .ux-flt>.hint,#trackPage .ux-flt>span[style*="flex-basis:100%"],#trackPage .ux-flt>#tkYmWrap{display:none!important}
+#trackPage #tkChips{display:none}
+#trackPage .ux-rvhint{display:none}
+#trackPage .ux-flt{align-items:center}
+#trackPage .ux-flt #tkQ{order:-3;flex:0 1 280px}
+#trackPage #tkDt0{order:-2}
+#trackPage #tkFav{margin:0 0 10px}
+#trackPage #tkMorePop label{display:flex;flex-direction:column;gap:4px;font-size:12.5px;font-weight:700;color:#52656f;margin-bottom:10px}
+#trackPage #tkMorePop select{width:100%;height:34px}
+#trackPage #tkMorePop .ux-seg{display:flex;flex-wrap:wrap}
+#trackPage #tkViews{display:flex;justify-content:flex-end;align-items:center;gap:6px;margin:-4px 0 8px}
+#trackPage #tkViews select{height:32px;border:1px solid var(--line-2);border-radius:7px;padding:0 8px;font-family:inherit}
+@media(max-width:700px){#trackPage .ux-flt #tkQ{flex:1 1 100%}}
+</style>
+<script>
+/* ════ 前往審核 → 右邊審核視窗（2026-11-30）════
+   首頁按「前往審核」（或登錄單列的「🔎 審核 N 項」）不再整頁跳到「缺失審核／追蹤」，改成右邊開視窗，
+   只列這張登錄單打開當下「等審核」的那幾項；結案／退回／復原全部沿用 Track 原本的動作（同一套寫入與紀錄）。 */
+(function(){
+  if(typeof Track==="undefined")return;
+  const RV={rid:null,keys:[],flt:"todo",busy:false};window.IARV=RV;
+  const _openFor=Track.openFor.bind(Track);
+  RV.full=function(){const rid=RV.rid;RV.close(true);_openFor(rid);};
+  Track.openFor=function(rid){RV.open(rid);};
+  const itemsOf=()=>Track.items().filter(x=>x.r.id===RV.rid&&x.key&&RV.keys.includes(x.key)).sort((a,b)=>a.i-b.i);
+  const isTodo=x=>x.st==="sub"&&!Track.just[x.key];
+  RV.open=function(rid){const r=Store.rows.find(x=>x.id===rid);if(!r)return;
+    RV.rid=rid;RV.flt="todo";Track.retKey=null;
+    RV.keys=Track.items().filter(x=>x.r.id===rid&&x.key&&x.st==="sub").map(x=>x.key);
+    if(!RV.keys.length){_openFor(rid);return;} // 沒有等審核的就照原本開追蹤頁
+    let p=$("#iaRv");if(!p){p=document.createElement("div");p.id="iaRv";p.setAttribute("role","dialog");document.body.appendChild(p);}
+    document.body.classList.add("iarv-on");RV.render();};
+  RV.close=function(skip){const p=$("#iaRv");if(p)p.remove();document.body.classList.remove("iarv-on");RV.rid=null;Track.retKey=null;
+    if(skip)return;try{const hp=$("#homePage");if(hp&&hp.style.display!=="none"&&typeof Home!=="undefined")Home.render();}catch(e){}
+    try{const tp=$("#trackPage");if(tp&&tp.style.display!=="none")Track.render();}catch(e){}};
+  /* 退回原因：Track.ret 讀 #tkRetIn；追蹤頁可能也有同 id 的框，送出前把這裡填的字同步過去 */
+  RV.ret=async function(key){const v=(($("#iaRvRet")||{}).value||"").trim();if(!v){toast("⚠ 請填退回原因，船上才知道要改什麼",true);return;}
+    let tmp=null;if(!document.getElementById("tkRetIn")){tmp=document.createElement("textarea");tmp.id="tkRetIn";tmp.style.display="none";document.body.appendChild(tmp);}
+    document.querySelectorAll("#tkRetIn").forEach(e=>e.value=v);
+    try{await Track.ret(key);}finally{if(tmp)tmp.remove();}};
+  RV.closeAll=async function(){if(RV.busy)return;const L=itemsOf().filter(isTodo);if(!L.length)return;RV.busy=true;
+    try{for(const x of L){await Track.close(x.key);}}finally{RV.busy=false;RV.render();}};
+  RV.render=function(){const p=$("#iaRv");if(!p||RV.rid==null)return;const r=Store.rows.find(x=>x.id===RV.rid);if(!r){RV.close();return;}
+    const all=itemsOf(),todo=all.filter(isTodo),N=all.length,done=N-todo.length;
+    const L=RV.flt==="todo"?todo:all;
+    let w=null;todo.forEach(x=>{if(x.w!=null&&(w==null||x.w>w))w=x.w;});
+    const sup=UX.shipSupNames(r.ship).join("／");
+    const act=x=>{let h=Track.actCell(x);if(Track.retKey===x.key)h=h.replace('id="tkRetIn"','id="iaRvRet"').replace(`Track.ret('${x.key}')`,`IARV.ret('${x.key}')`);return h;};
+    const item=(x,n)=>{const {d,p,key}=x,j=Track.just[key],cls=j==="done"||x.st==="done"?"done":j==="ret"||x.st==="ret"?"ret":"";
+      const risk=d.risk?`<span class="risk ${d.risk==="高"?"h":d.risk==="中"?"m":"l"}">${esc(d.risk)}</span>`:"";
+      return `<div class="it ${cls}" id="iarv-${key}"><div class="ith"><span class="n">${n}</span>${UX.tyTag(d.type)}<span>${esc(d.category||"")}${topicText(d)?"・"+esc(topicText(d)):""}</span>${risk}</div>
+        <div class="cmp"><div><h5>📋 缺失（改善前）</h5><div class="t">${esc(d.finding||"")}</div>${UX.thumbs(d.photos,"改善前")}</div>
+        <div><h5>🛠 船上改善（改善後）</h5><div class="t">${esc(p.action||"（未填）")}${p.evidence?"\n備註："+esc(p.evidence):""}</div>${UX.thumbs(p.photos,"改善後")}<div class="who">回報：${esc(p.by||"")}${p.title?"（"+esc(p.title)+"）":""}${p.at?"・"+UX.md(p.at):""}${p.corrected?"・完成 "+esc(p.corrected):""}</div></div></div>
+        <div class="act">${act(x)}</div></div>`;};
+    const body=L.length?L.map(x=>item(x,all.indexOf(x)+1)).join(""):`<div class="alldone"><div>✅</div><b>這張登錄單等審核的 ${N} 項都處理完了</b><div class="hint" style="margin:6px 0 14px">按錯的可以切到「全部」再「↶ 復原」</div><button class="btn primary" onclick="IARV.close()">關閉</button></div>`;
+    p.innerHTML=`<div class="rvh"><div><h2>🔎 審核：${esc(shipLabel(r.ship))}</h2><div class="meta">${esc(dateText(r))}・${(r.types||[]).map(t=>esc((typeDef(t)||{label:t}).label)).join("、")}・檢查人 ${esc(inspList(r).join("、")||"—")}${sup?"・督導 "+esc(sup):""}${w!=null?`・已等 <b style="color:#c0392b">${w}</b> 天`:""}</div></div><button class="rvx" title="關閉（Esc）" onclick="IARV.close()">✕</button></div>
+      <div class="prog"><b>已審 ${done}／${N}</b><div class="bar"><i style="width:${N?done/N*100:0}%"></i></div><div class="seg"><a class="${RV.flt==="todo"?"on":""}" onclick="IARV.flt='todo';IARV.render()">還沒審 ${todo.length}</a><a class="${RV.flt==="all"?"on":""}" onclick="IARV.flt='all';IARV.render()">全部 ${N}</a></div></div>
+      <div class="rvb">${body}</div>
+      <div class="rvf">${todo.length>1?`<button class="btn sm ux-okbtn" ${RV.busy?"disabled":""} onclick="IARV.closeAll()">✔ 剩下的 ${todo.length} 項全部結案</button>`:""}<span>按錯可以「↶ 復原」</span><a onclick="IARV.full()">在「缺失審核／追蹤」頁開啟 ↗</a></div>`;
+    if(Track.retKey){setTimeout(()=>{const i=$("#iaRvRet");if(i)i.focus();},30);}};
+  /* Track 的結案／退回／復原做完都會呼叫 Track.render()，順便更新右邊視窗 */
+  const _tr=Track.render.bind(Track);
+  Track.render=function(){const r=_tr.apply(Track,arguments);try{RV.render();}catch(e){console.warn("iax-rv",e);}try{trkTidy();}catch(e){console.warn("iax-trk",e);}return r;};
+  document.addEventListener("keydown",e=>{if(e.key==="Escape"&&RV.rid!=null&&!document.querySelector(".lightbox.open,#lightbox[style*='flex']"))RV.close();});
+
+  /* ════ 缺失審核／追蹤 上方整理：常用卡片、📅 期間、⋯ 更多篩選、檢視改小選單、各船一覽預設收起 ════ */
+  Track.ovOpen=false;
+  const TD={df:"",dt:""};window.IAXTKDATE=TD;
+  const _yp=ymRangePass;
+  ymRangePass=function(r,fromId){if(!_yp.apply(this,arguments))return false;if(fromId==="tkYmFrom"&&(TD.df||TD.dt)){const d=String(r.dateFrom||"");if(!d)return false;if(TD.df&&d<TD.df&&String(r.dateTo||d)<TD.df)return false;if(TD.dt&&d>TD.dt)return false;}return true;};
+  const pad=n=>String(n).padStart(2,"0"),NOW=new Date(),NYM=NOW.getFullYear()+"-"+pad(NOW.getMonth()+1);
+  const ymAdd=(ym,k)=>{const [y,m]=ym.split("-").map(Number),d=new Date(y,m-1+k,1);return d.getFullYear()+"-"+pad(d.getMonth()+1);};
+  let tab="ym",anchor="",showOld=false;
+  function setSel(id,v){const s=$("#"+id);if(!s)return;if(v&&![...s.options].some(o=>o.value===v)){const o=document.createElement("option");o.value=v;o.textContent=v.replace("-","/");s.appendChild(o);}s.value=v||"";}
+  function setYm(f,t){TD.df=TD.dt="";setSel("tkYmFrom",f);setSel("tkYmTo",t);Track.render();}
+  function label(){const f=($("#tkYmFrom")||{}).value||"",t=($("#tkYmTo")||{}).value||"";
+    if(TD.df||TD.dt)return (TD.df||"最早").replace(/-/g,"/")+" ～ "+(TD.dt||"最新").replace(/-/g,"/");
+    if(!f&&!t)return "全部期間";if(f&&f===t)return f.replace("-"," 年 ")+" 月";
+    if(f&&t&&f.slice(0,4)===t.slice(0,4)&&f.endsWith("-01")&&t.endsWith("-12"))return f.slice(0,4)+" 整年";
+    return (f||"最早").replace("-","/")+" ～ "+(t||"最新").replace("-","/");}
+  function years(){const ys=new Set();Store.rows.forEach(r=>{const y=String(r.dateFrom||"").slice(0,4);if(/^\d{4}$/.test(y))ys.add(+y);});ys.add(NOW.getFullYear());return [...ys].sort((a,b)=>b-a);}
+  function popHtml(){const f=($("#tkYmFrom")||{}).value||"",t=($("#tkYmTo")||{}).value||"",Y=years(),vis=showOld?Y:Y.slice(0,2);
+    return `<div class="tb"><button type="button" class="${tab==="ym"?"on":""}" data-tab="ym">🗓 年月</button><button type="button" class="${tab==="d"?"on":""}" data-tab="d">📆 指定日期</button></div>`+(tab==="ym"?
+      `<div class="qk">${[["本月",0,0],["上個月",-1,-1],["近 3 個月",-2,0],["近 6 個月",-5,0],["近 12 個月",-11,0]].map(([l,a,b])=>`<button type="button" data-q="${ymAdd(NYM,a)}|${ymAdd(NYM,b)}">${l}</button>`).join("")}<button type="button" data-q="|">全部期間</button></div>
+      ${vis.map(y=>`<div class="yr"><div class="y" data-y="${y}">${y}<small>整年</small></div>${Array.from({length:12},(_,i)=>{const ym=y+"-"+pad(i+1),fut=ym>NYM;const inR=f&&t&&ym>=f&&ym<=t,edge=ym===f||ym===t||ym===anchor;return `<button type="button" class="m ${inR?"in":""} ${edge?"edge":""}" data-m="${ym}" ${fut?"disabled style=\"opacity:.35\"":""}>${i+1}月</button>`;}).join("")}</div>`).join("")}
+      ${Y.length>2&&!showOld?`<button type="button" class="btn sm" style="width:100%" data-old="1">▾ 顯示較早年份</button>`:""}
+      <div class="ft">點一個月＝那個月；再點另一個月＝區間（可以跨年）。點年份＝整年。<span class="sp"></span><button type="button" class="btn sm primary" data-close="1">完成</button></div>`
+      :`<div class="dr">從 <input type="date" id="tkDf" value="${TD.df}"> 到 <input type="date" id="tkDt" value="${TD.dt}"></div><div class="ft">依檢查日期（起）篩選，只填一邊也可以。<span class="sp"></span><button type="button" class="btn sm" data-dclr="1">清除</button><button type="button" class="btn sm primary" data-dok="1">套用</button></div>`);}
+  const popToggle=dd=>e=>{e.stopPropagation();const o=!dd.classList.contains("open");document.querySelectorAll(".iaxdd.open").forEach(x=>x.classList.remove("open"));if(o){if(dd.id==="tkDt0"){anchor="";dd.querySelector(".iaxpop").innerHTML=popHtml();}dd.classList.add("open");}};
+  function trkTidy(){const flt=$("#trackPage .ux-flt");if(!flt)return;
+    /* 📅 期間 */
+    const ymw=$("#tkYmFrom")&&$("#tkYmFrom").parentElement;if(ymw&&!ymw.id)ymw.id="tkYmWrap";
+    let dd=$("#tkDt0");if(!dd){dd=document.createElement("span");dd.id="tkDt0";dd.className="iaxdd iaxdt";dd.innerHTML=`<button type="button">📅 <b></b> ▾</button><div class="iaxpop"></div>`;flt.insertBefore(dd,flt.firstChild);
+      dd.querySelector("button").onclick=popToggle(dd);
+      dd.querySelector(".iaxpop").addEventListener("click",e=>{e.stopPropagation();const p=dd.querySelector(".iaxpop"),b=e.target.closest("button,[data-y]");if(!b)return;const D=b.dataset;
+        if(D.tab){tab=D.tab;p.innerHTML=popHtml();return;}
+        if(D.q!=null){const [a,c]=D.q.split("|");anchor="";setYm(a,c);p.innerHTML=popHtml();return;}
+        if(D.y){anchor="";setYm(D.y+"-01",D.y+"-12");p.innerHTML=popHtml();return;}
+        if(D.m){if(!anchor){anchor=D.m;setYm(D.m,D.m);}else{const a=anchor<D.m?anchor:D.m,c=anchor<D.m?D.m:anchor;anchor="";setYm(a,c);}p.innerHTML=popHtml();return;}
+        if(D.old){showOld=true;p.innerHTML=popHtml();return;}
+        if(D.close){dd.classList.remove("open");return;}
+        if(D.dok){TD.df=$("#tkDf").value;TD.dt=$("#tkDt").value;setSel("tkYmFrom","");setSel("tkYmTo","");dd.classList.remove("open");Track.render();return;}
+        if(D.dclr){TD.df=TD.dt="";Track.render();p.innerHTML=popHtml();return;}});}
+    dd.querySelector("button b").textContent=label();dd.classList.toggle("has",label()!=="全部期間");
+    /* ⋯ 更多篩選：檢查來源、檢查人、結案方式、風險（原本的下拉直接搬進去，事件不變） */
+    let mo=$("#tkMore");if(!mo){mo=document.createElement("span");mo.id="tkMore";mo.className="iaxdd";mo.innerHTML=`<button type="button"></button><div class="iaxpop" id="tkMorePop" style="width:min(340px,92vw)"></div>`;
+      const ship=$("#tkShip");ship.after(mo);
+      mo.querySelector("button").onclick=popToggle(mo);mo.querySelector(".iaxpop").addEventListener("click",e=>e.stopPropagation());}
+    const pop=$("#tkMorePop");
+    [["tkSrcSeg","檢查來源"],["tkInsp","檢查人"],["tkMode","結案方式"],["tkRisk","風險"]].forEach(([id,l])=>{const el=$("#"+id);if(el&&el.parentElement!==pop.querySelector(`[data-for="${id}"]`)){let lab=pop.querySelector(`[data-for="${id}"]`);if(!lab){lab=document.createElement("label");lab.dataset.for=id;lab.textContent=l;pop.appendChild(lab);}lab.appendChild(el);el.style.display="";}});
+    const f=Track.f,n=[f.src,f.insp,f.mode,f.risk].filter(Boolean).length;
+    mo.querySelector("button").innerHTML=`⋯ 更多篩選${n?` <b style="color:#fff;background:#e8842c;border-radius:999px;padding:0 6px;font-size:11.5px">${n}</b>`:""} ▾`;mo.classList.toggle("has",!!n);
+    /* 常用卡片（取代原本那排狀態按鈕） */
+    let fav=$("#tkFav");if(!fav){fav=document.createElement("div");fav.id="tkFav";fav.className="iaxfav";const ow=$("#tkOvw");flt.after(fav);}
+    const B=Track.base(),c={};B.forEach(x=>c[x.st]=(c[x.st]||0)+1);
+    const K=[["sub","red"],["ret","or"],["wait",""],["noissue","red"],["done","gr"],["flow",""]];
+    fav.innerHTML=`<b>★ 常用：</b>`+K.map(([k,cl])=>`<button type="button" class="fc ${cl} ${f.st===k?"on":""} ${c[k]?"":"zero"}" data-st="${k}"><b>${c[k]||0}</b><span>${esc(TK_ST[k].replace("（船上自辦）",""))}</span></button>`).join("")+`<button type="button" class="fc ${f.st?"":"on"}" data-st=""><b>${B.length}</b><span>全部</span></button>`;
+    fav.querySelectorAll(".fc").forEach(b=>b.onclick=()=>{Track.f.st=b.dataset.st;Track.render();});
+    /* 檢視：改成小選單 */
+    const tv=$("#tkViews");if(tv){const V=[["list","☰ 清單"],["rec","📋 依登錄單分組"],["ship","🚢 依船舶分組"],["split","🔎 逐筆審核（左清單＋右詳情）"]];
+      tv.innerHTML=`<span class="hint" style="font-size:12.5px">${B.filter(x=>!f.st||x.st===f.st).length} 筆・檢視</span><select id="tkViewSel" onchange="Track.setView(this.value)">${V.map(([k,t])=>`<option value="${k}" ${Track.view===k?"selected":""}>${t}</option>`).join("")}</select>`;}
+  }
+  if(Track.clear){const _c=Track.clear.bind(Track);Track.clear=function(){TD.df=TD.dt="";return _c.apply(Track,arguments);};}
+})();
+</script>
+<style id="iax-embctx-css">
+/* 2026-11-30 嵌在主系統時：「船舶訴求」「船舶自查」主系統上方已有分頁，這裡不再重複 */
+body.iaemb #btnSugg,body.iaemb .toolbar>a[href^="selfcheck-share-summary.html"]{display:none!important}
+body.iaemb.ia-sugg .toolbar{display:none!important}
+body.iaemb.ia-sugg #suggPage{margin-top:6px}
+/* 「＋ 新增訴求／建議」放在最右邊（嵌入、獨立開啟都一樣） */
+#suggPage .subbar{display:flex;align-items:center;flex-wrap:wrap;gap:8px}
+#suggPage .subbar>button[onclick*="SuggExt.openNew"]{margin-left:auto!important;order:99}
+</style>
+<script>
+/* 嵌入時依目前畫面切換：在「船舶訴求」（主系統的船舶訴求分頁）只顯示訴求本身，上方內部檢查的分頁列整排藏起來 */
+(function(){
+  if(!document.body.classList.contains("iaemb"))return;
+  if(!window.__iaSuggCtx)return; /* 只有主系統「船舶訴求」分頁的框框（網址帶 sugg=1）才藏分頁列；內部檢查登錄的框框永遠顯示分頁列 */
+  const sp=document.getElementById("suggPage");if(!sp)return;
+  const sync=()=>document.body.classList.toggle("ia-sugg",sp.style.display!=="none"&&getComputedStyle(sp).display!=="none");
+  new MutationObserver(sync).observe(sp,{attributes:true,attributeFilter:["style","class"]});sync();
+})();
+</script>
+
 </body>
 </html>
