@@ -12682,7 +12682,7 @@ $$(".nav-item").forEach(n=>n.onclick=()=>{
   $("#tab-"+n.dataset.tab).classList.add("show");
   $("#pageTitle").textContent=TITLES[n.dataset.tab][0];
   $("#pageSub").textContent=TITLES[n.dataset.tab][1];
-  try{localStorage.setItem("vsm_last_tab_v1",n.dataset.tab);}catch(e){}
+  try{localStorage.setItem("vsm_last_tab_v1",n.dataset.tab);if(n.dataset.tab!=="embed")sessionStorage.setItem("vsm_nav_cur",JSON.stringify({t:n.dataset.tab}));}catch(e){} /* 2026-11-30 記住這個分頁目前在哪，重新整理後回到原畫面 */
   if(n.dataset.tab==="dash"){Dash.render();if(typeof PscChap!=="undefined")PscChap.render();if(typeof PscZone!=="undefined")PscZone.render();if(typeof Home!=="undefined")Home.renderDashKpi();}
   if(n.dataset.tab==="home"&&typeof Home!=="undefined")Home.render();
   if(n.dataset.tab==="ov")Ov.render();
@@ -15663,6 +15663,7 @@ const Embed={
     o=o||{};const P=this.PAGES[key];if(!P)return;
     if(P.host==="self"){goToTab("self");if(typeof SelfTabs!=="undefined")SelfTabs.set("share",o);return;}
     this.cur=key;this.curX=o.x||null;
+    try{if(o.x&&!/^t:/.test(o.x))sessionStorage.setItem("vsm_nav_cur",JSON.stringify({x:o.x}));}catch(e){}
     const body=document.getElementById("embed-body");if(!body)return;
     goToTab("embed");
     let f=this.frames[key];
@@ -38978,7 +38979,10 @@ const GateSite={
       }
     }catch(e){}
     try{
-      const lastTab=wentTo?null:(document.body.classList.contains("tn")?"home":localStorage.getItem("vsm_last_tab_v1")); // index-v2：登入後一律先到首頁
+      let navCur=null;try{navCur=JSON.parse(sessionStorage.getItem("vsm_nav_cur")||"null");}catch(e){}
+      /* 2026-11-30 新開視窗先到首頁；同一個分頁按重新整理，回到原本的畫面（內部檢查登錄、船舶訴求等嵌入頁也一樣） */
+      if(!wentTo&&document.body.classList.contains("tn")&&navCur&&navCur.x&&typeof Embed!=="undefined"&&Embed.EXT[navCur.x]){wentTo=true;setTimeout(()=>{try{Embed.fromExternal(navCur.x);if(typeof TopNav!=="undefined")TopNav.sync();}catch(e){}},0);}
+      const lastTab=wentTo?null:(document.body.classList.contains("tn")?((navCur&&navCur.t)||"home"):localStorage.getItem("vsm_last_tab_v1")); // index-v2：新開先到首頁、重新整理留在原分頁
       if(lastTab&&lastTab!=="guide"){
         const it=document.querySelector(`#sidebar .nav-item[data-tab="${lastTab}"]`);
         if(it&&(document.body.classList.contains("tn")||(getComputedStyle(it).display!=="none"&&it.offsetParent!==null)))it.click();
