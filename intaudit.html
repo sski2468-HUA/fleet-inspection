@@ -3065,6 +3065,7 @@ function fm06V(k){
   const f=cur.fm06||{};
   if(k==="auditType"&&f[k]==="ISM/ISPS/MLC")return fm06Def()[k]; // 舊版預設值，視同沒改過，改跟勾選走
   if(k==="reportNo"&&cur.ship&&f[k]&&new RegExp("^"+cur.ship+"-SAR\\d{6}$").test(f[k]))return fm06Def()[k]; // 舊版自動編號（船代碼-SAR年份流水號），改用新格式
+  if(k==="reportNo"&&!String(f[k]||"").trim())return fm06Def()[k]; // 2026-11-30 空白就自動帶「船代碼-IA-檢查日期」
   return f[k]!=null?f[k]:fm06Def()[k];
 }
 function fm06RowDef(d){return {lvl:"O",dept:d.topic==="甲板"?"Deck dept":d.topic==="機艙"?"Engine dept":"",limit:"",cleared:"",by:""};}
@@ -3130,7 +3131,7 @@ function renderFm06(){
   const box=$("#fm06Body");if(!box||!cur)return;
   $("#fm6HfBtn").style.display=IAAuth.canDelete()?"":"none";
   const s=SHIPS.find(x=>x.code===cur.ship)||{},rows=fm06Defs(),f=cur.fm06||{};
-  const inp=(k,lab,type)=>`<label>${lab}<input type="${type||"text"}" id="fm6-${k}" value="${esc(fm06V(k))}" oninput="fm06Set('${k}',this.value)"></label>`;
+  const inp=(k,lab,type)=>`<label>${lab}<input type="${type||"text"}" id="fm6-${k}" value="${esc(fm06V(k))}" ${k==="reportNo"?`placeholder="選好船和檢查日期後自動帶入：船代碼-IA-檢查日期"`:""} oninput="fm06Set('${k}',this.value)"></label>`;
   const cell=(i,d,k,w,list)=>`<input type="text" ${list?`list="${list}"`:""} style="min-width:${w}px" value="${esc(fm06R(d,k))}" oninput="fm06SetRow(${i},'${k}',this.value)">`;
   const byOpts=[...new Set(inspList(cur).map(enName).concat(["SQM&V Unit"]))];
   box.innerHTML=`
@@ -3290,7 +3291,7 @@ function fm06Print(){
   // 列印的這一刻把「會隨日期變動」的自動值固定下來（報告編號／報告日期／簽名日期），之後換天重印不會跟著變；
   // 稽核種類、稽核員、負責部門等仍跟著①②④的內容自動帶入，除非使用者自己改過
   const def=fm06Def();cur.fm06=cur.fm06||{};
-  ["reportNo","reportDate","signDate"].forEach(k=>{if(cur.fm06[k]==null)cur.fm06[k]=def[k];});
+  ["reportNo","reportDate","signDate"].forEach(k=>{if(cur.fm06[k]==null||(k==="reportNo"&&!String(cur.fm06[k]).trim()))cur.fm06[k]=def[k];});
   // 檔名：CAEM-FM06內部稽查綜合報告-船名-檢查日期（例：CAEM-FM06內部稽查綜合報告-FPMC S SAPPHIRE-20261101）
   const sh=SHIPS.find(x=>x.code===cur.ship)||{},ymd=s=>String(s||"").replace(/-/g,"");
   const dt=ymd(cur.dateFrom)+(cur.dateTo&&cur.dateTo!==cur.dateFrom?"~"+ymd(cur.dateTo):"");
@@ -3779,7 +3780,7 @@ function toggleDept(i,name,on){const a=cur.defs[i].icDepts,ix=a.indexOf(name);if
 const CLOSE_MODE_NOTE={
   FLOW:"📋 <b>船隊需至 FLOW 系統建立 DMP-FM01</b>，立案並在 FLOW 系統內完成結案；本系統僅留這筆紀錄備查，<b>不會</b>發改善單給船上，也不會在這裡追蹤結案進度。",
   內控:"📋 <b>在本系統內發改善單給船隊</b>，由船隊填寫矯正措施並附上證據，督導審核後即可結案（目前<b>不需要</b>匯入船舶動態與早會待辦系統）。",
-  系統內結案:"📋 <b>在本系統內發改善單給船隊</b>，由船隊填寫矯正措施並附上證據，海技審核後即可結案，不需要登記到其他系統。"
+  系統內結案:"📋 <b>在本系統內發改善單給船隊</b>，由船隊填寫矯正措施並附上證據，督導審核後即可結案，不需要登記到其他系統。"
 };
 const cmNoteHtml=k=>k?`<div class="cmnote">${CLOSE_MODE_NOTE[k]}</div>`
   :`<div class="cmnote hint">尚未選擇：${Object.entries(CLOSE_MODE_NOTE).map(([k,v])=>`<div style="margin-top:4px">${v}</div>`).join("")}</div>`;
@@ -5687,7 +5688,7 @@ body.iav-full #iaView{width:100%}body.iav-full .wrap{margin-right:0!important}
     const all=cur.defs.map((d,i)=>i).filter(i=>cur.defs[i].type===activeTab);
     const idxs=all.filter(i=>!defFilter||(defFilter==="none"?!cur.defs[i].closeMode:cur.defs[i].closeMode===defFilter));
     const ia=isIA(activeTab);
-    const leg=`<div class="xcmleg"><b>結案方式</b><span><i class="flow">FLOW</i>${ia?"列入 CAEM-FM06，":""}船隊在 FLOW 建 DMP-FM01 結案，本系統只留紀錄、不發改善單</span><span><i class="ic">內控</i>發改善單給船，督導審核結案</span><span><i class="sys">系統內</i>發改善單給船，海技審核結案</span></div>`;
+    const leg=`<div class="xcmleg"><b>結案方式</b><span><i class="flow">FLOW</i>${ia?"列入 CAEM-FM06，":""}船隊在 FLOW 建 DMP-FM01 結案，本系統只留紀錄、不發改善單</span><span><i class="ic">內控</i>發改善單給船，督導審核結案</span><span><i class="sys">系統內</i>發改善單給船，督導審核結案</span></div>`;
     const hd=`<div class="xhd ${ia?"ia":""}"><span>#</span><span>分類 <b>*</b>／主題</span><span>法規章程${ia?"／等級":""}／發現日期 <b>*</b></span><span>待改善描述 <b>*</b></span>${ia?"<span>負責部門／更正期限</span>":""}<span>結案方式 <b>*</b>／風險 <b>*</b>／照片</span></div>`;
     const foot=`<div class="xfoot"><button type="button" class="btn sm" onclick="addDef()">＋ 新增一筆</button><span class="hint">${all.length?`還沒填完 ${all.filter(i=>!okDef(cur.defs[i])).length} 筆（紅點）；空白的送出時會提醒刪除`:""}</span></div>`;
     $("#defList").innerHTML=(X.qa?qaHtml():"")+(idxs.length?hd+`<div class="xrows">${idxs.map(i=>rowHtml(i,all.indexOf(i)+1,td)).join("")}</div>`:`<p class="hint">${all.length?"這個篩選條件下沒有缺失。":"這個分頁還沒有缺失：按上方「⚡ 快速新增」一次加很多筆，或按下面「＋ 新增一筆」。"}</p>`)+foot+(ia?`<datalist id="fm6Dept"><option>Deck dept</option><option>Engine dept</option><option>Deck &amp; Engine dept</option></datalist><datalist id="fm6LimHist">${fm06LimHist().map(v=>`<option>${esc(v)}</option>`).join("")}</datalist>`:"");
@@ -5702,7 +5703,7 @@ body.iav-full #iaView{width:100%}body.iav-full .wrap{margin-right:0!important}
     const leg=`<details class="xcmd" ${window.__xcmdOpen?"open":""} ontoggle="window.__xcmdOpen=this.open"><summary>ⓘ 結案方式說明</summary><div class="xcmb">
       <div><i class="flow">FLOW</i>${ia?"列入 CAEM-FM06；":""}船隊在 FLOW 系統建 DMP-FM01 結案，本系統只留紀錄、不發改善單</div>
       <div><i class="ic">內控</i>發改善單給船，船上回報後由<b>督導</b>審核結案</div>
-      <div><i class="sys">系統內</i>發改善單給船，船上回報後由<b>海技</b>審核結案</div></div></details>`;
+      <div><i class="sys">系統內</i>發改善單給船，船上回報後由<b>督導</b>審核結案</div></div></details>`;
     if(!idxs.length){box.innerHTML=`<div class="xnav">${leg}</div>`;return;}
     const n=k=>idxs.filter(i=>k==="none"?!cur.defs[i].closeMode:cur.defs[i].closeMode===k).length;
     const chip=(k,l,c)=>`<button type="button" class="fchip ${c} ${defFilter===k?"on":""}" onclick="setDefFilter('${k}')">${l}<b>${n(k)}</b></button>`;
@@ -5905,7 +5906,9 @@ body.iav-full #iaView{width:100%}body.iav-full .wrap{margin-right:0!important}
       const has=(v,n)=>sp(v).some(x=>x===n||x.includes(n)||n.includes(x));
       (typeof inspSel!=="undefined"?inspSel:[]).forEach(n=>L.push([has(s.deckSup,n)?"甲板督導":has(s.engineSup,n)?"機務督導":"檢查人",n]));}
     (cur.top4.extra||[]).forEach((x,ei)=>L.push([x.r,x.n,ei]));
-    const seen=new Set();return L.filter(([r,n])=>{const k=r+"|"+n;if(seen.has(k))return false;seen.add(k);return true;});}
+    /* 2026-11-30 每個名字都可以按 × 拿掉：① 帶出來的人記在 top4.hide（不在合照裡就不列），新增的人直接刪 */
+    const hide=new Set(cur.top4&&Array.isArray(cur.top4.hide)?cur.top4.hide:[]);
+    const seen=new Set();return L.filter(([r,n,ei])=>{const k=r+"|"+n;if(seen.has(k))return false;seen.add(k);return ei!=null||!hide.has(k);});}
   const ROLES=["甲板督導","機務督導","督導","二副","三副","三管","電機員","大廚","水手長","自訂…"];
   let editIdx=-1;
   const tagHtml=(t,i,edit)=>`<span class="xt4tag" style="left:${t.x}%;top:${t.y}%;--c:${T4C(t.r)}" data-ti="${i}">${esc(t.r)}<small>${esc(t.n)}</small>${edit?`<button type="button" data-tdel="${i}" title="移除">×</button>`:""}</span>`;
@@ -5928,7 +5931,7 @@ body.iav-full #iaView{width:100%}body.iav-full .wrap{margin-right:0!important}
     m.innerHTML=`<div class="bx"><div class="hd"><b>🏷 標記 TOP4 合照人員</b><span class="sp"></span><button type="button" class="btn sm" data-tclr="1">全部清除</button><button type="button" class="btn sm primary" onclick="iaxT4Close()">✓ 完成</button></div>
       <div class="pal"><div class="hint">👉 把名字<b>直接拖到照片上</b>那個人旁邊放開（也可以先點名字、再點照片）；放好的標籤可以拖動調整，× 移除。名字取自 ① 船長／大副／輪機長／大管輪與檢查人（是該輪甲板／機務督導會標出來，其他標「檢查人」）。</div>
         <div class="chips">${people().map(([r,n,ei])=>{const chip=`<button type="button" class="xt4chip ${pick&&pick.r===r&&pick.n===n?"on":""} ${used.has(r+"|"+n)?"used":""}" style="--c:${T4C(r)}" data-pr="${esc(r)}" data-pn="${esc(n)}"><b>${esc(r)}</b>${esc(n)}</button>`;
-          return ei==null?chip:`<span class="xt4grp">${chip}<button type="button" class="xt4mini" data-tedit="${ei}" title="修改">✎</button><button type="button" class="xt4mini" data-tex="${ei}" title="刪除這位">×</button></span>`;}).join("")||'<span class="hint">請先在 ① 填船長／大副／輪機長／大管輪的名字</span>'}
+          return `<span class="xt4grp">${chip}${ei==null?"":`<button type="button" class="xt4mini" data-tedit="${ei}" title="修改">✎</button>`}<button type="button" class="xt4mini xt4del" ${ei==null?`data-thide="${esc(r+"|"+n)}"`:`data-tex="${ei}"`} title="拿掉這位（照片上的標籤也一起拿掉）">×</button></span>`;}).join("")+((cur.top4.hide||[]).length?`<button type="button" class="xt4mini" style="width:auto;padding:0 8px" data-tunhide="1" title="把拿掉的 ① 人員加回來">↺ 還原 ${(cur.top4.hide||[]).length} 位</button>`:"")||'<span class="hint">請先在 ① 填船長／大副／輪機長／大管輪的名字</span>'}
         <button type="button" class="xt4chip addp" data-tadd="1">＋ 新增人員</button></div>
         ${adding?(()=>{const ex=editIdx>=0?(cur.top4.extra||[])[editIdx]:null,isStd=ex&&ROLES.includes(ex.r),sel=ex?(isStd?ex.r:"自訂…"):"甲板督導";
           return `<div class="add"><span class="hint">${ex?"修改人員：":"合照裡的其他人："}</span><select id="xt4r" onchange="document.getElementById('xt4rc').style.display=this.value==='自訂…'?'':'none'">${ROLES.map(x=>`<option ${x===sel?"selected":""}>${x}</option>`).join("")}</select><input id="xt4rc" placeholder="自訂身分，例：見習生" value="${ex&&!isStd?esc(ex.r):""}" style="${sel==="自訂…"?"":"display:none"}"><input id="xt4n" placeholder="姓名" value="${ex?esc(ex.n):""}"><button type="button" class="btn sm primary" data-taddok="1">${ex?"儲存":"加入"}</button><button type="button" class="btn sm" data-tadd="0">取消</button></div>`;})():""}</div>
@@ -5942,7 +5945,9 @@ body.iav-full #iaView{width:100%}body.iav-full .wrap{margin-right:0!important}
       const clr=e.target.closest("[data-tclr]");if(clr){cur.top4.tags=[];drawM();return;}
       const ad=e.target.closest("[data-tadd]");if(ad){adding=ad.dataset.tadd==="1";editIdx=-1;drawM();if(adding){const i=$("#xt4n");if(i)i.focus();}return;}
       const ed=e.target.closest("[data-tedit]");if(ed){adding=true;editIdx=+ed.dataset.tedit;drawM();return;}
-      const ex=e.target.closest("[data-tex]");if(ex){const X=cur.top4.extra||[],o=X[+ex.dataset.tex];if(!o)return;if(!confirm(`刪除「${o.r} ${o.n}」？照片上的這個標籤也會一起拿掉。`))return;X.splice(+ex.dataset.tex,1);cur.top4.tags=tags().filter(t=>!(t.r===o.r&&t.n===o.n));adding=false;editIdx=-1;drawM();return;}
+      const hd=e.target.closest("[data-thide]");if(hd){const k=hd.dataset.thide,[r,n]=k.split("|");const H=cur.top4.hide=Array.isArray(cur.top4.hide)?cur.top4.hide:[];if(!H.includes(k))H.push(k);cur.top4.tags=tags().filter(t=>!(t.r===r&&t.n===n));if(pick&&pick.r===r&&pick.n===n)pick=null;drawM();return;}
+      const uh=e.target.closest("[data-tunhide]");if(uh){cur.top4.hide=[];drawM();return;}
+      const ex=e.target.closest("[data-tex]");if(ex){const X=cur.top4.extra||[],o=X[+ex.dataset.tex];if(!o)return;X.splice(+ex.dataset.tex,1);cur.top4.tags=tags().filter(t=>!(t.r===o.r&&t.n===o.n));adding=false;editIdx=-1;drawM();return;}
       const ok=e.target.closest("[data-taddok]");if(ok){const n=($("#xt4n").value||"").trim();let r=$("#xt4r").value;if(r==="自訂…")r=($("#xt4rc").value||"").trim();
         if(!r){toast("⚠ 請輸入自訂身分",true);return;}if(!n){toast("⚠ 請輸入姓名",true);return;}
         const X=cur.top4.extra=cur.top4.extra||[];
@@ -6131,6 +6136,7 @@ details.xdn-opt{border:1px solid var(--line);border-radius:10px;padding:8px 12px
 .xt4grp{display:inline-flex;align-items:center;gap:2px}
 .xt4mini{border:1px solid #c7d3de;background:#fff;border-radius:5px;width:24px;height:28px;padding:0;cursor:pointer;color:#4a5d70;font-size:13px}
 .xt4mini:hover{border-color:var(--navy);color:var(--navy)}
+.xt4mini.xt4del{color:#c0392b;border-color:#e8b4ad;font-weight:800}.xt4mini.xt4del:hover{background:#fdecea;border-color:#c0392b;color:#c0392b}
 #xt4m .add select{width:132px!important;height:34px!important;font-size:13.5px;padding:0 6px}
 #xt4m .add input{height:34px!important}#xt4m #xt4rc{width:150px!important}
 .xb,.xbh{grid-template-columns:34px 150px 300px minmax(0,1fr) 160px}
