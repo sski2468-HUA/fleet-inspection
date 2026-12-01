@@ -47969,6 +47969,7 @@ body.mob #a2-tabs{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}body.mob
 .a2-chk .o{width:18px;height:18px;border-radius:50%;display:grid;place-items:center;font-size:11px;color:#fff;background:#c9d5e0}.a2-chk .o.ok{background:#2e7d4f}.a2-chk .o.todo{background:#c0392b}
 .a2-chk button{font:inherit;font-size:12px;border:1px solid var(--navy);color:#fff;background:var(--navy);border-radius:6px;padding:2px 10px;cursor:pointer;white-space:nowrap}
 .a2-chk .done{color:#2e7d4f;font-size:12px}
+.a2-chk .bts{display:inline-flex;gap:6px;justify-content:flex-end;flex-wrap:wrap}.a2-chk button.gh{background:#fff;color:var(--navy)}
 .a2-dl{border-top:1px dashed #e3e9ee;padding:6px 0;font-size:13px;line-height:1.55}.a2-dl:first-child{border-top:0}.a2-dl b{font-family:var(--mono);color:var(--navy);margin-right:6px}
 /* 分割畫面、平板：收起地點／填報／⋯，地點改在船名下 */
 body.sp-on #a2-card th.c5,body.sp-on #a2-card td.c5,body.sp-on #a2-card th.c8,body.sp-on #a2-card td.c8,body.sp-on #a2-card th.c9,body.sp-on #a2-card td.c9{display:none}
@@ -48002,7 +48003,7 @@ body.mob #a2-card td.c9,body.mob #a2-card td.c5,body.mob #a2-card td.c8{display:
   const myShips=()=>{try{if(typeof Home!=="undefined"&&Home.kind&&Home.kind()==="sup")return Home.myShips();}catch(e){}const m=me();return m?(typeof SHIPINFO!=="undefined"?SHIPINFO.filter(s=>String(s.mgr||"").trim()===m).map(s=>s.code):[]):[];};
   /* 2026-11-27 使用者：上面只放「還要處理的」，已轉入／已回覆／已分享這種做完的不用列 */
   const FLOW=[["todo","待處理（還沒轉入）","r",d=>Air.statusText(d)==="待處理"],["nodef","缺失還沒轉入","a",d=>nDef(d)>0&&!!d.usedInsp&&!d.usedDef],
-    ["pend","對外回覆未轉入","a",pend],["noshare","還沒分享自查","a",d=>nDef(d)>0&&!shared(d)],["done","全部處理完成","g",d=>STEPS(d).every(([l,s])=>s!==0)]];
+    ["pend","對外回覆未轉入","a",pend],["noshare","還沒分享自查","a",d=>nDef(d)>0&&!shared(d)&&!d.noShare],["done","全部處理完成","g",d=>STEPS(d).every(([l,s])=>s!==0)]];
   let KW="",FL=null,curV=null,LIM=100,ROWS=[];
   /* 篩選：關鍵字、期間（月曆）、流程 */
   const _f=Air.filtered;
@@ -48038,7 +48039,7 @@ body.mob #a2-card td.c9,body.mob #a2-card td.c5,body.mob #a2-card td.c8{display:
   }
   /* 清單 */
   const STEPS=d=>{const L=[];L.push(["檢查紀錄",d.usedInsp?1:0]);if(nDef(d))L.push(["缺失紀錄",d.usedDef?1:0]);if(hasPos(d))L.push(["正評",d.usedPos?1:0]);
-    if(nDef(d))L.push(d.noReply&&!ext(d)?["不需回覆",2]:["對外回覆",ext(d)?(pend(d)?0:1):0]);if(nDef(d))L.push(["分享自查",shared(d)?1:0]);return L;};
+    if(nDef(d))L.push(d.noReply&&!ext(d)?["不需回覆",2]:["對外回覆",ext(d)?(pend(d)?0:1):0]);if(nDef(d))L.push(d.noShare&&!shared(d)?["不需分享",2]:["分享自查",shared(d)?1:0]);return L;};
   /* 處理進度只列「還沒做」的步驟；全部做完顯示一個「✓ 已完成」 */
   const stepHtml=d=>{const L=STEPS(d).filter(([l,s])=>s===0);return L.length?L.map(([l])=>`<span class="a2-sp todo">○ ${l==="對外回覆"&&pend(d)?"對外回覆（未轉入）":l==="對外回覆"?"還沒對外回覆":l==="分享自查"?"還沒分享自查":"還沒轉"+l}</span>`).join(""):`<span class="a2-sp ok">✓ 已完成</span>`;};
   Air.renderList=(function(_orig){return function(){
@@ -48089,6 +48090,7 @@ body.mob #a2-card td.c9,body.mob #a2-card td.c5,body.mob #a2-card td.c8{display:
     if(canShare()&&nDef(d))L.push(["📤 分享給船隊自查",()=>Air.openShareCheckWizard(id)]);
     if(adm())L.push(["➜ 轉入紀錄",()=>Air.openPushModal(id)]);
     if(adm()&&nDef(d)){L.push("-");L.push([d.noReply?"↩ 取消「不需對外回覆」":"🚫 標記不需對外回覆",()=>Air.setNoReply(id,!d.noReply)]);
+      if(!shared(d))L.push([d.noShare?"↩ 取消「不需分享自查」":"🚫 標記不需分享自查",()=>Air._a2noShare(id,!d.noShare)]);
       if(ext(d))L.push(["✕ 取消對外回覆案件",()=>Air.cancelExtReply(String(id)),"del"]);}
     if(adm()){L.push("-");L.push(["🗑 刪除這筆",()=>{closePeek();Air.delAir(id);},"del"]);}
     return L;
@@ -48111,17 +48113,23 @@ body.mob #a2-card td.c9,body.mob #a2-card td.c5,body.mob #a2-card td.c8{display:
     if(nDef(d)){
       if(d.noReply&&!ext(d))S.push(["對外回覆（已標記不需回覆）",true,null,""]);
       else S.push([pend(d)?"對外回覆（內容已更新，還沒轉入缺失紀錄）":"對外回覆",ext(d)&&!pend(d),pend(d)&&adm()?()=>Air.pushReplyOnly([String(id)]):()=>Air.goToExternalReply(id,0),pend(d)?"轉入":"建立回覆"]);
-      S.push(["分享船隊自查",shared(d),canShare()?()=>Air.openShareCheckWizard(id):null,"分享"]);}
+      if(d.noShare&&!shared(d))S.push(["分享船隊自查（已標記不需分享）",true,null,""]);
+      else S.push(["分享船隊自查",shared(d),canShare()?()=>Air.openShareCheckWizard(id):null,"分享",adm()?()=>Air._a2noShare(id,true):null]);}
     window._a2S=S;
     const defs=(d.defects||[]).slice(0,30);
     SidePeek.open({t:shipFullLabel(d.ship),s:[normDateSlash(d.date),d.itype,d.place].filter(Boolean).join("　｜　"),mark:tr,
       html:`<div class="dv-kv"><span>填報</span><div>${esc(o)||"—"}</div><span>缺失／正評</span><div>${nDef(d)} 條缺失、${+d.npos||0} 則正評</div>${d.inspector?`<span>檢查員</span><div>${esc(d.inspector)}</div>`:""}</div>
-        <div class="dv-sec">處理進度・下一步</div><div class="a2-chk">${S.map((x,i)=>`<span class="o ${x[1]?"ok":"todo"}">${x[1]?"✓":"!"}</span><span>${esc(x[0])}</span>${x[1]?`<span class="done">已完成</span>`:x[2]?`<button type="button" onclick="window._a2S[${i}][2]()">${x[3]}</button>`:`<span class="hint">—</span>`}`).join("")}</div>
+        <div class="dv-sec">處理進度・下一步</div><div class="a2-chk">${S.map((x,i)=>`<span class="o ${x[1]?"ok":"todo"}">${x[1]?"✓":"!"}</span><span>${esc(x[0])}</span>${x[1]?`<span class="done">已完成</span>`:x[2]||x[4]?`<span class="bts">${x[2]?`<button type="button" onclick="window._a2S[${i}][2]()">${x[3]}</button>`:""}${x[4]?`<button type="button" class="gh" title="這筆的缺失不需要分享給船隊自查，標記後不再列入「還沒分享自查」" onclick="window._a2S[${i}][4]()">不需要</button>`:""}</span>`:`<span class="hint">—</span>`}`).join("")}</div>
         ${(()=>{const R=typeof airReportsOf==="function"?airReportsOf(d):[];return R.length?`<div class="dv-sec">📎 船上上傳的報告（${R.length}）</div><div>${R.map(f=>`<div class="a2-dl"><a href="${esc(f.url)}" target="_blank" rel="noopener">📄 ${esc(f.name||"報告.pdf")}</a></div>`).join("")}<div class="hint">轉入檢查紀錄時，會一起放進那筆檢查紀錄的「⬇ 報告」</div></div>`:"";})()}
         ${defs.length?`<div class="dv-sec">缺失清單（${nDef(d)}）</div><div>${defs.map(x=>`<div class="a2-dl" style="white-space:pre-line"><b>${esc(x.code||"—")}</b>${esc(String(x.detail||x.actual||""))}</div>`).join("")}${nDef(d)>defs.length?`<div class="hint">…還有 ${nDef(d)-defs.length} 條，請開啟編輯看全部</div>`:""}</div>`:""}`,
       foot:`<button class="btn primary" type="button" onclick="Air._a2open('${esc(String(id))}')">✎ 開啟編輯</button>${nDef(d)?`<button class="btn" type="button" onclick="Air.goToExternalReply(${id},0)">🌐 對外回覆</button>`:""}${canShare()&&nDef(d)?`<button class="btn" type="button" onclick="Air.openShareCheckWizard(${id})">📤 分享自查</button>`:""}<button class="btn" type="button" onclick="Air._a2menu('${esc(String(id))}',this)">⋯</button>`});
   }
   Air._a2open=id=>{closePeek();const d=(App.air||[]).find(x=>String(x.id)===String(id));if(d)Air.showForm(d.id);};
+  /* 2026-12-01 不需分享自查：沿用 Air.setNoShare（d.noShare），標完後右邊明細跟著更新 */
+  Air._a2noShare=(id,on)=>{const was=(App.air||[]).find(x=>String(x.id)===String(id));const before=was&&!!was.noShare;
+    Air.setNoShare(id,on);const d=(App.air||[]).find(x=>String(x.id)===String(id));if(!d||!!d.noShare===before)return;
+    toast(on?"✓ 已標記：這筆不需分享自查":"✓ 已取消「不需分享自查」");
+    try{if(document.body.classList.contains("sp-on")){const i=ROWS.findIndex(x=>String(x.id)===String(id));const tr=i>=0&&document.querySelector(`#a2-card tr.r[data-i="${i}"]`);if(tr)peek(d,tr);}}catch(e){}};
   Air._a2menu=(id,btn)=>{const d=(App.air||[]).find(x=>String(x.id)===String(id));if(d)menuFor(d,btn);};
   /* 版面 */
   function calMount(bar){
