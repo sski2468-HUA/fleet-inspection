@@ -45657,14 +45657,44 @@ f();setInterval(f,3000);})();</script>
       ["風險","Risk",d=>{const r=RK[String(d.risk)];return `<td>${r?`<span class="cl-rk ${r[1]}"><i></i>${r[0]}</span>`:""}</td>`;}],["須關注","Focus",d=>`<td>${d.ncFocus==="是"?'<span class="cl-fc">⚑ 須關注</span>':""}</td>`]],
     x2:null};
   COLS.x2=[COLS.x1[0],COLS.x1[1],COLS.x1[2],COLS.x1[4],COLS.x1[5],["問題別","Type",d=>`<td>${tags(d.ncProb)}</td>`],["大類","Category",d=>`<td>${tags(d.ncMain)}</td>`],["具體名稱","Item",d=>`<td>${tags(d.ncLeaf)}</td>`],["根因","Root Cause",d=>`<td>${tags(d.ncRoot)}</td>`],COLS.x1[6],COLS.x1[7]];
+  /* 2026-11-30 缺失紀錄表格：點欄位標題排序（▲ 小到大 → ▼ 大到小 → 回到預設「新的在上面」） */
+  window.DxSort=window.DxSort||(function(){
+    const S={k:null,dir:1};
+    const val=(d,k)=>{
+      if(k==="ship")return typeof shipFullLabel==="function"?shipFullLabel(d.ship):d.ship;
+      if(k==="date")return normDateSlash(d.date)||"";
+      if(k==="risk")return d.risk==null||d.risk===""?"":Number(d.risk)||0;
+      if(k==="ncFocus")return d.ncFocus==="是"?1:"";
+      if(k==="attn")return d.attn?1:"";
+      if(k==="photos"){const n=(d.photosBefore||[]).length+(d.photosAfter||[]).length;return n||"";}
+      if(k==="icat")return typeof icatOf==="function"?(icatOf(d.itype)||""):"";
+      const v=d[k];return Array.isArray(v)?v.join("、"):String(v??"");};
+    const cmp=(a,b)=>{const ea=a===""||a==null,eb=b===""||b==null;if(ea||eb)return ea&&eb?0:ea?1:-1; // 空白一律排最後
+      if(typeof a==="number"&&typeof b==="number")return a-b;return String(a).localeCompare(String(b),"zh-Hant",{numeric:true});};
+    const dateDesc=(a,b)=>String(normDateSlash(b.date)).localeCompare(String(normDateSlash(a.date)),undefined,{numeric:true});
+    return {
+      apply(rows){const r=rows.slice().sort(dateDesc);if(!S.k)return r;const k=S.k,dir=S.dir;
+        return r.map((d,i)=>[d,val(d,k),i]).sort((x,y)=>{const ex=x[1]===""||x[1]==null,ey=y[1]===""||y[1]==null;if(ex!==ey)return ex?1:-1;return (cmp(x[1],y[1])*dir)||(x[2]-y[2]);}).map(x=>x[0]);},
+      th(key,inner){const on=S.k===key;return `<th class="dxs${on?" on":""}" data-sk="${key}" title="點一下排序">${inner}<b class="dxs-i">${on?(S.dir>0?"▲":"▼"):"⇅"}</b></th>`;},
+      label(){return S.k?"依欄位排序中，再點標題可切換／取消":"依目前篩選，新的在上面";},
+      bind(box,rerender){box.querySelectorAll("th[data-sk]").forEach(th=>th.onclick=e=>{e.stopPropagation();const k=th.dataset.sk;
+        if(S.k!==k){S.k=k;S.dir=1;}else if(S.dir>0)S.dir=-1;else S.k=null;
+        DefsX.page=1;rerender();});},
+      state:S};
+  })();
+  if(!document.getElementById("dxs-css")){const s=document.createElement("style");s.id="dxs-css";
+    s.textContent=`.cl-t th.dxs{cursor:pointer;user-select:none;white-space:nowrap}.cl-t th.dxs:hover{color:#1a4c75;background:#e8eef4}
+.cl-t th.dxs .dxs-i{font-weight:400;font-size:10px;margin-left:4px;color:#b2bdc6}.cl-t th.dxs.on{color:#1a4c75}.cl-t th.dxs.on .dxs-i{color:#d97a2b;font-weight:700}`;document.head.appendChild(s);}
+  const X1K=["ship","date","itype","inspector","code","detail","risk","ncFocus"];
   DefsX.renderClean=function(k){
     const box=$("#defs-page-reply");if(!box)return;
-    const rows=Defs.filtered().slice().sort((a,b)=>String(normDateSlash(b.date)).localeCompare(String(normDateSlash(a.date)),undefined,{numeric:true}));
+    const rows=DxSort.apply(Defs.filtered());
     const show=DefsX.pg(rows),C=COLS[k];this._rows=show;
-    box.innerHTML=`<div class="card" style="padding:0;overflow:hidden"><div class="cl-head">共 <b style="color:#1a4c75">${rows.length.toLocaleString()}</b> 筆（依目前篩選，新的在上面）；點一列在右邊看完整內容</div>
-      <div style="overflow:auto;max-height:70vh"><table class="cl-t"><thead><tr>${C.map(c=>H(c[0],c[1])).join("")}</tr></thead><tbody>${show.map((d,i)=>`<tr class="cl-r" data-i="${i}">${C.map(c=>c[2](d)).join("")}</tr>`).join("")||`<tr><td colspan="${C.length}" style="text-align:center;color:#9aa7b1;padding:24px">沒有符合的缺失</td></tr>`}</tbody></table></div>
+    box.innerHTML=`<div class="card" style="padding:0;overflow:hidden"><div class="cl-head">共 <b style="color:#1a4c75">${rows.length.toLocaleString()}</b> 筆（${DxSort.label()}）；點一列在右邊看完整內容</div>
+      <div style="overflow:auto;max-height:70vh"><table class="cl-t"><thead><tr>${C.map((c,i)=>k==="x1"&&X1K[i]?DxSort.th(X1K[i],`${c[0]}<small>${c[1]}</small>`):H(c[0],c[1])).join("")}</tr></thead><tbody>${show.map((d,i)=>`<tr class="cl-r" data-i="${i}">${C.map(c=>c[2](d)).join("")}</tr>`).join("")||`<tr><td colspan="${C.length}" style="text-align:center;color:#9aa7b1;padding:24px">沒有符合的缺失</td></tr>`}</tbody></table></div>
       ${DefsX.pgBar(rows.length)}</div>`;
     box.querySelectorAll("tr.cl-r").forEach(tr=>tr.onclick=()=>DefsX.peek(this._rows[+tr.dataset.i],tr));
+    DxSort.bind(box,()=>DefsX.renderClean(k));
   };
   const RF=[["opComment","Initial Operator Comment"],["immediateCause","直接原因"],["rootCause","根本原因"],["corrective","矯正措施"],["preventive","預防措施"]];
   DefsX.peek=function(d,tr){
@@ -47046,7 +47076,7 @@ body.mob .dx2-f{grid-template-columns:1fr}
   const tagsOf=v=>(typeof ncTags==="function"?ncTags(v):String(v||"").split(/‖|、/)).filter(Boolean);
   const tags=v=>tagsOf(v).map(t=>`<span class="cl-tag">${esc(t)}</span>`).join("")||'<span style="color:#b2bdc6">—</span>';
   const H=(z,e)=>`<th>${z}${e?`<small>${e}</small>`:""}</th>`;
-  const sorted=()=>Defs.filtered().slice().sort((a,b)=>String(normDateSlash(b.date)).localeCompare(String(normDateSlash(a.date)),undefined,{numeric:true}));
+  const sorted=()=>window.DxSort?DxSort.apply(Defs.filtered()):Defs.filtered().slice().sort((a,b)=>String(normDateSlash(b.date)).localeCompare(String(normDateSlash(a.date)),undefined,{numeric:true}));
   const canEdit=()=>{try{return Role.isAdmin&&Role.isAdmin();}catch(e){return false;}};
   /* ── 共用：一格的顯示 ── */
   const LONG=new Set(["detail","actual","opComment","opCommentReply","immediateCause","immediateCauseReply","rootCause","rootCauseReply","corrective","correctiveReply","preventive","preventiveReply"]);
@@ -47080,8 +47110,8 @@ body.mob .dx2-f{grid-template-columns:1fr}
         <button class="btn sm" type="button" data-a="all">勾選全部篩選結果（${rows.length}）</button><span class="sp"></span>
         ${canEdit()?`<button class="btn sm" type="button" data-a="quick" title="勾選的缺失一筆一列，每筆分別改">✎ 快速編輯（逐筆）</button><button class="btn sm primary" type="button" data-a="batch" title="勾選的缺失一次改成同樣的分類">⇶ 整批調整分類</button>`:`<span class="hint">分類編輯僅限維護者</span>`}</div>`:"";
     const vis=k==="x4"?colChips():"";
-    box.innerHTML=`<div class="card" style="padding:0;overflow:hidden">${vis}${bar}<div class="cl-head">共 <b style="color:#1a4c75">${rows.length.toLocaleString()}</b> 筆（依目前篩選，新的在上面）；點一列在右邊看完整內容</div>
-      <div style="overflow:auto;max-height:70vh"><table class="cl-t"><thead><tr>${ck?`<th class="ck"><input type="checkbox" data-a="page" ${allOn?"checked":""} title="勾選這一頁顯示的全部"></th>`:""}${cols.map(c=>H(c.z,c.e)).join("")}</tr></thead>
+    box.innerHTML=`<div class="card" style="padding:0;overflow:hidden">${vis}${bar}<div class="cl-head">共 <b style="color:#1a4c75">${rows.length.toLocaleString()}</b> 筆（${window.DxSort?DxSort.label():"依目前篩選，新的在上面"}）；點一列在右邊看完整內容</div>
+      <div style="overflow:auto;max-height:70vh"><table class="cl-t"><thead><tr>${ck?`<th class="ck"><input type="checkbox" data-a="page" ${allOn?"checked":""} title="勾選這一頁顯示的全部"></th>`:""}${cols.map(c=>window.DxSort?DxSort.th(c.key,`${c.z}${c.e?`<small>${c.e}</small>`:""}`):H(c.z,c.e)).join("")}</tr></thead>
       <tbody>${show.map((d,i)=>`<tr class="cl-r ${ck&&sel.has(String(d.id))?"dx2-sel":""}" data-i="${i}">${ck?`<td class="ck"><input type="checkbox" ${sel.has(String(d.id))?"checked":""}></td>`:""}${cols.map(c=>cell(d,c.key)).join("")}</tr>`).join("")||`<tr><td colspan="${cols.length+(ck?1:0)}" style="text-align:center;color:#9aa7b1;padding:24px">沒有符合的缺失</td></tr>`}</tbody></table></div>
       ${DefsX.pgBar(rows.length)}</div>`;
     box.querySelectorAll("tr.cl-r").forEach(tr=>tr.onclick=e=>{const d=this._rows[+tr.dataset.i];
@@ -47093,6 +47123,7 @@ body.mob .dx2-f{grid-template-columns:1fr}
       if(a==="clr")b.onclick=()=>{sel.clear();DefsX.renderClean(k);};
       if(a==="quick")b.onclick=()=>{if(!sel.size){toast("⚠ 請先勾選要編輯的缺失");return;}Defs.openBatchEdit();};
       if(a==="batch")b.onclick=()=>DefsX2.openBatch();});
+    if(window.DxSort)DxSort.bind(box,()=>DefsX.renderClean(k));
     if(k==="x4"){box.querySelectorAll("#dx2-cols label").forEach(l=>l.onclick=()=>{if(l._dragged)return;Defs.toggleColVis(l.dataset.k,!l.classList.contains("on"));DefsX.renderClean("x4");});const cfg=box.querySelector('[data-a="colcfg"]');if(cfg)cfg.onclick=()=>{DefsX._colOpen=!DefsX._colOpen;DefsX.renderClean("x4");};chipDrag(box);}
   };
   const QUICK=["ship","date","itype","place","inspector","oilco","code","detail","actual","ncProb","ncMain","ncLeaf","ncRoot","risk","ncFocus","ncImp","rank","person","corrective","correctiveReply","photos","icat","vtype"];
