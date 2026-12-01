@@ -48052,7 +48052,7 @@ body.mob #a2-card td.c9,body.mob #a2-card td.c5,body.mob #a2-card td.c8{display:
     const rows=Air.filtered();const show=(window.FitPg?FitPg.pg("air",rows):rows.slice(0,100));ROWS=show;const sel=Air.selected||new Set();
     const allOn=show.length&&show.every(d=>sel.has(String(d.id)));
     card.innerHTML=`<div class="cap">共 <b>${rows.length.toLocaleString()}</b> 筆填單（待處理排在最上面）；點一列在右邊看內容和下一步${sel.size?`<span>｜已勾選 <b>${sel.size}</b> 筆 <a href="#" data-clr="1">取消勾選</a></span>`:""}<span class="sp"></span>
-      ${canShare()?`<button class="btn sm" type="button" data-a="merge" title="先勾選 2 筆以上，把它們的缺失合併成一個分享自查">📤 合併分享</button>`:""}${adm()?`<button class="btn sm" type="button" data-a="push" title="勾選的填單一起轉入紀錄">➜ 轉入紀錄</button>`:""}
+      ${canShare()?`<button class="btn sm" type="button" data-a="merge" title="先勾選 2 筆以上，把它們的缺失合併成一個分享自查">📤 合併分享</button>`:""}${adm()?`<button class="btn sm" type="button" data-a="push" title="勾選的填單一起轉入紀錄">➜ 轉入紀錄</button><button class="btn sm" type="button" data-a="bulk" title="先勾選填單，再一次標記「不需對外回覆」或「不需分享自查」">🚫 批量標記</button>`:""}
       <button class="btn sm" type="button" data-a="exp">⬇ 匯出</button><button class="btn sm" type="button" data-a="more">⋯ 更多</button>${adm()?`<button class="btn sm primary" type="button" data-a="new">＋ 新增／匯入</button>`:""}</div>
       <div style="overflow:auto;max-height:68vh"><table><thead><tr><th class="ck">${canShare()?`<input type="checkbox" data-all="1" ${allOn?"checked":""} title="勾選這一頁">`:""}</th><th>船名<small>VESSEL</small></th><th>日期<small>DATE</small></th><th>來源<small>SOURCE</small></th><th class="c5">地點<small>PORT</small></th><th>缺失／正評<small>FINDINGS</small></th><th>處理進度<small>PROGRESS</small></th><th class="c8">填報<small>REPORTED BY</small></th><th class="c9"></th></tr></thead>
       <tbody>${show.map((d,i)=>{const o=Air.originShort?String(Air.originShort(d)).replace(/<[^>]+>/g," ").replace(/\s+/g," ").trim():"";
@@ -48066,7 +48066,7 @@ body.mob #a2-card td.c9,body.mob #a2-card td.c5,body.mob #a2-card td.c8{display:
     const all=card.querySelector("[data-all]");if(all)all.onchange=()=>{show.forEach(d=>Air.toggleSel(String(d.id),all.checked));Air.renderList();};
     card.querySelectorAll("[data-a]").forEach(b=>b.onclick=e=>{const a=b.dataset.a;
       if(a==="merge")Air.openShareCheckWizardMulti();else if(a==="push")Air.openPushModal();else if(a==="exp")Air.openExportPickModal();else if(a==="new")Air.openNewOrImportModal();
-      else if(a==="lim"){LIM+=100;draw();}else if(a==="more")menuMore(b);});
+      else if(a==="lim"){LIM+=100;draw();}else if(a==="more")menuMore(b);else if(a==="bulk")menuBulk(b);});
     const clr=card.querySelector("[data-clr]");if(clr)clr.onclick=e=>{e.preventDefault();Air.clearSel();};
   }
   /* ⋯ 選單 */
@@ -48096,6 +48096,29 @@ body.mob #a2-card td.c9,body.mob #a2-card td.c5,body.mob #a2-card td.c8{display:
     return L;
   }
   function menuFor(d,btn){showMenu(btn,acts(d).filter(x=>x==="-"||!/開啟編輯/.test(x[0])));}
+  /* 2026-12-01 批量標記：勾選的填單一次標「不需對外回覆」／「不需分享自查」（或取消） */
+  function menuBulk(btn){
+    const sel=Air.selected||new Set();
+    if(!sel.size){toast("⚠ 請先勾選要標記的填單（最左邊的方框）");return;}
+    showMenu(btn,[[`🚫 勾選的 ${sel.size} 筆：不需對外回覆`,()=>bulk("reply",true)],[`🚫 勾選的 ${sel.size} 筆：不需分享自查`,()=>bulk("share",true)],
+      [`🚫 兩個都不需要`,()=>{bulk("reply",true,1);bulk("share",true);}],"-",
+      [`↩ 取消「不需對外回覆」`,()=>bulk("reply",false)],[`↩ 取消「不需分享自查」`,()=>bulk("share",false)]]);
+  }
+  function bulk(kind,on,quiet){
+    if(!adm()){toast("⚠ 只有海技管理員／Owner 可以設定");return;}
+    const sel=Air.selected||new Set();let who="";try{who=(Role.name&&Role.name())||"";}catch(e){}
+    const D=(App.air||[]).filter(d=>sel.has(String(d.id))&&nDef(d));let n=0,skip=0;
+    D.forEach(d=>{
+      if(kind==="reply"){if(on){if(d.noReply)return;if(ext(d)){skip++;return;}d.noReply={by:who,at:Date.now()};}else{if(!d.noReply)return;delete d.noReply;}}
+      else{if(on){if(d.noShare)return;if(shared(d)){skip++;return;}d.noShare=true;}else{if(!d.noShare)return;delete d.noShare;}}
+      d.updatedAt=Date.now();n++;});
+    const nm=kind==="reply"?"不需對外回覆":"不需分享自查";
+    if(n){App.saveAll();try{if(typeof Cloud!=="undefined")Cloud.flushNow();}catch(e){}
+      try{if(typeof Audit!=="undefined")Audit.log("修改","填單紀錄",`批量${on?"標記":"取消"}「${nm}」${n} 筆：AIR#${D.map(d=>d.id).join(",")}`);}catch(e){}}
+    if(!quiet)toast(n?`✓ ${on?"已標記":"已取消"}「${nm}」${n} 筆${skip?`（${skip} 筆已${kind==="reply"?"建立對外回覆":"分享過"}，略過）`:""}`:`沒有需要變更的填單${skip?`（${skip} 筆已${kind==="reply"?"建立對外回覆":"分享過"}）`:""}`);
+    Air.renderList();try{if(typeof Todo!=="undefined")Todo.render();}catch(e){}
+    try{if(typeof Home!=="undefined"&&Home._rp){Home._rp.forEach(x=>{const d=D.find(y=>String(y.id)===String(x.id));if(d)x.st=d.noReply&&x.st0!=="sent"?"skip":(x.st0||"none");});const b=document.getElementById("hm-rp");if(b)b.innerHTML=Home.replyInner();}}catch(e){}
+  }
   function menuMore(btn){
     const L=[];if(adm())L.push(["📥 匯回對外回覆",()=>Air.restoreExtReply()]);
     L.push(["🔗 船上用的線上填單連結",()=>Air.openIntakeSite()]);
