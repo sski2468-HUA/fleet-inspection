@@ -32591,7 +32591,9 @@ const AirQueue={
   /* 主系統刪除／還原線上填單記錄時，同步船上原始送出的狀態：刪除→rejected（船舶填報平台就不再顯示），
      從回收桶還原→imported。只動 status，不刪資料；失敗只提示，不影響本機刪除／還原。 */
   async syncSourceStatus(rec,status){
-    const ids=[].concat(rec&&rec.importedFromQueueId||[],(rec&&rec.mergedQueueIds)||[]).map(Number).filter(n=>n>0);
+    let ids=[].concat(rec&&rec.importedFromQueueId||[],(rec&&rec.mergedQueueIds)||[]).map(Number).filter(n=>n>0);
+    /* 2026-12-01 重複匯入刪掉其中一筆時，另一筆還在用同一張船上原始單據 → 那張不可改成「未採用」，否則船上平台看不到 */
+    if(status==="rejected"){const still=new Set();(App.air||[]).forEach(a=>{if(a===rec||String(a.id)===String(rec&&rec.id))return;[].concat(a.importedFromQueueId||[],a.mergedQueueIds||[]).forEach(q=>still.add(Number(q)));});ids=ids.filter(n=>!still.has(n));}
     if(!ids.length||typeof Cloud==="undefined")return;
     const from=status==="rejected"?"imported":"rejected";
     try{
