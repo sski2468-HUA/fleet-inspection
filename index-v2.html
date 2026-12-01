@@ -49787,7 +49787,7 @@ html[data-fz] .ncref-side{max-height:calc((100vh - 40px) / var(--fz))}
     const ships={};
     (App.air||[]).forEach(d=>(d.defects||[]).forEach((df,i)=>{
       const fu=df&&df.followUp;if(!fu||!fu.on)return;
-      (ships[d.ship]=ships[d.ship]||[]).push({k:`${d.id}_${i}`,date:normDateSlash(d.date)||"",itype:d.itype||"",place:d.place||"",code:df.code||"",
+      (ships[d.ship]=ships[d.ship]||[]).push({k:`${d.id}_${i}`,q:[].concat(d.importedFromQueueId||[],d.mergedQueueIds||[]).map(String),date:normDateSlash(d.date)||"",itype:d.itype||"",place:d.place||"",code:df.code||"",
         detail:String(df.detail||df.actual||"").slice(0,600),status:fu.status==="closed"?"closed":"open",closedAt:fu.closedAt||0,
         log:(fu.log||[]).map(l=>({at:l.at,note:l.note||"",src:l.src||"shore",sid:l.sid||undefined,files:(l.files||[]).filter(f=>f&&f.url).map(f=>({name:f.name||"",url:f.url,type:f.type||""}))}))});
     }));
@@ -49835,6 +49835,68 @@ html[data-fz] .ncref-side{max-height:calc((100vh - 40px) / var(--fz))}
   /* ── 匯出 Excel：在「改善措施（對外回覆版）」後面加一欄「後續追蹤」── */
   try{if(typeof DEF_COLS!=="undefined"&&!DEF_COLS.some(c=>c[0]==="followText")){const i=DEF_COLS.findIndex(c=>c[0]==="correctiveReply");DEF_COLS.splice(i>=0?i+1:DEF_COLS.length,0,["followText","後續追蹤（Follow Up）"]);}}catch(e){}
 
+  /* ── 2026-12-01 對外回覆編輯頁（submit-airreply）矯正措施下方勾的 Follow Up／追蹤人 → 套用到填單 ──
+     草稿 items[0].followOn／followBy／followAt；比主系統這邊最後一次設定（followUp.setAt）新才套用。 */
+  let drAt=0;
+  async function applyDrafts(force){
+    if(!admin()||typeof Cloud==="undefined"||!Cloud.enabled||!Cloud.enabled())return 0;
+    if(!force&&Date.now()-drAt<60000)return 0;drAt=Date.now();
+    let rows=[];try{let off=0;while(true){const b=await Cloud.api(`air_reply_drafts?select=air_record_id,defect_idx,items&order=id&limit=200&offset=${off}`)||[];rows=rows.concat(b);if(b.length<200)break;off+=200;}}catch(e){return 0;}
+    let n=0,syn=0;const touched=new Set();
+    rows.forEach(r=>{const it=r.items&&r.items[0];if(!it||!it.followAt)return;
+      const d=(App.air||[]).find(x=>String(x.id)===String(r.air_record_id));const df=d&&d.defects&&d.defects[r.defect_idx];if(!df)return;
+      const fu=df.followUp=df.followUp||{on:false,assignee:"",status:"open",log:[],closedAt:0};
+      if((+it.followAt||0)<=(+fu.setAt||0))return;
+      const on=!!it.followOn;
+      if(on&&!fu.on){fu.on=true;if(fu.status==="closed"){fu.status="open";fu.closedAt=0;}}
+      if(!on)fu.on=false;
+      if(on&&it.followBy)fu.assignee=it.followBy;
+      fu.setAt=+it.followAt;n++;touched.add(d);
+      try{syn+=syncDef(d,df);}catch(e){}
+    });
+    if(n){touched.forEach(d=>d.updatedAt=Date.now());App.saveAll();schedulePublish();
+      try{if(document.querySelector("#air-followup-page")&&$("#air-followup-page").style.display!=="none")_rl.call(Air);}catch(e){}
+      try{if(typeof Todo!=="undefined")Todo.render();}catch(e){}}
+    return n;
+  }
+  Air._fuApplyDrafts=applyDrafts;
+  /* 主系統這邊改了 Follow Up（勾選／結案／重開）就記下時間，對外回覆頁較舊的設定不會蓋回來 */
+  ["toggleFollowUp","setDefFollowUp","setFollowUpField","setDefFollowUpField"].forEach(fn=>{const o=Air[fn];if(typeof o!=="function")return;
+    Air[fn]=function(id){const r=o.apply(this,arguments);try{const c=ctx(/Def/.test(fn)?"f":"r",id);if(c&&c.df.followUp)c.df.followUp.setAt=Date.now();}catch(e){}return r;};});
+  if(typeof Air.pullReplyDraft==="function"){const _pd=Air.pullReplyDraft;Air.pullReplyDraft=function(){const r=_pd.apply(this,arguments);applyDrafts(true).then(n=>{if(n){try{const d=(App.air||[]).find(x=>x.id===Air.replyId);if(d)Air.renderReplyDefects(d);}catch(e){}}});return r;};}
+  {const _rl2=Air.renderFollowUpList;Air.renderFollowUpList=function(){const r=_rl2.apply(this,arguments);applyDrafts();return r;};}
+  setTimeout(()=>applyDrafts(true),9000);
+
   setTimeout(()=>loadShipEv(true),4000);
+})();
+</script>
+<script>
+/* 2026-12-01 上方「待辦」視窗點「檢查排程」：原本只跳到檢查計劃頁，看不出是哪幾項逾期 →
+   改成跟首頁待辦一樣，在右邊列出那幾項（船名、檢查項目、到期日、逾期幾天、📅 安排／編輯） */
+(function(){
+  if(typeof Todo==="undefined")return;
+  const _g=Todo.go;
+  Todo.go=function(i){
+    const it=(this._items||[])[i],t=it&&it.text||"";
+    const mode=/^檢查排程：您負責的船/.test(t)?"mgr":/^檢查排程：您安排的/.test(t)?"owner":null;
+    if(mode&&typeof Home!=="undefined"&&typeof Home.peekSched==="function"){try{Home.peekSched(null,mode);return;}catch(e){console.warn(e);}}
+    return _g.apply(this,arguments);
+  };
+})();
+</script>
+<style id="air-vrail-css">
+/* 2026-12-01 編輯填單：①～④ 放到左邊直排，右邊明細變寬（版面夠寬時才用；左右分割太窄、平板／手機維持上方橫排） */
+body.tn #air-form-main.vrail{display:grid;grid-template-columns:188px minmax(0,1fr);column-gap:16px;align-items:start}
+body.tn #air-form-main.vrail>*{grid-column:2;min-width:0}
+body.tn #air-form-main.vrail>#air-mainsub-tabs{grid-column:1;grid-row:1 / span 30;flex-direction:column;flex-wrap:nowrap;gap:8px;position:sticky;top:8px;align-self:start;padding:0}
+body.tn #air-form-main.vrail>#air-mainsub-tabs .btn{flex:none;width:100%;padding:10px 12px;font-size:14.5px;gap:8px}
+body.tn #air-form-main.vrail>#air-mainsub-tabs .btn small{font-size:11px;white-space:normal}
+</style>
+<script>
+(function(){
+  const el=document.getElementById("air-form-main");if(!el)return;
+  const fit=()=>{const w=el.clientWidth;if(w>0)el.classList.toggle("vrail",w>=1100);};
+  try{new ResizeObserver(fit).observe(el);}catch(e){setInterval(fit,1000);}
+  fit();
 })();
 </script>
