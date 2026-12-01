@@ -32472,9 +32472,15 @@ const AirQueue={
       </div></div>`;
   },
   async confirmMerge(){
+    if(this._impBusy.has("merge")){toast("⏳ 正在合併匯入中，請稍候，不用再按");return;}
+    this._impBusy.add("merge");
+    try{await this._confirmMerge();}finally{this._impBusy.delete("merge");}
+  },
+  async _confirmMerge(){
     if(!await Guard.require()){toast("⚠ 匯入僅限維護者操作");return;}
     const rows=this.rows.filter(r=>this.mergeSel.has(r.id)).sort((a,b)=>String(a.created_at||"").localeCompare(String(b.created_at||"")));
     if(rows.length<2)return;
+    {const dup=await this.dupImported(rows.map(r=>r.id));if(dup){const ov=document.getElementById("airq-merge-modal");if(ov)ov.remove();this.mergeSel.clear();this.mergeMode=false;this.dupSkip(rows.map(r=>r.id),dup);return;}}
     const pick=document.querySelector('input[name="airq-merge-base"]:checked');
     const base=rows.find(r=>String(r.id)===(pick?pick.value:""))||rows[0];
     const bb=(base.payload||{}).basic||{};
@@ -32499,11 +32505,35 @@ const AirQueue={
     const ids=new Set(rows.map(r=>r.id));
     this.rows=this.rows.filter(x=>!ids.has(x.id));this.mergeSel.clear();this.mergeMode=false;this.updateBadge();this.render();
     toast(`✓ 已合併 ${rows.length} 張，匯入為線上填單記錄 #${rec.id}（共 ${rec.ndef} 筆缺失）`+(fail?`；⚠ 有 ${fail} 張標記已匯入失敗，請按重新整理確認`:""));
-  },  async importRow(id){
+  },
+  /* 2026-12-01 防重複匯入：連按兩次「匯入」會各自建一筆填單。
+     ① 同一筆正在匯入中就不再開始第二次；② 本機已有從這張匯入的填單就不再建；
+     ③ 匯入前回抓雲端這張的狀態，別台電腦已經匯入過也擋下。回傳已存在的填單（或 true）＝不要匯入。 */
+  _impBusy:new Set(),
+  async dupImported(ids){
+    const S=new Set(ids.map(String));
+    const hit=(App.air||[]).find(a=>S.has(String(a.importedFromQueueId))||(a.mergedQueueIds||[]).some(x=>S.has(String(x))));
+    if(hit)return hit;
+    try{const o=await Cloud.api(`${this.TABLE}?id=in.(${ids.join(",")})&select=id,status,imported_by`)||[];
+      const d=o.find(x=>x.status==="imported");if(d)return {cloud:true,by:d.imported_by||""};}catch(e){}
+    return null;
+  },
+  dupSkip(ids,hit){
+    toast(hit&&hit.id!=null?`⚠ 這張已經匯入過了（填單紀錄 #${hit.id}），不再重複匯入`:`⚠ 這張已經被${hit&&hit.by?"「"+hit.by+"」":"其他人"}匯入過了，不再重複匯入；請按重新整理`);
+    const S=new Set(ids.map(String));this.rows=this.rows.filter(x=>!S.has(String(x.id)));this.updateBadge();this.render();
+  },
+  async importRow(id){
+    if(this._impBusy.has(String(id))){toast("⏳ 這張正在匯入中，請稍候，不用再按");return;}
+    this._impBusy.add(String(id));
+    try{await this._importRow(id);}finally{this._impBusy.delete(String(id));}
+  },
+  async _importRow(id){
     if(!await Guard.require()){toast("⚠ 匯入僅限維護者操作");return;}
     const r=this.rows.find(x=>x.id===id);if(!r)return;
     const b=(r.payload||{}).basic||{};
     if(!b.ship||!b.date){toast("⚠ 這筆資料缺少船名或日期，無法匯入");return;}
+    const dup=await this.dupImported([r.id]);if(dup){this.dupSkip([r.id],dup);return;}
+    if(!this.rows.some(x=>x.id===id))return;
     const rec=this.buildAirRecFromQueueRow(r);
     App.air.push(rec);
     App.saveAll();if(App.refreshMeta)App.refreshMeta();
