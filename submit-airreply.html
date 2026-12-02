@@ -1609,10 +1609,89 @@ async function applyDocxImport(text){
   .al-fu .by{display:flex;align-items:center;gap:6px;color:#6b7c8c}
   .al-fu .by input{padding:4px 8px;border:1px solid #d5dde3;border-radius:6px;font:inherit;font-size:13px;width:150px}
   .al-fu .hint{color:#8a96a0;font-size:12px}`;document.head.appendChild(fuCss);
-  function fuRow(i,it){const on=!!it.followOn;
+  function fuRow(i,it){let on=!!it.followOn;
+    {const pa=PA(),row=pa&&(pa.A.defRows||[])[i];if(row&&row.followUp&&(row.followUp.setAt||0)>(+it.followAt||0))on=!!row.followUp.on;} /* 主系統那邊比較新的設定為準 */
     return `<div class="al-fu${on?" on":""}" data-fi="${i}"><label><input type="checkbox" class="fu-on" ${on?"checked":""}> 🔖 需要 Follow Up 追蹤</label>
       <span class="by" ${on?"":'style="display:none"'}>追蹤人 <input type="text" class="fu-by" value="${esc(it.followBy||"")}" placeholder="${esc(FU_MGR||"追蹤人姓名")}"></span>
-      <span class="hint">${on?"主系統會把這條列入 Follow Up 追蹤清單":"勾選後，主系統會把這條列入 Follow Up 追蹤"}</span></div>`;}
+      <span class="hint">${on?"主系統會把這條列入 Follow Up 追蹤清單":"勾選後，主系統會把這條列入 Follow Up 追蹤"}</span></div>${on?fuLog(i):""}`;}
+  /* 2026-12-02 在對外回覆頁直接寫 Follow Up 追蹤更新（參考上面的矯正措施來寫）：
+     從主系統「② 對外回覆」打開時，直接讀寫主系統這筆填單的追蹤紀錄（df.followUp.log），存檔後照樣同步到缺失紀錄、船舶平台。 */
+  const FUN={},FUF={};
+  function PA(){try{const P=window.parent;if(!P||P===window)return null;let A=null;try{A=P.Air||P.eval("typeof Air!=='undefined'?Air:null");}catch(e){}
+    if(!A||String(A.editId)!==String(RID))return null;return {P,A};}catch(e){return null;}}
+  const fday=t=>{if(!t)return "";const d=new Date(t);return `${d.getFullYear()}/${d.getMonth()+1}/${d.getDate()} ${String(d.getHours()).padStart(2,"0")}:${String(d.getMinutes()).padStart(2,"0")}`;};
+  const isPdfF=f=>!!f&&(f.type==="application/pdf"||/\.pdf$/i.test(f.name||"")||/\.pdf(\?|#|$)/i.test(f.url||""));
+  const fFiles=(fs,i)=>(fs||[]).map((f,k)=>(isPdfF(f)?`<a class="pdf" href="${esc(f.url)}" target="_blank" rel="noopener">📄 ${esc(f.name||"附件.pdf")}</a>`:`<img src="${esc(f.url)}" alt="" onclick="window.open(this.src,'_blank','noopener')">`)+(i!=null?`<button type="button" class="fx" data-fi="${i}" data-k="${k}" title="移除">×</button>`:"")).join("");
+  function fuLog(i){
+    const pa=PA();if(!pa)return `<div class="al-fulog"><span class="hint">要寫追蹤更新，請從主系統「編輯填單 → ② 對外回覆」打開這一頁（或到 Follow Up 追蹤清單）。</span></div>`;
+    const row=(pa.A.defRows||[])[i];if(!row)return "";const fu=row.followUp||{},log=fu.log||[],cl=fu.status==="closed";
+    return `<div class="al-fulog${cl?" cl":""}" data-fi="${i}">
+      ${log.length?`<div class="lg">${log.map(l=>`<div class="e${l.src==="ship"?" ship":""}"><div class="h"><b>${esc(fday(l.at))}</b> ${esc(l.by||"")} <span class="src">${l.src==="ship"?"🚢 船上":"岸上"}</span></div>${l.note?`<div class="t">${esc(l.note)}</div>`:""}${(l.files||[]).length?`<div class="fls">${fFiles(l.files)}</div>`:""}</div>`).join("")}</div>`:`<div class="hint" style="margin-bottom:4px">還沒有追蹤更新。</div>`}
+      ${cl?`<div class="row"><span class="ok">✓ 已結案 ${esc(fday(fu.closedAt))}</span><span class="sp"></span><button type="button" class="fu-reopen" data-fi="${i}">↺ 重新開啟追蹤</button></div>`
+        :`<textarea class="fu-note" data-fi="${i}" placeholder="寫這次的追蹤更新（可參考上面的矯正措施）…例：備品已於 12/1 新加坡上船並完成更換，BWMS 測試正常">${esc(FUN[i]||"")}</textarea>
+        <div class="fls" data-pf="${i}">${fFiles(FUF[i],i)}</div>
+        <div class="row"><label class="btn fbtn">📎 附證據（照片／PDF）<input type="file" class="fu-file" data-fi="${i}" accept="image/*,application/pdf,.pdf" multiple style="display:none"></label><span class="sp"></span>
+          <button type="button" class="btn fu-add" data-fi="${i}">➕ 新增更新</button><button type="button" class="btn fu-close" data-fi="${i}">✅ 標記已結案</button></div>`}
+    </div>`;
+  }
+  const fuLogCss=document.createElement("style");fuLogCss.textContent=`
+  .al-fulog{grid-column:1/-1;margin:-4px 0 10px;padding:8px 12px;border:1.5px solid #e0a54f;border-top:0;border-radius:0 0 8px 8px;background:#fffaf0;font-size:13px}
+  .al-fulog.cl{border-color:#9fd3b2;background:#f1f9f3}
+  .al-fulog .lg{display:flex;flex-direction:column;gap:6px;margin-bottom:8px}
+  .al-fulog .e{background:#fff;border:1px solid #e3e9ee;border-radius:7px;padding:6px 9px}.al-fulog .e.ship{border-color:#e9c48f}
+  .al-fulog .e .h{font-size:12px;color:#6b7c8c}.al-fulog .e .h b{color:#1c3a5e}.al-fulog .e .t{white-space:pre-wrap;line-height:1.55}
+  .al-fulog .src{font-size:10.5px;font-weight:700;border-radius:999px;padding:0 7px;background:#e3ecf4;color:#1c3a5e}
+  .al-fulog textarea{width:100%;min-height:64px;border:1px solid #d5dde3;border-radius:7px;padding:7px 9px;font:inherit;font-size:13.5px;line-height:1.55;resize:vertical;box-sizing:border-box;background:#fff}
+  .al-fulog .fls{display:flex;gap:6px;flex-wrap:wrap;margin-top:5px;align-items:flex-start}
+  .al-fulog .fls img{width:68px;height:51px;object-fit:cover;border-radius:5px;border:1px solid #d5dde3;cursor:zoom-in}
+  .al-fulog .fls a.pdf{font-size:12px;border:1px solid #d5dde3;border-radius:5px;padding:2px 8px;background:#fff;color:#1c3a5e;text-decoration:none}
+  .al-fulog .fx{border:0;background:#c0392b;color:#fff;border-radius:50%;width:18px;height:18px;font-size:11px;line-height:18px;padding:0;cursor:pointer;margin-left:-14px;margin-top:-6px}
+  .al-fulog .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:6px}.al-fulog .row .sp{flex:1}
+  .al-fulog .fbtn{cursor:pointer;font-size:12.5px}.al-fulog .fu-add{font-size:12.5px}.al-fulog .fu-close{font-size:12.5px;background:#1c3a5e;border-color:#1c3a5e;color:#fff}
+  .al-fulog .fu-reopen{border:1px solid #d5dde3;background:#fff;border-radius:6px;padding:3px 10px;font:inherit;font-size:12.5px;cursor:pointer}
+  .al-fulog .ok{color:#2e7d4f;font-weight:800}`;document.head.appendChild(fuLogCss);
+  /* 存回主系統：填單自動存檔、同步缺失紀錄、更新船舶平台清單、主系統畫面重畫 */
+  function fuMainSave(pa,row){
+    const {P,A}=pa;
+    try{A.scheduleFormAutoSave();clearTimeout(A._formSaveTimer);A.autoSaveForm();}catch(e){}
+    try{const App=P.eval("App");const d=(App.air||[]).find(x=>x.id===A.editId);if(d&&A._fuSyncDef&&A._fuSyncDef(d,row))App.saveAll();}catch(e){console.warn("fu sync",e);}
+    try{if(A._fuPublish)A._fuPublish();}catch(e){}
+    try{A.renderDefectRows();}catch(e){}
+  }
+  function fuRowOf(i){const pa=PA();if(!pa)return null;const row=(pa.A.defRows||[])[i];if(!row)return null;
+    if(!row.followUp)row.followUp={on:false,assignee:"",status:"open",log:[],closedAt:0};if(!Array.isArray(row.followUp.log))row.followUp.log=[];return {pa,row};}
+  document.addEventListener("input",e=>{const t=e.target.closest(".al-fulog .fu-note");if(t)FUN[+t.dataset.fi]=t.value;});
+  document.addEventListener("change",async e=>{
+    const inp=e.target.closest(".al-fulog .fu-file");if(!inp)return;const i=+inp.dataset.fi,fs=[...(inp.files||[])];inp.value="";if(!fs.length)return;
+    const pa=PA();let PC=null;try{PC=pa&&pa.P.eval("typeof PhotoCloud!=='undefined'?PhotoCloud:null");}catch(x){}
+    if(!PC){notify("⚠ 附件模組沒有載入，請從主系統打開這一頁","err");return;}
+    FUF[i]=FUF[i]||[];
+    for(const f of fs){
+      try{notify(`「${f.name}」上傳中…`,"ok2");
+        if(PC.isPdfFile(f))FUF[i].push(await PC.uploadPdf(f));
+        else{const p=await new Promise(res=>{const fr=new FileReader();fr.onload=()=>{const img=new Image();img.onload=()=>{const M=1600,s=Math.min(1,M/Math.max(img.width,img.height));const cv=document.createElement("canvas");cv.width=Math.round(img.width*s);cv.height=Math.round(img.height*s);cv.getContext("2d").drawImage(img,0,0,cv.width,cv.height);res({name:f.name,dataUrl:cv.toDataURL("image/jpeg",0.82)});};img.onerror=()=>res(null);img.src=fr.result;};fr.onerror=()=>res(null);fr.readAsDataURL(f);});
+          if(!p)throw new Error("不是可讀取的圖片");const r=await PC.externalize([p]);if(!p.url)throw new Error(r&&r.first||"上傳失敗");FUF[i].push({name:p.name,url:p.url,path:p.path});}
+        notify(`✓「${f.name}」已上傳`,"ok2");
+      }catch(err){notify(`⚠「${f.name}」沒有加入：${err.message||err}`,"err");}
+      const el=document.querySelector(`.al-fulog [data-pf="${i}"]`);if(el)el.innerHTML=fFiles(FUF[i],i);
+    }
+  });
+  document.addEventListener("click",e=>{
+    const x=e.target.closest(".al-fulog .fx");if(x){const i=+x.dataset.fi;(FUF[i]||[]).splice(+x.dataset.k,1);const el=document.querySelector(`.al-fulog [data-pf="${i}"]`);if(el)el.innerHTML=fFiles(FUF[i],i);return;}
+    const b=e.target.closest(".al-fulog .fu-add,.al-fulog .fu-close,.al-fulog .fu-reopen");if(!b)return;
+    const i=+b.dataset.fi,o=fuRowOf(i);if(!o){notify("⚠ 請從主系統「② 對外回覆」打開這一頁才能寫追蹤更新","err");return;}
+    const fu=o.row.followUp;
+    if(b.classList.contains("fu-add")){
+      const note=String(FUN[i]||"").trim(),files=(FUF[i]||[]).slice();
+      if(!note&&!files.length){notify("⚠ 請先寫追蹤更新或附上證據","err");return;}
+      fu.log.push({at:Date.now(),by:myEditorName()||"",note,files,src:"shore"});delete FUN[i];delete FUF[i];
+      fuMainSave(o.pa,o.row);notify("✓ 已新增追蹤更新，並同步到缺失紀錄","ok2");
+    }else if(b.classList.contains("fu-close")){
+      if(!confirm("確定要將這條 Follow Up 標記為已結案？結案後可再按「↺ 重新開啟追蹤」。"))return;
+      fu.status="closed";fu.closedAt=Date.now();fu.setAt=Date.now();fuMainSave(o.pa,o.row);notify("✓ 已標記結案","ok2");
+    }else{fu.status="open";fu.closedAt=0;fu.setAt=Date.now();fuMainSave(o.pa,o.row);notify("已重新開啟追蹤","ok2");}
+    paint();
+  });
   function saveFu(idx,on,by,quiet){
     busy++;Q=Q.then(async()=>{
       for(let n=0;saving&&n<150;n++)await wait(100);
@@ -1651,6 +1730,7 @@ async function applyDocxImport(text){
     {const r=allDrafts.find(x=>x.defect_idx===i),it=r?itemOf(r):{};UNDO.push({fu:true,idx:i,on:!!it.followOn,by:it.followBy||""});if(UNDO.length>100)UNDO.shift();undoBtn();}
     if(e.target===cb){row.classList.toggle("on",cb.checked);row.querySelector(".by").style.display=cb.checked?"":"none";if(cb.checked&&!inp.value.trim()&&FU_MGR)inp.value=FU_MGR;}
     saveFu(i,cb.checked,inp.value.trim());
+    {const o=fuRowOf(i);if(o){const fu=o.row.followUp;const was=fu.on;fu.on=cb.checked;if(cb.checked){if(inp.value.trim())fu.assignee=inp.value.trim();if(!was&&fu.status==="closed"){fu.status="open";fu.closedAt=0;}}fu.setAt=Date.now()+1;fuMainSave(o.pa,o.row);}}
   });
   setTimeout(()=>{try{fuLoadMgr().then(()=>{if(!document.querySelector("#arList .al-f.active"))paint();});}catch(e){}},1500);
   /* 2026-11-25 缺失跳轉列（同 ① 填單內容）：#1 · CODE x.x.x，點一下捲到那條缺失；捲動時黏在工具列下面 */
