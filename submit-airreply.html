@@ -1557,7 +1557,8 @@ async function applyDocxImport(text){
     if(!allDrafts.length){box.innerHTML="";return;}
     box.innerHTML=allDrafts.map(r=>{const it=itemOf(r),dm=it._defectMeta||{},i=r.defect_idx,ed=open.has(i);
       return `<div class="al-def ${ed?"editing":""}" data-i="${i}">
-      <div class="al-no"><b>#${i+1}</b>${(()=>{const n=enPend(it);return n?`<span class="al-enbad" title="有 ${n} 格中文已填、英文還沒填">⚠ 英文未完成 ${n}</span>`:"";})()}${ed?`<small>CODE ${cell(i,"code","m",dm.code)}</small>`:dm.code?`<small>CODE ${esc(dm.code)}</small>`:""}</div>
+      <div class="al-no"><b>#${i+1}</b>${(()=>{const pa=PA(),row=pa&&(pa.A.defRows||[])[i],fu=row&&row.followUp;const on=fu&&(!it.followAt||(fu.setAt||0)>(+it.followAt||0))?!!fu.on:!!it.followOn;
+          return on?`<span class="al-fubad${fu&&fu.status==="closed"?" cl":""}" title="Follow Up 追蹤">🔖 Follow Up${fu&&fu.status==="closed"?" ✓":""}</span>`:"";})()}${(()=>{const n=enPend(it);return n?`<span class="al-enbad" title="有 ${n} 格中文已填、英文還沒填">⚠ 英文未完成 ${n}</span>`:"";})()}${ed?`<small>CODE ${cell(i,"code","m",dm.code)}</small>`:dm.code?`<small>CODE ${esc(dm.code)}</small>`:""}</div>
       <div><div class="al-det">${ed?cell(i,"detail","m",dm.detail):esc(dm.detail||"")}</div>
         <details class="al-ship"${ed?" open":""}><summary>🚢 船上填寫內容${ed?"（可直接修改，會同步到填單內容）":"（參考）"}</summary>${SHIPF.map(([k,l])=>`<div><b>${l}：</b>${ed?cell(i,k,"m",dm[k]):esc(dm[k]||"（未填）")}</div>`).join("")}</details>
         <div class="al-kv">${F.map(([k,z,e])=>`<div class="k">${z}${e?`<br><span style="font-weight:400">${e}</span>`:""}</div><div class="v"><div class="al-lg"><i>中文</i>${cell(i,k,"cn",it[k+"Cn"])}</div><div class="al-lg"><i>EN</i><div>${cell(i,k,"en",it[k+"En"])}${enSt(i,k,it)}</div></div></div>${k==="corrective"?fuRow(i,it):""}`).join("")}</div></div>
@@ -1566,6 +1567,8 @@ async function applyDocxImport(text){
   window.arListPaint=paint;
   /* 2026-12-02 中文已填、英文沒填 → 顯示「⚠ 英文未完成」，直到填了英文，或有人按「不需填寫英文」（存 items[0].noEn[欄位]=true）才算完成 */
   const enCss=document.createElement("style");enCss.textContent=`
+  .al-fubad{display:block;margin-top:4px;font-size:11px;font-weight:800;color:#8a4b12;background:#fff3dc;border:1px solid #e0a54f;border-radius:6px;padding:1px 6px;width:max-content;max-width:80px;white-space:normal}
+  .al-fubad.cl{color:#2e7d4f;background:#e6f4ea;border-color:#9fd3b2}
   .al-enbad{display:block;margin-top:4px;font-size:11px;font-weight:800;color:#b3261e;background:#fdecea;border-radius:6px;padding:1px 6px;width:max-content;max-width:80px;white-space:normal}
   .al-enst{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:3px 0 2px 8px;font-size:12px}
   .al-enst .bad{color:#b3261e;font-weight:800}.al-enst .ok{color:#2e7d4f;font-weight:700}
@@ -1747,7 +1750,9 @@ async function applyDocxImport(text){
         #alNav button{border:1.5px solid;background:#fff;border-radius:8px;padding:5px 12px;font-weight:800;font-size:13px;cursor:pointer;font-family:inherit}
         #alNav button:hover{background:#f6f8fb}#alNav:empty{display:none}
         #arList .al-def{scroll-margin-top:calc(var(--arbar-h,0px) + var(--alnav-h,0px) + 6px)}`;document.head.appendChild(st);}
-    const h=allDrafts.length>1?allDrafts.map((r,k)=>{const dm=itemOf(r)._defectMeta||{},c=NAVC[k%5];const pn=enPend(itemOf(r)),anyCn=F.some(([fk])=>String(itemOf(r)[fk+"Cn"]||"").trim());return `<button type="button" data-j="${r.defect_idx}" style="border-color:${c};color:${c}">#${r.defect_idx+1}${dm.code?" · CODE "+esc(dm.code):""}${pn?`<span class="enp" title="英文未完成 ${pn} 格">⚠ ${pn}</span>`:anyCn?`<span class="eno" title="英文都已完成">✓</span>`:""}</button>`;}).join(""):"";
+    const h=allDrafts.length>1?allDrafts.map((r,k)=>{const dm=itemOf(r)._defectMeta||{},c=NAVC[k%5];const pn=enPend(itemOf(r)),anyCn=F.some(([fk])=>String(itemOf(r)[fk+"Cn"]||"").trim());
+      const fuOn=(()=>{try{const it=itemOf(r),pa=PA(),row=pa&&(pa.A.defRows||[])[r.defect_idx],fu=row&&row.followUp;return fu&&(!it.followAt||(fu.setAt||0)>(+it.followAt||0))?!!fu.on:!!it.followOn;}catch(e){return false;}})();
+      return `<button type="button" data-j="${r.defect_idx}" style="border-color:${c};color:${c}">#${r.defect_idx+1}${dm.code?" · CODE "+esc(dm.code):""}${fuOn?`<span class="eno" title="Follow Up 追蹤中">🔖</span>`:""}${pn?`<span class="enp" title="英文未完成 ${pn} 格">⚠ ${pn}</span>`:anyCn?`<span class="eno" title="英文都已完成">✓</span>`:""}</button>`;}).join(""):"";
     if(nv._h!==h){nv._h=h;nv.innerHTML=h;}
     const ab=document.querySelector(".ar-bar");const r=document.documentElement.style;
     r.setProperty("--arbar-h",(ab&&getComputedStyle(ab).position==="sticky"?ab.offsetHeight:0)+"px");r.setProperty("--alnav-h",nv.offsetHeight+"px");
