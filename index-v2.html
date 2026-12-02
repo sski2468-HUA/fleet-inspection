@@ -49148,7 +49148,14 @@ body.tn.sp-on table.cl-t.cl-x1 td:nth-child(6) .cl-det{max-width:none!important}
   const inYm=r=>{if(!S.f&&!S.t)return true;const ym=ymOfR(r);return !!ym&&!(S.f&&ym<S.f)&&!(S.t&&ym>S.t);};
   const impAt=r=>r.imported?+new Date(r.imported.at||0):0;
   /* 有更新＝匯入後登錄單多了還沒匯入的缺失／優良案例（看內容，不看存檔時間；發改善單、審核回報也會存檔，不能當成有更新） */
-  const newItems=r=>(r.defs||[]).some(d=>d.importedDefId==null)||(r.best||[]).some(b=>(b.category||b.brief||b.people)&&b.importedPosId==null);
+  /* 2026-12-02 也看「檢查種類」與基本資料：匯入後督導多勾了檢查種類（例：隨船再加訪船），或改了日期／檢查人／地點，
+     對應的檢查紀錄還沒有或跟登錄單不一樣 → 一樣算「有更新，要重新匯入」 */
+  const basicChanged=r=>{const ids=(r.imported&&r.imported.inspIds)||null;if(!ids||!Object.keys(ids).length)return false;
+    if((r.types||[]).some(k=>ids[k]==null))return true;
+    const date=normDateSlash(r.dateFrom),dTo=r.dateTo&&normDateSlash(r.dateTo)!==date?normDateSlash(r.dateTo):"";
+    return (r.types||[]).some(k=>{const x=(App.insp||[]).find(i=>i.id===ids[k]);if(!x)return true;
+      return x.date!==date||String(x.dateTo||"")!==dTo||String(x.inspector||"")!==String(r.inspector||"")||String(x.loc||"")!==String(r.psn||"");});};
+  const newItems=r=>(r.defs||[]).some(d=>d.importedDefId==null)||(r.best||[]).some(b=>(b.category||b.brief||b.people)&&b.importedPosId==null)||basicChanged(r);
   const stOf=r=>r.draft?"draft":!r.imported?"ready":newItems(r)?"upd":"done";
   const ST={ready:["待匯入","or"],upd:["有更新，要重新匯入","pu"],draft:["草稿（督導還沒送出）","gy"],done:["已匯入","gr"]};
   /* ── 📅 期間 ── */
@@ -49189,7 +49196,7 @@ body.tn.sp-on table.cl-t.cl-x1 td:nth-child(6) .cl-det{max-width:none!important}
     placeYm(this.all||[],()=>this.render());
     const mx=r=>{const ds=r.defs||[],n=k=>ds.filter(d=>d.closeMode===k).length;return `<b>${ds.length}</b>${ds.length?`　FLOW ${n("FLOW")}・內控 ${n("內控")}・系統內 ${n("系統內結案")}`:""}`;};
     const iss=r=>r.draft?'<span class="iaq-sub">—</span>':!needIssue(r)?'<span class="iaq-sub">皆 FLOW，無需</span>':r.issuedAt?`<span style="color:#2e7d4f;font-weight:700;font-size:12.5px">✓ 已發 ${fmtD(r.issuedAt)}</span>`:'<span style="color:#c0392b;font-weight:700;font-size:12.5px">尚未發</span>';
-    const stCell=r=>{const k=stOf(r);return `<span class="iaq-st ${k}">${k==="done"?"✓ 已匯入 "+fmtD(impAt(r)):k==="upd"?"有更新":k==="draft"?"草稿":"待匯入"}</span>${k==="upd"?`<div class="iaq-sub">上次匯入 ${fmtD(impAt(r))}，之後督導又新增了缺失／優良案例</div>`:k==="draft"?'<div class="iaq-sub">督導還沒送出，不能匯入</div>':""}`;};
+    const stCell=r=>{const k=stOf(r);return `<span class="iaq-st ${k}">${k==="done"?"✓ 已匯入 "+fmtD(impAt(r)):k==="upd"?"有更新":k==="draft"?"草稿":"待匯入"}</span>${k==="upd"?`<div class="iaq-sub">上次匯入 ${fmtD(impAt(r))}，之後督導又${[(r.defs||[]).some(d=>d.importedDefId==null)||(r.best||[]).some(b=>(b.category||b.brief||b.people)&&b.importedPosId==null)?"新增了缺失／優良案例":"",basicChanged(r)?"改了檢查種類／基本資料":""].filter(Boolean).join("、")}</div>`:k==="draft"?'<div class="iaq-sub">督導還沒送出，不能匯入</div>':""}`;};
     const act=r=>{const k=stOf(r);if(!adm||k==="draft"||k==="done")return `<button class="btn sm" data-peek="${r.id}">👁 查看</button>`;return `<button class="btn sm dark" data-imp="${r.id}">${k==="upd"?"🔁 重新匯入":"✓ 匯入主系統"}</button>`;};
     box.innerHTML=fav+(list.length?`<div style="overflow:auto;border:1px solid var(--line);border-radius:8px;max-height:70vh"><table class="iaq-t"><thead><tr><th>船舶</th><th>檢查日期</th><th>檢查種類</th><th>檢查人</th><th>缺失</th><th>改善單</th><th>匯入狀態</th><th></th></tr></thead><tbody>${list.map((r,i)=>`<tr class="r s-${stOf(r)}" data-i="${i}">
       <td><b>${esc(r.ship?shipFullLabel(r.ship):"（未填船名）")}</b></td><td style="white-space:nowrap">${esc(r.dateFrom||"")}${r.dateTo&&r.dateTo!==r.dateFrom?"～"+esc(String(r.dateTo).slice(5)):""}</td>
