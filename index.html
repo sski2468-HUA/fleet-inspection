@@ -28544,8 +28544,14 @@ const Air={
           const lastLog=fu.log&&fu.log.length?fu.log[fu.log.length-1]:null;
           rows.push({ship:d.ship,date:d.date,code:df.code||"",detail:df.detail||"",
             assignee:fu.assignee||"（尚未指定）",status:fu.status,
-            closedAt:fu.closedAt,lastNote:lastLog?lastLog.note:"",lastAt:lastLog?lastLog.at:0,
-            lastTs:lastLog?lastLog.at:(fu.closedAt||0),
+            closedAt:fu.closedAt,lastNote:lastLog?lastLog.note:"",lastAt:lastLog?(lastLog.editedAt||lastLog.at):0,
+            lastBy:lastLog?(lastLog.editedBy||lastLog.by||""):"",lastSrc:lastLog?(lastLog.src||""):"",
+            /* 2026-12-02 岸端、船端各顯示最新一筆（船端含尚未採用的補傳） */
+            shore:(()=>{const L=(fu.log||[]).filter(l=>l&&l.src!=="ship");return L.length?L[L.length-1]:null;})(),
+            ship:(()=>{const L=(fu.log||[]).filter(l=>l&&l.src==="ship").map(l=>({...l,pend:false}));
+              try{if(Air._fuShipEv)Air._fuShipEv(d,i,fu).forEach(e=>L.push({...e,pend:true}));}catch(e){}
+              L.sort((a,b)=>(a.editedAt||a.at||0)-(b.editedAt||b.at||0));return L.length?L[L.length-1]:null;})(),
+            lastTs:lastLog?(lastLog.editedAt||lastLog.at):(fu.closedAt||0),
             recId:d.id,idx:i});
         }
       });
@@ -28582,7 +28588,10 @@ const Air={
         <td style="padding:8px">${esc(r.code)}</td>
         <td style="padding:8px;min-width:240px;white-space:pre-line;overflow-wrap:anywhere">${esc(r.detail||"")}</td>
         <td style="padding:8px">${esc(r.assignee)}</td>
-        <td style="padding:8px;font-size:12px;color:var(--sub)">${r.lastNote?esc(r.lastNote)+"（"+this.fmtTs(r.lastAt)+"）":(r.status==="closed"?"結案於 "+this.fmtTs(r.closedAt):"—")}</td>
+        <td style="padding:8px;font-size:12px;color:var(--sub)">${r.shore||r.ship?[["shore","👤 岸端","#d97a2b","#fff7ef"],["ship","🚢 船端","#1a4c75","#eef4f9"]].map(([k,lb,c,bg])=>{const l=r[k];
+          return `<div class="fu-lu" style="border-left:3px solid ${c};background:${bg};padding:4px 8px;border-radius:4px;margin:0 0 4px">
+            <div style="font-size:11px;white-space:nowrap"><b style="color:${c}">${lb}</b>${l?`・${this.fmtTs(l.editedAt||l.at)}${(l.editedBy||l.by)?"・"+esc(l.editedBy||l.by):""}${l.pend?` <span style="background:#d97a2b;color:#fff;border-radius:8px;padding:0 6px">待採用</span>`:""}`:""}</div>
+            <div style="color:var(--ink,#1f2933);white-space:pre-line;overflow-wrap:anywhere">${l?(esc(l.note||"")||((l.files||[]).length?`（附件 ${(l.files||[]).length} 個）`:"—")):`<span style="color:var(--sub)">尚無</span>`}</div></div>`;}).join(""):(r.status==="closed"?"結案於 "+this.fmtTs(r.closedAt):"—")}</td>
         <td style="padding:8px"><button class="btn sm" onclick="Air.goToReply(${r.recId},${r.idx})">查看</button></td>
       </tr>`).join("")}
       </tbody></table></div>`;
@@ -46680,6 +46689,18 @@ body.tn button[onclick="AdvFilterEngine.open('ov')"],body.tn #ov-adv-filter-chip
     finally{need.forEach(r=>loading.delete(r));}
     return true;
   }
+  /* 2026-12-02 對外回覆展開後，最下面加「後續追蹤 Follow Up」（讀缺失紀錄同步過來的 followLog／followStatus） */
+  const fuDay=t=>{if(!t)return "";const x=new Date(t);return isNaN(x)?"":`${x.getFullYear()}/${x.getMonth()+1}/${x.getDate()}`;};
+  const fuOn=d=>!!(d.followStatus||(d.followLog&&d.followLog.length));
+  const fuRp=d=>{if(!fuOn(d))return "";const cl=d.followStatus==="closed",L=(d.followLog||[]).filter(l=>l);
+    const pill=`<span style="display:inline-block;font-size:11.5px;font-weight:800;border-radius:999px;padding:1px 10px;margin-bottom:4px;${cl?"background:#d8efe0;color:#1f6b4a":"background:#fde7c7;color:#8a4b12"}">🔖 ${cl?`已結案${d.followClosedAt?" "+fuDay(d.followClosedAt):""}`:"追蹤中"}</span>`;
+    const items=L.length?L.map(l=>{const fs=(l.files||[]).filter(f=>f&&f.url);
+      return `<div style="padding:4px 8px;margin:3px 0;border-left:3px solid ${l.src==="ship"?"#1a4c75":"#d97a2b"};background:${l.src==="ship"?"#eef4f9":"#fff7ef"};border-radius:4px">
+        <div style="font-size:11.5px;color:#52606d"><b style="color:${l.src==="ship"?"#1a4c75":"#d97a2b"}">${l.src==="ship"?"🚢 船端":"👤 岸端"}</b>・${fuDay(l.at)}${l.by?"・"+esc(l.by):""}</div>
+        <div style="white-space:pre-line">${esc(l.note||"")||'<span class="nil">（只附檔案）</span>'}</div>
+        ${fs.length?`<div style="margin-top:2px;font-size:12px">${fs.map(f=>`<a href="${esc(f.url)}" target="_blank" rel="noopener" style="margin-right:10px">📎 ${esc(f.name||"附件")}</a>`).join("")}</div>`:""}</div>`;}).join("")
+      :`<span class="nil">（還沒有追蹤說明）</span>`;
+    return `<b style="color:#8a4b12">後續追蹤<small>Follow Up</small></b><div class="rp-v">${pill}${items}</div>`;};
   DefsX.renderReply=function(){
     const box=$("#defs-page-reply");if(!box)return;
     const rows=Defs.filtered().filter(hasReply).sort((a,b)=>String(normDateSlash(b.date)).localeCompare(String(normDateSlash(a.date)),undefined,{numeric:true}));
@@ -46694,8 +46715,8 @@ body.tn button[onclick="AdvFilterEngine.open('ov')"],body.tn #ov-adv-filter-chip
         if(op){const en=enOf(d),lk=LM.get(String(d.id));
           exp=`<tr class="rp-exp"><td></td><td colspan="6"><div class="rp-g">${RF.map(([k,a,b])=>{const v=String(d[k+"Reply"]||"").trim();
             const e=en===undefined?(lk?'<span class="nil">讀取英文中…</span>':'<span class="nil">（找不到對應的填單，沒有英文版）</span>'):String((en&&en[k])||"").trim();
-            return `<b>${a}<small>${b}</small></b><div class="rp-v"><div><span class="lg">中</span>${v?esc(v):'<span class="nil">（未填）</span>'}</div><div class="en"><span class="lg">EN</span>${en===undefined?e:(e?esc(e):'<span class="nil">（未填）</span>')}</div></div>`;}).join("")}</div></td></tr>`;}
-        return `<tr class="rp-row" data-id="${esc(String(d.id))}"><td>${op?"▾":"▸"}</td><td style="white-space:nowrap"><b>${esc(shipFullLabel(d.ship))}</b></td><td style="white-space:nowrap;font-family:var(--mono)">${esc(normDateSlash(d.date)||"")}</td><td>${esc(d.itype||"")}</td><td style="font-family:var(--mono)">${esc(d.code||"")}</td><td><div class="rp-det">${esc(d.detail||"")}</div></td><td class="rp-n" style="color:${n===5?"#1f7a3f":"#b5600f"}">${n}/5</td></tr>`+exp;}).join("")}</tbody></table>
+            return `<b>${a}<small>${b}</small></b><div class="rp-v"><div><span class="lg">中</span>${v?esc(v):'<span class="nil">（未填）</span>'}</div><div class="en"><span class="lg">EN</span>${en===undefined?e:(e?esc(e):'<span class="nil">（未填）</span>')}</div></div>`;}).join("")}${fuRp(d)}</div></td></tr>`;}
+        return `<tr class="rp-row" data-id="${esc(String(d.id))}"><td>${op?"▾":"▸"}</td><td style="white-space:nowrap"><b>${esc(shipFullLabel(d.ship))}</b></td><td style="white-space:nowrap;font-family:var(--mono)">${esc(normDateSlash(d.date)||"")}</td><td>${esc(d.itype||"")}</td><td style="font-family:var(--mono)">${esc(d.code||"")}</td><td><div class="rp-det">${esc(d.detail||"")}</div></td><td class="rp-n" style="color:${n===5?"#1f7a3f":"#b5600f"}">${n}/5${fuOn(d)?`<div style="font-size:11px;font-weight:800;white-space:nowrap;color:${d.followStatus==="closed"?"#1f6b4a":"#a0560f"}">🔖 ${d.followStatus==="closed"?"已結案":"追蹤中"}</div>`:""}</td></tr>`+exp;}).join("")}</tbody></table>
       ${DefsX.pgBar(rows.length)}</div>`;
     box.querySelectorAll("tr.rp-row").forEach(tr=>tr.onclick=()=>{const id=tr.dataset.id;if(this.open.has(id))this.open.delete(id);else this.open.add(id);this.renderReply();});
   };
@@ -48078,7 +48099,18 @@ body.mob #a2-card td.c9,body.mob #a2-card td.c5,body.mob #a2-card td.c8{display:
   const STEPS=d=>{const L=[];L.push(["檢查紀錄",d.usedInsp?1:0]);if(nDef(d))L.push(["缺失紀錄",d.usedDef?1:0]);if(hasPos(d))L.push(["正評",d.usedPos?1:0]);
     if(nDef(d))L.push(d.noReply&&!ext(d)?["不需回覆",2]:["對外回覆",ext(d)?(pend(d)?0:1):0]);if(nDef(d))L.push(d.noShare&&!shared(d)?["不需分享",2]:["分享自查",shared(d)?1:0]);return L;};
   /* 處理進度只列「還沒做」的步驟；全部做完顯示一個「✓ 已完成」 */
-  const stepHtml=d=>{const L=STEPS(d).filter(([l,s])=>s===0);return L.length?L.map(([l])=>`<span class="a2-sp todo">○ ${l==="對外回覆"&&pend(d)?"對外回覆（未轉入）":l==="對外回覆"?"還沒對外回覆":l==="分享自查"?"還沒分享自查":"還沒轉"+l}</span>`).join(""):`<span class="a2-sp ok">✓ 已完成</span>`;};
+  /* 2026-12-02 曾列 Follow Up 的填單：清單標「🔖 追蹤中 N／已結案」，右邊明細加步驟＋每條缺失下面寫結案內容 */
+  const fuOf=d=>(d.defects||[]).map((df,i)=>({df,i,fu:df&&df.followUp})).filter(x=>x.fu&&x.fu.on);
+  const fuDay=t=>{if(!t)return "";const x=new Date(t);return isNaN(x)?"":`${x.getFullYear()}/${x.getMonth()+1}/${x.getDate()}`;};
+  const fuMain=fu=>{const L=(fu.log||[]).filter(l=>l);const S=L.filter(l=>l.src!=="ship");return S.length?S[S.length-1]:(L.length?L[L.length-1]:null);};
+  const fuPill=d=>{const L=fuOf(d);if(!L.length)return "";const op=L.filter(x=>x.fu.status!=="closed").length;
+    return op?`<span class="a2-sp" style="background:#fff3e0;color:#a0560f;border:1px solid #f0c48a" title="有 ${op} 條缺失還在 Follow Up 追蹤">🔖 追蹤中 ${op}</span>`
+      :`<span class="a2-sp" style="background:#e8f5ec;color:#1f6b4a;border:1px solid #a8d8b9" title="Follow Up 已全部結案">🔖 Follow Up 已結案</span>`;};
+  const fuDefNote=df=>{const fu=df&&df.followUp;if(!fu||!fu.on)return "";const cl=fu.status==="closed",m=fuMain(fu),nf=(fu.log||[]).reduce((s,l)=>s+((l&&l.files)||[]).length,0);
+    return `<div style="margin-top:4px;padding:5px 8px;border-left:3px solid ${cl?"#2e7d4f":"#d97a2b"};background:${cl?"#eef8f1":"#fff8e8"};border-radius:4px;font-size:12px;white-space:pre-line">`
+      +`<b style="color:${cl?"#2e7d4f":"#a0560f"}">🔖 Follow Up ${cl?`已結案${fu.closedAt?" "+fuDay(fu.closedAt):""}`:"追蹤中"}</b>${fu.assignee?`<span style="color:#6b7a86">・${esc(fu.assignee)}</span>`:""}${nf?`<span style="color:#6b7a86">・📎${nf}</span>`:""}`
+      +`<div style="color:#1f2933">${m&&m.note?esc(m.note):`<span style="color:#8a96a0">${cl?"（沒有填寫結案說明）":"（還沒有追蹤說明）"}</span>`}</div></div>`;};
+  const stepHtml=d=>{const L=STEPS(d).filter(([l,s])=>s===0);return (L.length?L.map(([l])=>`<span class="a2-sp todo">○ ${l==="對外回覆"&&pend(d)?"對外回覆（未轉入）":l==="對外回覆"?"還沒對外回覆":l==="分享自查"?"還沒分享自查":"還沒轉"+l}</span>`).join(""):`<span class="a2-sp ok">✓ 已完成</span>`)+fuPill(d);};
   Air.renderList=(function(_orig){return function(){
     const r=_orig.apply(this,arguments);
     try{draw();}catch(e){console.warn("air2",e);}
@@ -48175,13 +48207,16 @@ body.mob #a2-card td.c9,body.mob #a2-card td.c5,body.mob #a2-card td.c8{display:
       else S.push([pend(d)?"對外回覆（內容已更新，還沒轉入缺失紀錄）":"對外回覆",ext(d)&&!pend(d),pend(d)&&adm()?()=>Air.pushReplyOnly([String(id)]):()=>Air.goToExternalReply(id,0),pend(d)?"轉入":"建立回覆"]);
       if(d.noShare&&!shared(d))S.push(["分享船隊自查（已標記不需分享）",true,null,""]);
       else S.push(["分享船隊自查",shared(d),canShare()?()=>Air.openShareCheckWizard(id):null,"分享",adm()?()=>Air._a2noShare(id,true):null]);}
+    {const F=fuOf(d);if(F.length){const op=F.filter(x=>x.fu.status!=="closed");
+      S.push([op.length?`Follow Up 追蹤（${F.length} 條，${op.length} 條還沒結案）`:`Follow Up 追蹤（${F.length} 條，已全部結案）`,!op.length,
+        op.length&&typeof Air._fuGoList==="function"?()=>{closePeek();Air._fuGoList(id,op[0].i);}:null,"前往填寫"]);}}
     window._a2S=S;
     const defs=(d.defects||[]).slice(0,30);
     SidePeek.open({t:shipFullLabel(d.ship),s:[normDateSlash(d.date),d.itype,d.place].filter(Boolean).join("　｜　"),mark:tr,
       html:`<div class="dv-kv"><span>填報</span><div>${esc(o)||"—"}</div><span>缺失／正評</span><div>${nDef(d)} 條缺失、${+d.npos||0} 則正評</div>${d.inspector?`<span>檢查員</span><div>${esc(d.inspector)}</div>`:""}</div>
         <div class="dv-sec">處理進度・下一步</div><div class="a2-chk">${S.map((x,i)=>`<span class="o ${x[1]?"ok":"todo"}">${x[1]?"✓":"!"}</span><span>${esc(x[0])}</span>${x[1]?`<span class="done">已完成</span>`:x[2]||x[4]?`<span class="bts">${x[2]?`<button type="button" onclick="window._a2S[${i}][2]()">${x[3]}</button>`:""}${x[4]?`<button type="button" class="gh" title="這筆的缺失不需要分享給船隊自查，標記後不再列入「還沒分享自查」" onclick="window._a2S[${i}][4]()">不需要</button>`:""}</span>`:`<span class="hint">—</span>`}`).join("")}</div>
         ${(()=>{const R=typeof airReportsOf==="function"?airReportsOf(d):[];return R.length?`<div class="dv-sec">📎 船上上傳的報告（${R.length}）</div><div>${R.map(f=>`<div class="a2-dl"><a href="${esc(f.url)}" target="_blank" rel="noopener">📄 ${esc(f.name||"報告.pdf")}</a></div>`).join("")}<div class="hint">轉入檢查紀錄時，會一起放進那筆檢查紀錄的「⬇ 報告」</div></div>`:"";})()}
-        ${defs.length?`<div class="dv-sec">缺失清單（${nDef(d)}）</div><div>${defs.map(x=>`<div class="a2-dl" style="white-space:pre-line"><b>${esc(x.code||"—")}</b>${esc(String(x.detail||x.actual||""))}</div>`).join("")}${nDef(d)>defs.length?`<div class="hint">…還有 ${nDef(d)-defs.length} 條，請開啟編輯看全部</div>`:""}</div>`:""}`,
+        ${defs.length?`<div class="dv-sec">缺失清單（${nDef(d)}）</div><div>${defs.map(x=>`<div class="a2-dl" style="white-space:pre-line"><b>${esc(x.code||"—")}</b>${esc(String(x.detail||x.actual||""))}${fuDefNote(x)}</div>`).join("")}${nDef(d)>defs.length?`<div class="hint">…還有 ${nDef(d)-defs.length} 條，請開啟編輯看全部</div>`:""}</div>`:""}`,
       foot:`<button class="btn primary" type="button" onclick="Air._a2open('${esc(String(id))}')">✎ 開啟編輯</button>${nDef(d)?`<button class="btn" type="button" onclick="Air.goToExternalReply(${id},0)">🌐 對外回覆</button>`:""}${canShare()&&nDef(d)?`<button class="btn" type="button" onclick="Air.openShareCheckWizard(${id})">📤 分享自查</button>`:""}<button class="btn" type="button" onclick="Air._a2menu('${esc(String(id))}',this)">⋯</button>`});
   }
   Air._a2open=id=>{closePeek();const d=(App.air||[]).find(x=>String(x.id)===String(id));if(d)Air.showForm(d.id);};
@@ -49854,6 +49889,7 @@ html[data-fz] .ncref-side{max-height:calc((100vh - 40px) / var(--fz))}
   function pendingCount(){let n=0;(App.air||[]).forEach(d=>(d.defects||[]).forEach((df,i)=>{if(df&&df.followUp&&df.followUp.on)n+=shipPending(d,i,df.followUp).length;}));return n;}
   /* 2026-12-02 給待辦、② 對外回覆、左邊缺失清單用：船上補傳（待採用） */
   Air._fuShipPending=function(d,di,fu){return shipPending(d,di,fu||{});};
+  Air._fuShipEv=function(d,i,fu){try{return shipPending(d,i,fu||{});}catch(e){return [];}}; /* 給 Follow Up 清單「最新更新」顯示船端待採用 */
   Air._fuShipPendList=function(){const out=[];(App.air||[]).forEach(d=>(d.defects||[]).forEach((df,i)=>{if(df&&df.followUp&&df.followUp.on){const n=shipPending(d,i,df.followUp).length;if(n)out.push({d,i,df,n});}}));return out;};
   Air._fuShipAct=function(kind,id,eid,adopt){
     if(!admin()){toast("⚠ 只有海技管理員／Owner 可以採用");return;}
@@ -50230,6 +50266,8 @@ body.tn #air-form-main.vrail #air-sub-view .av-nav{display:none!important}
 #air-followup-table button.fu-fill{font-weight:800;white-space:nowrap}
 #air-followup-table tr.fu-open button.fu-fill{background:#d97a2b;border-color:#d97a2b;color:#fff}
 @media(max-width:700px){#air-followup-table tr.fu-inl>td{padding:4px 6px 10px!important}}
+#air-followup-table .fu-ldl{display:block;margin-top:6px;white-space:nowrap}
+#air-followup-table td:has(>.fu-lu){min-width:260px;max-width:420px}
 </style>
 <script>
 /* ════════ 2026-12-02 Follow Up 追蹤清單：「查看」改「✎ 填寫」，在那一列下面直接展開填寫區（追蹤說明、附證據、採用船上補傳、結案），不跳頁 ════════
@@ -50251,6 +50289,13 @@ body.tn #air-form-main.vrail #air-sub-view .av-nav{display:none!important}
       b.textContent=OPEN===key?"收起":"✎ 填寫";b.title="在下面直接填寫追蹤說明、附證據、結案";
       b.onclick=e=>{e.stopPropagation();Air._fuListToggle(key);};
       const tr=b.closest("tr");if(!tr)return;tr.classList.toggle("fu-open",OPEN===key);
+      /* 2026-12-02 清單上直接 ⬇ 下載附件（全部追蹤紀錄的照片／PDF），不用先展開 */
+      try{const dd=(App.air||[]).find(x=>x.id===+m[1]),fu=dd&&dd.defects&&dd.defects[+m[2]]&&dd.defects[+m[2]].followUp;
+        const cnt=((fu&&fu.log)||[]).reduce((s,l)=>s+((l.files||[]).filter(f=>f&&f.url).length),0);
+        if(cnt&&!b.parentNode.querySelector(".fu-ldl")){const x=document.createElement("button");x.className="btn sm fu-ldl";x.type="button";
+          x.textContent=`⬇ 附件（${cnt}）`;x.title="下載這筆 Follow Up 的全部附件";
+          x.onclick=async e=>{e.stopPropagation();for(const l of (fu.log||[])){const fs=(l.files||[]).filter(f=>f&&f.url);if(fs.length)await Air._fuDlFiles(fs,l.at);}};
+          b.after(x);}}catch(e){}
       if(OPEN===key){
         const id=+m[1],i=+m[2],d=(App.air||[]).find(x=>x.id===id);if(!d||!d.defects||!d.defects[i])return;
         Air.replyId=id; /* 追蹤框（kind "r"）靠 replyId 找這筆填單 */
