@@ -2066,7 +2066,12 @@ const IADel={
   }
 };
 {const _rl=renderList;renderList=function(){const r=_rl.apply(this,arguments);try{IADel.badge();if(!IADel._loaded&&!IADel._loading)IADel.load();}catch(e){}return r;};}
-async function delRec(id){if(!ownerOnly("刪除登錄單"))return;if(!confirm(`確定刪除這張登錄單？\n\n刪除後 ${IADel.KEEP_DAYS} 天內，Owner 可從「🗑 已刪除」還原；超過 ${IADel.KEEP_DAYS} 天自動清除。`))return;const _r=Store.rows.find(x=>x.id===id);
+async function delRec(id){if(!ownerOnly("刪除登錄單"))return;
+  /* 2026-12-02 確認視窗寫清楚是哪一張：船名、檢查日期、檢查種類、檢查人、缺失數 */
+  const _w=Store.rows.find(x=>x.id===id);let _who="";
+  if(_w){const tps=(_w.types||[]).map(k=>{const t=(typeof typeDef==="function"&&typeDef(k))||null;return t&&t.label&&t.label!==k?`${t.label}（${k}）`:k;}).join("、");
+    _who=`\n\n船名：${shipLabel(_w.ship)}\n檢查日期：${dateText(_w)}\n檢查種類：${tps||"—"}\n檢查人：${_w.inspector||"—"}\n缺失：${(_w.defs||[]).length} 筆${_w.draft?"（草稿）":""}`;}
+  if(!confirm(`確定刪除這張登錄單？${_who}\n\n刪除後 ${IADel.KEEP_DAYS} 天內，Owner 可從「🗑 已刪除」還原；超過 ${IADel.KEEP_DAYS} 天自動清除。`))return;const _r=Store.rows.find(x=>x.id===id);
   if(_r){const reps=Object.values(Store.replies).filter(x=>x&&String(x.record_id)===String(id)).map(x=>JSON.parse(JSON.stringify(x)));
     let full=JSON.parse(JSON.stringify(_r));try{full=MgrIA.merge(full);}catch(e){}
     if(!await IADel.add({kind:"rec",id:String(id),rid:id,record:full,replies:reps,srv:Store.srvOf[id]||null,label:`${recLabel(_r)}（${(full.defs||[]).length} 筆缺失）`}))return;}
@@ -2537,7 +2542,7 @@ function draftIssues(r){
   const errs=[];
   [["ship","訪問船舶"],["dateFrom","檢查日期（起）"],["inspector","檢查人"],["psn","地點 Ship's PSN"]].forEach(([f,l])=>{if(!r[f])errs.push(l);});
   if(!(r.types||[]).length)errs.push("檢查種類（至少一種）");
-  if(!(r.defs||[]).length)errs.push("缺失明細（至少一筆）");
+  /* 2026-12-02 沒有缺失也可以送出（訪船無缺失） */
   (r.defs||[]).forEach((d,i)=>{
     const missing=[];
     [["category","分類"],["risk","風險等級"],["reported","發現日期"],["finding","待改善描述"]].forEach(([f,l])=>{if(!String(d[f]||"").trim())missing.push(l);});
@@ -4549,7 +4554,7 @@ function validate(){
   collect();const errs=[];
   [["ship","訪問船舶","#fShipSel"],["dateFrom","檢查日期（起）","#fDateFrom"],["inspector","檢查人","#fInspector"],["psn","地點 Ship's PSN","#fPsn"]].forEach(([f,l,s])=>{if(!cur[f])errs.push({msg:`表頭：「${l}」未填`,sel:s});});
   if(!cur.types.length)errs.push({msg:"表頭：「檢查種類」至少勾選一種",sel:"#typeBox"});
-  if(!cur.defs.length)errs.push({msg:"缺失明細：至少需要一筆缺失",sel:"#defTabs"});
+  /* 2026-12-02 沒有缺失也可以送出（例：訪船無缺失）；送出時另外確認一次 */
   cur.sugg.forEach((s,i)=>{if((s.situation||s.suggestion)&&!(s.depts&&s.depts.length))errs.push({msg:`船舶訴求／建議 No.${i+1}：請選擇「負責部門」（至少一個）`,sel:"#sugg-"+i});});
   cur.types.forEach(k=>{
     const ds=cur.defs.map((d,i)=>i).filter(i=>cur.defs[i].type===k);
@@ -4720,6 +4725,7 @@ async function saveDraft(){
 async function submitForm(){
   const errs=validate();showErrors(errs);
   if(errs.length){toast(`⚠ 尚有 ${errs.length} 個必填項目未完成，請見頁面上方紅色提示`,true);return false;}
+  if(!cur.defs.length&&!confirm("這張登錄單沒有任何缺失（例：本次訪船無缺失）。\n確定要送出嗎？"))return false;
   showSaving("🚀 送出中，請稍候…");
   const ok=await persist(false);
   if(!ok){saveDone("⚠ 送出失敗，請重試一次",false);hideSaving();return false;}
@@ -5839,6 +5845,9 @@ body.iav-full #iaView{width:100%}body.iav-full .wrap{margin-right:0!important}
 .card.sec[data-sec="basic"] .fgrid{grid-template-columns:repeat(4,minmax(0,1fr));gap:8px 12px}
 .card.sec[data-sec="basic"] .fgrid label,.card.sec[data-sec="basic"] .fgrid .fld{display:block!important}
 .card.sec[data-sec="basic"] .fgrid label>input,.card.sec[data-sec="basic"] .fgrid label>select{display:block;width:100%;margin-top:3px;box-sizing:border-box}
+/* 2026-12-02 修正：上面兩條把「檢查人」下拉名單的勾選框也撐成整排大方框、姓名掉到下一行 → 勾選框／單選鈕維持原本大小、同一行 */
+.card.sec[data-sec="basic"] .fgrid label.insp-opt{display:flex!important;flex-direction:row!important;align-items:center}
+.card.sec[data-sec="basic"] .fgrid label>input[type=checkbox],.card.sec[data-sec="basic"] .fgrid label>input[type=radio]{display:inline-block;width:auto;margin:0;flex:none}
 .card.sec[data-sec="basic"] .fgrid .fld>.inspbox,.card.sec[data-sec="basic"] .fgrid .fld>.checks{margin-top:3px}
 .card.sec[data-sec="basic"] .fgrid>label:has(#fShipSel){order:1}.card.sec[data-sec="basic"] .fgrid>label:has(#fDateFrom){order:2}.card.sec[data-sec="basic"] .fgrid>label:has(#fDateTo){order:3}.card.sec[data-sec="basic"] .fgrid>label:has(#fPsn){order:4}
 .card.sec[data-sec="basic"] .fgrid>.fld:has(#fInspector){order:5;grid-column:1/-1}.card.sec[data-sec="basic"] .fgrid>.fld:has(#typeBox){order:6}

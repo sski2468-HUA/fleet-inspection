@@ -29489,7 +29489,9 @@ const Air={
     return rows.filter(r=>r.detail||r.corrective||r.rootCause||r.preventive||r.opComment||r.immediateCause||r.rank||r.person||r.psc||r.code||r.actual||r.ncProb||r.ncMain||r.ncLeaf)
       .map(r=>({psc:r.psc||"",code:r.code||"",actual:r.actual||"",detail:r.detail||"",opComment:r.opComment||"",immediateCause:r.immediateCause||"",corrective:r.corrective||"",rootCause:r.rootCause||"",preventive:r.preventive||"",needControl:!!r.needControl,rank:r.rank||"",person:r.person||"",people:Array.isArray(r.people)?r.people.filter(p=>p.rank||p.person):[],ncProb:r.ncProb||"",ncMain:r.ncMain||"",ncLeaf:r.ncLeaf||"",ncRoot:r.ncRoot||"",ncFactor:r.ncFactor||"",ncImp:r.ncImp||"",ncFocus:r.ncFocus||"",ncMethod:r.ncMethod||"",ncOpinion:r.ncOpinion||"",risk:r.risk||"",pushedDefId:r.pushedDefId??null,
         photosBefore:Array.isArray(r.photosBefore)?r.photosBefore:[],photosAfter:Array.isArray(r.photosAfter)?r.photosAfter:[],
-        followUp:r.followUp||{on:false,assignee:"",status:"open",log:[],closedAt:0},mergedCodes:Array.isArray(r.mergedCodes)?r.mergedCodes:undefined}));
+        followUp:r.followUp||{on:false,assignee:"",status:"open",log:[],closedAt:0},mergedCodes:Array.isArray(r.mergedCodes)?r.mergedCodes:undefined,
+        /* 2026-12-02 合併缺失：mergedInto＝被併入到第幾條（原始序號）；mergeBak＝保留那條合併前的內容（取消合併用） */
+        mergedInto:r.mergedInto!=null?r.mergedInto:undefined,mergeBak:r.mergeBak&&Object.keys(r.mergeBak).length?r.mergeBak:undefined}));
   },
   saveForm(){
     if(this.editId==null){this.saveBasic();return;}
@@ -50673,5 +50675,210 @@ body.tn #air-form-main.vrail #air-sub-view .av-nav{display:none!important}
     const el=e.target.closest&&e.target.closest("#air-sub-view .avev img,#air-sub-view .avev a.pdf");if(!el)return;
     e.preventDefault();e.stopPropagation();const box=el.closest(".avev"),L2=EvCollect(box);EvView(L2,Math.max(0,L2.findIndex(x=>x.el===el)));
   },true);
+})();
+</script>
+
+<style id="dmg-css">
+/* 2026-12-02 合併缺失（同一個 CODE 船上拆成硬體／人為兩條時，合成一條） */
+#dmgM{position:fixed;inset:0;z-index:9000;background:rgba(20,40,60,.42);display:flex;align-items:center;justify-content:center;padding:16px}
+#dmgM .bx{background:#fff;border-radius:14px;width:min(1120px,100%);max-height:92vh;display:flex;flex-direction:column;box-shadow:0 14px 40px rgba(0,0,0,.25)}
+#dmgM .hd{padding:12px 18px;border-bottom:1px solid #e3e9ee;display:flex;align-items:center;gap:10px}#dmgM .hd b{flex:1;color:#1a4c75;font-size:16px}
+#dmgM .bd{overflow:auto;padding:12px 18px}
+#dmgM .ft{padding:10px 18px;border-top:1px solid #e3e9ee;display:flex;gap:8px;align-items:center;flex-wrap:wrap}#dmgM .ft .sp{flex:1}
+#dmgM table{width:100%;border-collapse:collapse}
+#dmgM th{background:#f7f9fb;font-size:12px;color:#52606d;text-align:left;padding:7px 8px;border-bottom:1px solid #e3e9ee}
+#dmgM td{padding:8px;border-bottom:1px solid #eef1f4;vertical-align:top;font-size:13px}
+#dmgM td.k{font-weight:800;color:#52606d;white-space:nowrap;width:90px}
+#dmgM td.s{width:24%;white-space:pre-line;color:#3d4f5c;background:#fafbfc}
+#dmgM .pick{display:flex;gap:10px;flex-wrap:wrap;font-size:12px;margin-bottom:4px}
+#dmgM textarea{width:100%;min-height:62px;border:1px solid #dde3e9;border-radius:7px;padding:6px 8px;font:inherit;font-size:13px;resize:vertical}
+#dmgM .warn{margin-top:10px;padding:9px 12px;border-radius:8px;background:#fff3e0;border:1px solid #f0c48a;color:#7a4a10;font-size:13px}
+#dmgM .btn2{border:1px solid #c9d5e0;background:#fff;border-radius:8px;padding:6px 13px;font:inherit;font-size:13px;font-weight:700;color:#1a4c75;cursor:pointer}
+#dmgM .btn2.org{background:#d97a2b;border-color:#d97a2b;color:#fff}
+#air-sub-view .dmg-same{display:inline-block;font-size:11.5px;font-weight:800;background:#fff3e0;color:#a0560f;border-radius:999px;padding:1px 8px;margin-top:4px}
+#air-sub-view .dmg-badge{display:inline-block;font-size:11.5px;font-weight:800;background:#e8f0fb;color:#1a4c75;border-radius:999px;padding:1px 8px;margin:4px 6px 0 0}
+#air-sub-view .dmg-btn{border:1px solid #d97a2b;background:#fff;color:#a0560f;border-radius:7px;padding:3px 9px;font:inherit;font-size:12px;font-weight:800;cursor:pointer;white-space:nowrap}
+#air-sub-view .dmg-un{border:0;background:none;color:#1a4c75;text-decoration:underline;cursor:pointer;font:inherit;font-size:12px}
+#air-sub-view .av-def.dmg-hidden{display:none!important}
+</style>
+<script>
+/* 2026-12-02 合併缺失（軟合併）：
+   ・同一個 CODE 有兩條以上 → ① 填單內容每條出現「🔗 合併同 CODE」。逐欄比對，可選保留哪條或兩者都留，最後文字可改。
+   ・被併入的那條不刪除：標 mergedInto＝保留那條的原始序號 → ① ② 不顯示、不轉入缺失紀錄、不算缺失數；可「↩ 取消合併」還原
+     （保留那條合併前的內容存在 mergeBak，對外回覆草稿合併前的內容也一起存）。
+   ・被併入那條已轉入缺失紀錄 → 合併時可勾選一起刪除缺失紀錄那筆（先存入資源回收桶，30 天內可還原）。 */
+(function(){
+  if(typeof Air==="undefined")return;
+  const adm=()=>{try{return typeof Role!=="undefined"&&Role.isAdmin&&Role.isAdmin();}catch(e){return false;}};
+  const rec=()=>(App.air||[]).find(x=>x.id===Air.editId);
+  const xe=s=>String(s==null?"":s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");
+  const isM=r=>r&&r.mergedInto!=null;
+  const F=[["detail","缺失內容"],["actual","實際情況"],["immediateCause","直接原因"],["corrective","矯正措施"],["rootCause","根本原因"],["preventive","預防措施"]];
+  const RF=["opComment","immediateCause","rootCause","corrective","preventive"]; /* 對外回覆欄位（各有 Cn／En） */
+  const SNAP=["detail","actual","immediateCause","corrective","rootCause","preventive","ncMain","ncLeaf","ncProb","ncRoot","people","photosBefore","photosAfter","psc","risk"];
+  const joinTxt=(a,b)=>{a=String(a||"").trim();b=String(b||"").trim();return !a?b:!b?a:a===b?a:a+"\n"+b;};
+  const joinTag=(a,b)=>{const s=[...new Set([...String(a||"").split("‖"),...String(b||"").split("‖")].map(x=>x.trim()).filter(Boolean))];return s.join("‖");};
+  const uniqF=(a,b)=>{const L=[];[...(a||[]),...(b||[])].forEach(f=>{if(f&&f.url&&!L.some(x=>x.url===f.url))L.push(f);});return L;};
+  const uniqP=(a,b)=>{const L=[];[...(a||[]),...(b||[])].forEach(p=>{if(p&&(p.rank||p.person)&&!L.some(x=>x.rank===p.rank&&x.person===p.person))L.push(p);});return L;};
+  const noOf=i=>{try{const O=Air._defOrder?Air._defOrder():null;return O&&O.indexOf(i)>=0?O.indexOf(i)+1:i+1;}catch(e){return i+1;}};
+  /* 顯示順序／缺失數：被併入的不算 */
+  if(typeof Air._defOrder==="function"){const _o=Air._defOrder;Air._defOrder=function(){const R=Air.defRows||[];return _o.apply(this,arguments).filter(i=>!isM(R[i]));};}
+  if(typeof Air.syncNdefField==="function"){Air.syncNdefField=function(){const el=document.getElementById("air-ndef");if(el)el.value=(this.defRows||[]).filter(r=>!isM(r)).length;};}
+  /* 轉入缺失紀錄：被併入的不轉（只改送進去的列，其他流程不變） */
+  if(typeof Air._doPushDefs==="function"){const _p=Air._doPushDefs;Air._doPushDefs=function(rows){const a=[...arguments];a[0]=(rows||[]).filter(r=>!isM(r));if(!a[0].length){toast("⚠ 沒有可轉入的缺失明細");return Promise.resolve({ok:true,msg:null});}return _p.apply(this,a);};}
+  function save(){try{Air._formDirty=true;Air.scheduleFormAutoSave&&Air.scheduleFormAutoSave();clearTimeout(Air._formSaveTimer);Air.autoSaveForm&&Air.autoSaveForm();}catch(e){console.warn("dmg save",e);}
+    try{Air.syncNdefField&&Air.syncNdefField();}catch(e){}}
+  async function drafts(d,idxs){try{return await Cloud.api(`air_reply_drafts?select=id,defect_idx,items&air_record_id=eq.${d.id}&defect_idx=in.(${idxs.join(",")})`)||[];}catch(e){return [];}}
+  async function patchDraft(row,items){await Cloud.api(`air_reply_drafts?id=eq.${row.id}`,{method:"PATCH",headers:Object.assign(Cloud.hdr(),{"Prefer":"return=minimal"}),body:JSON.stringify({items,updated_at:new Date().toISOString()})});}
+  function reloadReply(){try{const f=document.getElementById("air-reply2-f");if(f&&f.contentWindow&&f.src)f.contentWindow.location.reload();}catch(e){}}
+  let CUR=null;
+  Air._dmgOpen=function(a,b){
+    if(!adm()){toast("⚠ 只有海技管理員／Owner 可以合併缺失");return;}
+    const R=Air.defRows||[];if(a>b)[a,b]=[b,a];const A=R[a],B=R[b];if(!A||!B||isM(A)||isM(B))return;CUR={a,b};
+    const d=rec();const def=B.pushedDefId!=null?(App.defs||[]).find(x=>String(x.id)===String(B.pushedDefId)):null;
+    let m=document.getElementById("dmgM");if(m)m.remove();m=document.createElement("div");m.id="dmgM";
+    m.innerHTML=`<div class="bx" role="dialog"><div class="hd"><b>🔗 合併缺失：#${noOf(a)} ＋ #${noOf(b)}（CODE ${xe(A.code||"—")}）→ 保留 #${noOf(a)}</b><button class="btn2" data-x>✕</button></div>
+      <div class="bd"><table><thead><tr><th>欄位</th><th>#${noOf(a)}</th><th>#${noOf(b)}</th><th>合併結果（可以直接改）</th></tr></thead><tbody>
+      ${F.map(([k,l])=>{const va=String(A[k]||"").trim(),vb=String(B[k]||"").trim(),same=va===vb||!vb||!va;
+        return `<tr><td class="k">${l}${va&&vb&&va===vb?`<div style="font-size:11px;color:#1f6b4a">兩邊一樣</div>`:""}</td><td class="s">${xe(va)||'<span style="color:#9aa7b1">（空白）</span>'}</td><td class="s">${xe(vb)||'<span style="color:#9aa7b1">（空白）</span>'}</td>
+          <td>${same?"":`<div class="pick"><label><input type="radio" name="dp_${k}" value="a"> 保留 #${noOf(a)}</label><label><input type="radio" name="dp_${k}" value="b"> 保留 #${noOf(b)}</label><label><input type="radio" name="dp_${k}" value="ab" checked> 兩者都留</label></div>`}<textarea id="dmv_${k}">${xe(joinTxt(va,vb))}</textarea></td></tr>`;}).join("")}
+      <tr><td class="k">分類</td><td class="s">${xe([A.ncMain,A.ncLeaf].filter(Boolean).join(" ／ ").replace(/‖/g,"、"))||"—"}</td><td class="s">${xe([B.ncMain,B.ncLeaf].filter(Boolean).join(" ／ ").replace(/‖/g,"、"))||"—"}</td><td>兩邊都標（統計各算一次）</td></tr>
+      <tr><td class="k">相關人員</td><td class="s">${xe((A.people||[]).map(p=>[p.rank,p.person].filter(Boolean).join(" ")).join("、"))||"—"}</td><td class="s">${xe((B.people||[]).map(p=>[p.rank,p.person].filter(Boolean).join(" ")).join("、"))||"—"}</td><td>兩邊合在一起</td></tr>
+      <tr><td class="k">照片證據</td><td class="s">${(A.photosBefore||[]).length+(A.photosAfter||[]).length} 個</td><td class="s">${(B.photosBefore||[]).length+(B.photosAfter||[]).length} 個</td><td>全部保留</td></tr>
+      <tr><td class="k">對外回覆</td><td class="s" colspan="2">兩條已填的對外回覆（中、英文）逐欄接起來，放在 #${noOf(a)}；之後可以在 ② 對外回覆再修改</td><td>自動合併</td></tr>
+      </tbody></table>
+      ${B.followUp&&B.followUp.on?`<div class="warn">🔖 #${noOf(b)} 有 Follow Up 追蹤。合併後追蹤仍保留在原本那條（Follow Up 清單照常顯示），如果要改成追蹤 #${noOf(a)}，請在 #${noOf(a)} 勾選 Follow Up。</div>`:""}
+      ${def?`<div class="warn">⚠ #${noOf(b)} 已經轉入缺失紀錄（#${xe(def.id)}）。<br><label style="font-weight:700;cursor:pointer"><input type="checkbox" id="dmgDel" checked> 一起刪除缺失紀錄那一筆（先存入資源回收桶，30 天內可還原）</label><div style="font-size:12px;margin-top:3px">#${noOf(a)} 合併後的內容，下次轉入缺失紀錄（選「覆蓋」）時會更新。</div></div>`:""}
+      </div><div class="ft"><span style="font-size:12px;color:#8195a0">被併入的 #${noOf(b)} 不會刪除，收起來；隨時可以「↩ 取消合併」還原</span><span class="sp"></span><button class="btn2" data-x>取消</button><button class="btn2 org" data-ok>🔗 確定合併</button></div></div>`;
+    document.body.appendChild(m);
+    m.addEventListener("change",e=>{const r=e.target.closest("input[type=radio][name^=dp_]");if(!r)return;const k=r.name.slice(3);
+      const va=String(A[k]||"").trim(),vb=String(B[k]||"").trim();document.getElementById("dmv_"+k).value=r.value==="a"?va:r.value==="b"?vb:joinTxt(va,vb);});
+    m.addEventListener("click",async e=>{if(e.target===m||e.target.closest("[data-x]")){m.remove();return;}
+      const ok=e.target.closest("[data-ok]");if(!ok)return;ok.disabled=true;
+      try{await doMerge(def&&document.getElementById("dmgDel")&&document.getElementById("dmgDel").checked?def:null);m.remove();}catch(x){ok.disabled=false;toast("⚠ 合併失敗："+x.message);}});
+  };
+  async function doMerge(delDef){
+    const {a,b}=CUR,R=Air.defRows,A=R[a],B=R[b],d=rec();if(!A||!B||!d)return;
+    const bak={};SNAP.forEach(k=>{bak[k]=A[k]===undefined?null:JSON.parse(JSON.stringify(A[k]));});
+    /* 對外回覆草稿：逐欄接起來放在保留那條；保留那條原本的草稿內容存起來 */
+    let drN=0;
+    if(typeof Cloud!=="undefined"&&Cloud.enabled&&Cloud.enabled()){
+      const rows=await drafts(d,[a,b]);const ra=rows.find(x=>x.defect_idx===a),rb=rows.find(x=>x.defect_idx===b);
+      if(ra&&rb){const ia=(ra.items&&ra.items[0])||{},ib=(rb.items&&rb.items[0])||{};bak._reply={};
+        RF.forEach(k=>["Cn","En"].forEach(l=>{const key=k+l;bak._reply[key]=ia[key]||"";const v=joinTxt(ia[key],ib[key]);if(v!==String(ia[key]||"").trim()){ia[key]=v;drN++;}}));
+        if(drN){const items=(ra.items||[]).slice();items[0]=ia;await patchDraft(ra,items);}}
+      else if(!ra&&rb){bak._reply=null;} /* 保留那條還沒有回覆草稿：不動 */
+    }
+    F.forEach(([k])=>{const t=document.getElementById("dmv_"+k);if(t)A[k]=t.value.trim();});
+    A.ncMain=joinTag(A.ncMain,B.ncMain);A.ncLeaf=joinTag(A.ncLeaf,B.ncLeaf);
+    ["ncProb","ncRoot","psc","risk"].forEach(k=>{if(!A[k]&&B[k])A[k]=B[k];});
+    A.people=uniqP(A.people,B.people);A.photosBefore=uniqF(A.photosBefore,B.photosBefore);A.photosAfter=uniqF(A.photosAfter,B.photosAfter);
+    A.mergeBak=Object.assign({},A.mergeBak||{},{[b]:bak});B.mergedInto=a;
+    let delMsg="";
+    if(delDef){try{const label=`${delDef.ship||""} ${delDef.date||""}：${String(delDef.detail||"").slice(0,40)}`;
+      if(typeof RecycleBin!=="undefined")RecycleBin.add("defs",delDef,label);
+      App.defs=(App.defs||[]).filter(x=>String(x.id)!==String(delDef.id));B.pushedDefId=null;delMsg=`，並已刪除缺失紀錄 #${delDef.id}（在資源回收桶）`;
+      try{Audit.log("刪除","缺失紀錄",`合併缺失：AIR#${d.id} #${b+1} 併入 #${a+1}，刪除缺失紀錄 #${delDef.id}`);}catch(e){}}catch(e){delMsg="（缺失紀錄沒有刪除成功："+e.message+"）";}}
+    save();try{App.saveAll();Cloud.flushNow();}catch(e){}
+    try{Audit.log("修改","AIR",`合併缺失：AIR#${d.id} 第 ${b+1} 條併入第 ${a+1} 條（CODE ${A.code||""}）${drN?"，對外回覆 "+drN+" 格一併合併":""}`);}catch(e){}
+    try{Air.renderView&&Air.renderView();}catch(e){}reloadReply();
+    toast(`✓ 已合併：原#${b+1} 併入 原#${a+1}${drN?`，對外回覆 ${drN} 格已合併`:""}${delMsg}`);
+  }
+  Air._dmgUndo=async function(b){
+    if(!adm())return;const R=Air.defRows||[],B=R[b];if(!isM(B))return;const a=B.mergedInto,A=R[a],d=rec();
+    const bak=A&&A.mergeBak&&A.mergeBak[b];
+    if(!confirm(`取消合併：原#${b+1} 會恢復成獨立一條。${bak?`\n原#${a+1} 的內容會還原成合併前的樣子（合併之後在原#${a+1} 改過的內容會一起還原）。`:""}\n確定嗎？`))return;
+    if(A&&bak){SNAP.forEach(k=>{if(k in bak){if(bak[k]===null)delete A[k];else A[k]=bak[k];}});
+      if(bak._reply&&typeof Cloud!=="undefined"&&Cloud.enabled&&Cloud.enabled()){try{const rows=await drafts(d,[a]);const ra=rows[0];if(ra){const items=(ra.items||[]).slice();items[0]=Object.assign({},items[0]||{},bak._reply);await patchDraft(ra,items);}}catch(e){toast("⚠ 對外回覆沒有還原："+e.message);}}
+      delete A.mergeBak[b];}
+    delete B.mergedInto;save();try{App.saveAll();Cloud.flushNow();}catch(e){}
+    try{Audit.log("修改","AIR",`取消合併缺失：AIR#${d.id} 第 ${b+1} 條（原併入第 ${a+1} 條）`);}catch(e){}
+    try{Air.renderView&&Air.renderView();}catch(e){}reloadReply();
+    toast(`✓ 已取消合併，原#${b+1} 恢復${B.pushedDefId==null?"（之前刪掉的缺失紀錄在資源回收桶，或重新轉入缺失紀錄）":""}`);
+  };
+  /* ① 填單內容：同 CODE 標示＋合併按鈕；被併入的收起來，保留那條標「已合併」 */
+  function paint(){
+    const v=document.getElementById("air-sub-view");if(!v||Air.editId==null)return;const R=Air.defRows||[];
+    v.querySelectorAll(".dmg-x").forEach(x=>x.remove());
+    R.forEach((r,i)=>{const el=document.getElementById("av-def-"+i);if(!el)return;
+      el.classList.toggle("dmg-hidden",isM(r));if(isM(r))return;
+      const mid=el.children[1],ops=el.children[2];if(!mid)return;
+      const code=String(r.code||"").trim(),sib=code?R.map((x,j)=>({x,j})).filter(o=>o.j!==i&&!isM(o.x)&&String(o.x.code||"").trim()===code):[];
+      const kids=R.map((x,j)=>({x,j})).filter(o=>isM(o.x)&&o.x.mergedInto===i);
+      let h="";
+      if(kids.length)h+=kids.map(o=>`<span class="dmg-badge dmg-x" title="${xe(String(o.x.detail||"").slice(0,120))}">🔗 已合併 原#${o.j+1}${adm()?` <button type="button" class="dmg-un" onclick="Air._dmgUndo(${o.j})">↩ 取消合併</button>`:""}</span>`).join("");
+      if(sib.length)h+=`<span class="dmg-same dmg-x">同 CODE：#${sib.map(o=>noOf(o.j)).join("、#")}</span>`;
+      if(h){const w=document.createElement("div");w.className="dmg-x";w.innerHTML=h;mid.insertBefore(w,mid.children[1]||null);}
+      if(sib.length&&adm()&&ops){const bt=document.createElement("button");bt.type="button";bt.className="dmg-btn dmg-x";bt.textContent="🔗 合併同 CODE";bt.title=`跟 #${noOf(sib[0].j)} 合併成一條`;bt.onclick=()=>Air._dmgOpen(i,sib[0].j);ops.appendChild(bt);}
+    });
+    /* 缺失數（基本資料的「缺失數」也扣掉被併入的） */
+    try{const n=R.filter(r=>!isM(r)).length;[...v.querySelectorAll(".av-kv span")].forEach(s=>{if(s.textContent==="缺失數"&&s.nextElementSibling)s.nextElementSibling.textContent=n;});}catch(e){}
+    try{const n=R.filter(r=>!isM(r)).length,h3=v.querySelectorAll(".av-sec h3")[1];if(h3&&R.length!==n){const t=h3.firstChild;if(t&&t.nodeType===3)t.nodeValue=t.nodeValue.replace(/（\d+）/,`（${n}）`);}}catch(e){}
+  }
+  Air._dmgPaint=paint;
+  const _rv=Air.renderView;Air.renderView=function(){const r=_rv.apply(this,arguments);try{paint();}catch(e){console.warn("dmg",e);}return r;};
+})();
+</script>
+
+<script>
+/* 2026-12-02 檢查紀錄 → ⚡ 快速新增（零缺失）：只有海技人員；直接建立檢查紀錄（不建填單、不用走內部檢查登錄）。
+   內部檢查（訪船等）、外部檢查都可以，缺失數固定 0；有缺失的仍走線上填單／內部檢查登錄。
+   沿用填單的「快速新增」視窗，多一個「檢查日期（迄）」給多天的訪船。 */
+(function(){
+  if(typeof Air==="undefined"||typeof Air.openQuick!=="function")return;
+  let MODE="";
+  const $i=id=>document.getElementById(id);
+  function setMode(m){
+    MODE=m;const md=$i("airQuickModal");if(!md)return;
+    const h3=md.querySelector(".mh h3"),btn=md.querySelector(".mf .btn.primary"),ti=$i("aq-toinsp"),hint=md.querySelector(".mb>p.hint");
+    if(!md.dataset.h3)md.dataset.h3=h3.textContent;if(!md.dataset.btn)md.dataset.btn=btn.textContent;if(hint&&!md.dataset.hint)md.dataset.hint=hint.innerHTML;
+    h3.textContent=m==="insp"?"⚡ 快速新增檢查紀錄（海技・零缺失）":md.dataset.h3;
+    btn.textContent=m==="insp"?"✓ 建立零缺失檢查紀錄":md.dataset.btn;
+    if(ti)ti.closest("label").style.display=m==="insp"?"none":"";
+    if(hint)hint.innerHTML=m==="insp"?`只給<b>沒有缺失</b>的檢查使用（例：訪船無缺失、外部檢查零缺失），直接建立在檢查紀錄，缺失數固定為 0，<b>不需要另外建填單或內部檢查登錄單</b>。<br>只要有任何缺失，外部檢查請船上走「線上填單」，內部檢查請走「內部檢查登錄」。`:md.dataset.hint;
+    /* 多天檢查的迄日（只有這個模式用） */
+    let to=$i("aq-dateto-wrap");
+    if(!to){const d=$i("aq-date");if(d){to=document.createElement("label");to.className="fld";to.id="aq-dateto-wrap";to.innerHTML=`檢查日期（迄）<input type="text" id="aq-dateto" placeholder="單日檢查不用填" autocomplete="off">`;d.closest("label").after(to);try{bindDatePicker($i("aq-dateto"));}catch(e){}}}
+    if(to){to.style.display=m==="insp"?"":"none";const v=$i("aq-dateto");if(v)v.value="";}
+  }
+  const _open=Air.openQuick;
+  Air.openQuick=function(o){const r=_open.apply(this,arguments);try{setMode(o&&o.inspOnly?"insp":"");}catch(e){}return r;};
+  const _save=Air.saveQuick;
+  Air.saveQuick=function(){if(MODE!=="insp")return _save.apply(this,arguments);return saveInsp();};
+  const _close=Air.closeQuick;Air.closeQuick=function(){const r=_close.apply(this,arguments);MODE="";return r;};
+  function saveInsp(){
+    if(typeof Role==="undefined"||!Role.isAdmin()){toast("⚠ 快速新增僅限海技人員（維護者）操作");return;}
+    const ship=$i("aq-ship").value.trim(),itype=$i("aq-itype").value,date=normDateSlash($i("aq-date").value.trim());
+    const toRaw=($i("aq-dateto")||{}).value||"",dateTo=toRaw.trim()?normDateSlash(toRaw.trim()):"";
+    const place=$i("aq-place").value.trim(),inspector=$i("aq-inspector").value.trim(),oilco=$i("aq-oilco").value.trim();
+    const npos=Math.max(0,+$i("aq-npos").value||0),flagType=itype==="FLAG"?flagBoxRead("aq-flag"):"";
+    if(!ship){toast("⚠ 請選擇船名");return;}
+    if(!itype){toast("⚠ 請選擇檢查來源");return;}
+    if(!date||!/^\d{4}\/\d{1,2}\/\d{1,2}$/.test(date)){toast("⚠ 請填寫正確的檢查日期（例：2026/6/12）");return;}
+    if(dateTo&&(!/^\d{4}\/\d{1,2}\/\d{1,2}$/.test(dateTo)||new Date(dateTo.replace(/\//g,"-"))<new Date(date.replace(/\//g,"-")))){toast("⚠ 檢查日期（迄）格式不對，或早於起日");return;}
+    if(place&&typeof isValidPort==="function"&&!isValidPort(place)){toast("⚠ 檢查地點須為「港口, 國家」格式");return;}
+    if(itype==="FLAG"&&!flagType){toast("⚠ 檢查來源為 FLAG 時，請至少勾選一項 FLAG項目");return;}
+    if(!$i("aq-confirm").checked){toast("⚠ 請先勾選「我確認這次檢查沒有任何缺失」；有缺失請改走線上填單／內部檢查登錄");return;}
+    const same=x=>x.ship===ship&&normDateSlash(x.date)===date&&String(x.itype||"").trim().toLowerCase()===itype.trim().toLowerCase();
+    const ex=(App.insp||[]).find(same);
+    if(ex){alert(`檢查紀錄裡已經有這次檢查：${shipFullLabel(ship)} ${date} ${itype}（#${ex.id}，缺失 ${ex.ndef||0} 筆）。\n不重複建立，請直接編輯那一筆。`);return;}
+    const by=(typeof Audit!=="undefined")?Audit.user():"";
+    const rec={id:App.nextInspId(),ship,vtype:$i("aq-vtype").value,itype,date,dateTo:dateTo&&dateTo!==date?dateTo:"",loc:place,inspector,unit:oilco,ndef:0,npos,flagType,detain:"",_impAt:Date.now(),_impBy:by,quickZero:true};
+    App.insp.push(rec);
+    App.saveAll();try{if(typeof Cloud!=="undefined")Cloud.flushNow();}catch(e){}try{if(App.refreshMeta)App.refreshMeta();}catch(e){}
+    try{Audit.log("新增","檢查紀錄",`快速新增（零缺失）${ship} ${date}${rec.dateTo?"～"+rec.dateTo:""} ${itype}`);}catch(e){}
+    Air.closeQuick();toast(`✓ 已建立檢查紀錄：${shipFullLabel(ship)} ${date} ${itype}（缺失 0）`);
+    try{Ov.render();}catch(e){}
+  }
+  /* 檢查紀錄列表上方加按鈕（只有海技人員看得到） */
+  function mount(){
+    const tools=document.querySelector("#ov-sub-list .card h3 span[style*='margin-left:auto']");if(!tools)return;
+    let b=$i("ovx-quick");const ok=typeof Role!=="undefined"&&Role.isAdmin&&Role.isAdmin();
+    if(!b&&ok){b=document.createElement("button");b.type="button";b.id="ovx-quick";b.className="btn sm";b.style.cssText="background:#2e7d4f;border-color:#2e7d4f;color:#fff;font-weight:700";
+      b.textContent="⚡ 快速新增（零缺失）";b.title="沒有缺失的檢查（例：訪船無缺失）直接建立檢查紀錄；有缺失請走線上填單／內部檢查登錄";
+      b.onclick=()=>Air.openQuick({inspOnly:true});tools.prepend(b);}
+    if(b)b.style.display=ok?"":"none";
+  }
+  setInterval(mount,1500);setTimeout(mount,500);
 })();
 </script>

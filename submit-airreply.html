@@ -1586,7 +1586,9 @@ async function applyDocxImport(text){
     if(!allDrafts.length){box.innerHTML="";return;}
     /* 2026-12-02 依主系統拖拉排的「顯示順序」排列（缺失編號不變） */
     const ORD=(()=>{try{const pa=PA();return pa&&pa.A._defOrder?pa.A._defOrder():null;}catch(e){return null;}})();
-    const LIST=ORD?allDrafts.slice().sort((a,b)=>{const x=ORD.indexOf(a.defect_idx),y=ORD.indexOf(b.defect_idx);return (x<0?999:x)-(y<0?999:y);}):allDrafts;
+    /* 2026-12-02 主系統合併缺失：被併入的那條不顯示（內容已併到保留的那條） */
+    const MRG=(()=>{try{const pa=PA();return new Set((pa&&pa.A.defRows||[]).map((r,i)=>r&&r.mergedInto!=null?i:-1).filter(i=>i>=0));}catch(e){return new Set();}})();
+    const LIST=(ORD?allDrafts.slice().sort((a,b)=>{const x=ORD.indexOf(a.defect_idx),y=ORD.indexOf(b.defect_idx);return (x<0?999:x)-(y<0?999:y);}):allDrafts).filter(r=>!MRG.has(r.defect_idx));
     box.innerHTML=LIST.map(r=>{const it=itemOf(r),dm=it._defectMeta||{},i=r.defect_idx,ed=open.has(i);
       return `<div class="al-def ${ed?"editing":""}" data-i="${i}">
       <div class="al-no"><b>#${ORD&&ORD.indexOf(i)>=0?ORD.indexOf(i)+1:i+1}</b>${ORD&&ORD.indexOf(i)>=0&&ORD.indexOf(i)!==i?`<small style="color:#8a96a0;font-weight:600" title="船上填單的原始編號">原#${i+1}</small>`:""}${(()=>{const pa=PA(),row=pa&&(pa.A.defRows||[])[i],fu=row&&row.followUp;const on=fu&&(!it.followAt||(fu.setAt||0)>(+it.followAt||0))?!!fu.on:!!it.followOn;
