@@ -15230,7 +15230,7 @@ const Todo={
       (d.defects||[]).forEach((df,i)=>{
         if(df.followUp&&df.followUp.on&&df.followUp.status==="open"&&df.followUp.assignee===me){
           items.push({icon:"🔖",tab:"air",text:`Follow Up 追蹤：${d.ship} ${d.date} 缺失#${i+1}（CODE ${df.code||"-"}）尚未結案`,
-            action:()=>goToTab("air",()=>{if(typeof Air!=="undefined")Air.goToReply(d.id,i);})});
+            action:()=>goToTab("air",()=>{if(typeof Air!=="undefined"){if(Air._fuGoReply)Air._fuGoReply(d.id,i);else Air.goToReply(d.id,i);}})}); // 2026-12-02 改成打開 ② 對外回覆並捲到那條缺失的 Follow Up
         }
       });
     });
@@ -50084,5 +50084,22 @@ body.tn #air-form-main.vrail #air-sub-view .av-nav{display:none!important}
       catch(e){console.error("分享自查",e);toast("⚠ 分享自查視窗開不起來："+(e&&e.message||e)+"（請把這段訊息截圖給海技）");}
     };
   });
+})();
+</script>
+<script>
+/* 2026-12-02 待辦「Follow Up 追蹤：… 缺失#N」→ 打開那筆填單的「② 對外回覆」，捲到那條缺失的 Follow Up 區（矯正措施下面），游標放在追蹤更新輸入框 */
+(function(){
+  if(typeof Air==="undefined")return;
+  Air._fuGoReply=function(id,i){
+    try{if(typeof SidePeek!=="undefined"&&document.body.classList.contains("sp-on"))SidePeek.close();}catch(e){}
+    const go=()=>{try{Air.openReply2();}catch(e){}
+      const t0=Date.now();const iv=setInterval(()=>{
+        try{const f=document.getElementById("air-reply2-f"),w=f&&f.contentWindow,d=w&&w.document;
+          const el=d&&(d.querySelector(`#arList .al-fulog[data-fi="${i}"]`)||d.querySelector(`#arList .al-fu[data-fi="${i}"]`));
+          if(el){clearInterval(iv);el.scrollIntoView({block:"center"});el.style.outline="3px solid #e8842c";setTimeout(()=>el.style.outline="",1800);
+            const ta=d.querySelector(`#arList .al-fulog[data-fi="${i}"] .fu-note`);if(ta)try{ta.focus({preventScroll:true});}catch(e){}}}catch(e){}
+        if(Date.now()-t0>15000)clearInterval(iv);},400);};
+    if(String(Air.editId)!==String(id)){Air.showForm(id);setTimeout(go,700);}else go();
+  };
 })();
 </script>
