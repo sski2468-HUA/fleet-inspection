@@ -50749,6 +50749,7 @@ body.tn #air-form-main.vrail #air-sub-view .av-nav{display:none!important}
       </tbody></table>
       ${B.followUp&&B.followUp.on?`<div class="warn">🔖 #${noOf(b)} 有 Follow Up 追蹤。合併後追蹤仍保留在原本那條（Follow Up 清單照常顯示），如果要改成追蹤 #${noOf(a)}，請在 #${noOf(a)} 勾選 Follow Up。</div>`:""}
       ${def?`<div class="warn">⚠ #${noOf(b)} 已經轉入缺失紀錄（#${xe(def.id)}）。<br><label style="font-weight:700;cursor:pointer"><input type="checkbox" id="dmgDel" checked> 一起刪除缺失紀錄那一筆（先存入資源回收桶，30 天內可還原）</label><div style="font-size:12px;margin-top:3px">#${noOf(a)} 合併後的內容，下次轉入缺失紀錄（選「覆蓋」）時會更新。</div></div>`:""}
+      <div class="warn" style="background:#eef4f9;border-color:#a8c4e6;color:#1a4c75">📊 合併後，這張填單的<b>缺失數會從 ${R.filter(r=>!isM(r)).length} 調整為 ${R.filter(r=>!isM(r)).length-1}</b>（轉入檢查紀錄、缺失紀錄都照新的數字）；取消合併會恢復。</div>
       </div><div class="ft"><span style="font-size:12px;color:#8195a0">被併入的 #${noOf(b)} 不會刪除，收起來；隨時可以「↩ 取消合併」還原</span><span class="sp"></span><button class="btn2" data-x>取消</button><button class="btn2 org" data-ok>🔗 確定合併</button></div></div>`;
     document.body.appendChild(m);
     m.addEventListener("change",e=>{const r=e.target.closest("input[type=radio][name^=dp_]");if(!r)return;const k=r.name.slice(3);
@@ -50782,19 +50783,28 @@ body.tn #air-form-main.vrail #air-sub-view .av-nav{display:none!important}
     save();try{App.saveAll();Cloud.flushNow();}catch(e){}
     try{Audit.log("修改","AIR",`合併缺失：AIR#${d.id} 第 ${b+1} 條併入第 ${a+1} 條（CODE ${A.code||""}）${drN?"，對外回覆 "+drN+" 格一併合併":""}`);}catch(e){}
     try{Air.renderView&&Air.renderView();}catch(e){}reloadReply();
-    toast(`✓ 已合併：原#${b+1} 併入 原#${a+1}${drN?`，對外回覆 ${drN} 格已合併`:""}${delMsg}`);
+    toast(`✓ 已合併：原#${b+1} 併入 原#${a+1}，缺失數調整為 ${R.filter(r=>!isM(r)).length}${drN?`，對外回覆 ${drN} 格已合併`:""}${delMsg}`);
+    syncInspNdef(d);
   }
   Air._dmgUndo=async function(b){
     if(!adm())return;const R=Air.defRows||[],B=R[b];if(!isM(B))return;const a=B.mergedInto,A=R[a],d=rec();
     const bak=A&&A.mergeBak&&A.mergeBak[b];
-    if(!confirm(`取消合併：原#${b+1} 會恢復成獨立一條。${bak?`\n原#${a+1} 的內容會還原成合併前的樣子（合併之後在原#${a+1} 改過的內容會一起還原）。`:""}\n確定嗎？`))return;
+    const nNow=R.filter(r=>!isM(r)).length;
+    if(!confirm(`取消合併：原#${b+1} 會恢復成獨立一條，缺失數從 ${nNow} 恢復為 ${nNow+1}。${bak?`\n原#${a+1} 的內容會還原成合併前的樣子（合併之後在原#${a+1} 改過的內容會一起還原）。`:""}\n確定嗎？`))return;
     if(A&&bak){SNAP.forEach(k=>{if(k in bak){if(bak[k]===null)delete A[k];else A[k]=bak[k];}});
       if(bak._reply&&typeof Cloud!=="undefined"&&Cloud.enabled&&Cloud.enabled()){try{const rows=await drafts(d,[a]);const ra=rows[0];if(ra){const items=(ra.items||[]).slice();items[0]=Object.assign({},items[0]||{},bak._reply);await patchDraft(ra,items);}}catch(e){toast("⚠ 對外回覆沒有還原："+e.message);}}
       delete A.mergeBak[b];}
     delete B.mergedInto;save();try{App.saveAll();Cloud.flushNow();}catch(e){}
     try{Audit.log("修改","AIR",`取消合併缺失：AIR#${d.id} 第 ${b+1} 條（原併入第 ${a+1} 條）`);}catch(e){}
     try{Air.renderView&&Air.renderView();}catch(e){}reloadReply();
-    toast(`✓ 已取消合併，原#${b+1} 恢復${B.pushedDefId==null?"（之前刪掉的缺失紀錄在資源回收桶，或重新轉入缺失紀錄）":""}`);
+    toast(`✓ 已取消合併，原#${b+1} 恢復，缺失數恢復為 ${R.filter(r=>!isM(r)).length}${B.pushedDefId==null?"（之前刪掉的缺失紀錄在資源回收桶，或重新轉入缺失紀錄）":""}`);
+    syncInspNdef(d);
+  };
+  /* 已轉入檢查紀錄的：缺失數一起更新（合併／取消合併） */
+  function syncInspNdef(d){
+    try{if(!d||d.pushedInspId==null)return;const x=(App.insp||[]).find(i=>i.id===d.pushedInspId);if(!x)return;
+      const n=(Air.defRows||[]).filter(r=>!isM(r)).length;if(+x.ndef===n)return;x.ndef=n;x.updatedAt=Date.now();App.saveAll();try{Cloud.flushNow();}catch(e){}
+      try{Audit.log("更新","檢查紀錄",`合併缺失後缺失數更新：#${x.id} → ${n}`);}catch(e){}}catch(e){}
   };
   /* ① 填單內容：同 CODE 標示＋合併按鈕；被併入的收起來，保留那條標「已合併」 */
   function paint(){
