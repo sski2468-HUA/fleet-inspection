@@ -1636,7 +1636,11 @@ async function applyDocxImport(text){
     /* 2026-12-02 一條缺失只有一段「追蹤說明」（最後一筆岸上紀錄），直接在框裡改；船上補傳的另外列在上面；改善完成再結案 */
     const mi=fMain(log),m=mi>=0?log[mi]:null,others=log.map((l,k)=>[l,k]).filter(([l,k])=>cl||k!==mi);
     const lg=others.length?`<div class="lg">${others.map(([l])=>`<div class="e${l.src==="ship"?" ship":""}"><div class="h"><b>${esc(fday(l.editedAt||l.at))}</b> ${esc(l.editedBy||l.by||"")} <span class="src">${l.src==="ship"?"🚢 船上":"追蹤說明"}</span></div>${l.note?`<div class="t">${esc(l.note)}</div>`:""}${(l.files||[]).length?`<div class="fls">${fFiles(l.files)}</div>`:""}</div>`).join("")}</div>`:"";
-    return `<div class="al-fulog${cl?" cl":""}" data-fi="${i}">${lg}
+    /* 2026-12-02 船上在船舶平台補傳的證據（待採用）：顯示在這裡，可以直接採用／不採用 */
+    let sp=[];try{const App=pa.P.eval("App"),d=(App.air||[]).find(x=>x.id===pa.A.editId);sp=pa.A._fuShipPending?pa.A._fuShipPending(d,i,fu):[];}catch(e){}
+    const spH=sp.length?`<div class="lg">${sp.map(e=>`<div class="e pend"><div class="h"><b>🚢 船上補傳（待採用）</b> ${esc(fday(e.at))} ${esc(e.by||"")}</div>${e.note?`<div class="t">${esc(e.note)}</div>`:""}${(e.files||[]).length?`<div class="fls">${fFiles(e.files)}</div>`:""}
+      <div class="row"><span class="sp"></span><button type="button" class="fu-ship" data-fi="${i}" data-e="${esc(e.id)}" data-a="0">✕ 不採用</button><button type="button" class="fu-ship ok" data-fi="${i}" data-e="${esc(e.id)}" data-a="1">✓ 採用（加入追蹤紀錄）</button></div></div>`).join("")}</div>`:"";
+    return `<div class="al-fulog${cl?" cl":""}" data-fi="${i}">${spH}${lg}
       ${cl?`<div class="row"><span class="ok">✓ 已結案 ${esc(fday(fu.closedAt))}</span><span class="sp"></span><button type="button" class="fu-reopen" data-fi="${i}">↺ 重新開啟追蹤</button></div>`
         :`<div class="edh"><b>追蹤說明</b>（改善情形，可隨時修改；改善完成再按結案）${m?`<span class="hint">　最後儲存：${esc(fday(m.editedAt||m.at))} ${esc(m.editedBy||m.by||"")}</span>`:""}</div>
         <textarea class="fu-note" data-fi="${i}" placeholder="說明改善情形（可參考上面的矯正措施）…例：備件已於麥寮港送達，已更換感測器並完成 BWMS 功能測試，運作正常">${esc(FUN[i]!=null?FUN[i]:(m?m.note||"":""))}</textarea>
@@ -1661,6 +1665,9 @@ async function applyDocxImport(text){
   .al-fulog .fbtn{cursor:pointer;font-size:12.5px}.al-fulog .fu-add{font-size:12.5px}.al-fulog .fu-close{font-size:12.5px;background:#1c3a5e;border-color:#1c3a5e;color:#fff}
   .al-fulog .fu-reopen{border:1px solid #d5dde3;background:#fff;border-radius:6px;padding:3px 10px;font:inherit;font-size:12.5px;cursor:pointer}
   .al-fulog .ok{color:#2e7d4f;font-weight:800}
+  .al-fulog .e.pend{border:2px dashed #d97a2b;background:#fff6ea}
+  .al-fulog .fu-ship{border:1px solid #d5dde3;background:#fff;border-radius:6px;padding:3px 10px;font:inherit;font-size:12.5px;cursor:pointer}
+  .al-fulog .fu-ship.ok{background:#1c3a5e;border-color:#1c3a5e;color:#fff;font-weight:700}
   .al-fulog .edh{margin:2px 0 4px;font-size:12.5px;color:#8a4b12}.al-fulog .edh b{font-size:13px}
   .al-fulog .fxm{border:0;background:#c0392b;color:#fff;border-radius:50%;width:18px;height:18px;font-size:11px;line-height:18px;padding:0;cursor:pointer;margin-left:-14px;margin-top:-6px}`;document.head.appendChild(fuLogCss);
   /* 存回主系統：填單自動存檔、同步缺失紀錄、更新船舶平台清單、主系統畫面重畫 */
@@ -1696,6 +1703,9 @@ async function applyDocxImport(text){
       if(!f||!confirm(`移除附件「${f.name||"附件"}」？`))return;m.files.splice(+xm.dataset.k,1);m.editedAt=Date.now();m.editedBy=myEditorName()||"";
       try{const App=o.pa.P.eval("App");const d=(App.air||[]).find(y=>y.id===o.pa.A.editId);const def=d&&(App.defs||[]).find(y=>String(y.id)===String(o.row.pushedDefId));if(def&&Array.isArray(def.photosAfter)&&f.url)def.photosAfter=def.photosAfter.filter(p=>!(p&&p.url===f.url));}catch(er){}
       fuMainSave(o.pa,o.row);paint();return;}
+    const sb=e.target.closest(".al-fulog .fu-ship");if(sb){const i=+sb.dataset.fi,o=fuRowOf(i);if(!o)return;
+      try{o.pa.A._fuShipAct("f",o.row.id,sb.dataset.e,sb.dataset.a==="1");}catch(er){notify("⚠ 採用失敗："+er.message,"err");}
+      setTimeout(paint,150);return;}
     const b=e.target.closest(".al-fulog .fu-add,.al-fulog .fu-close,.al-fulog .fu-reopen");if(!b)return;
     const i=+b.dataset.fi,o=fuRowOf(i);if(!o){notify("⚠ 請從主系統「② 對外回覆」打開這一頁才能寫追蹤說明","err");return;}
     const fu=o.row.followUp;

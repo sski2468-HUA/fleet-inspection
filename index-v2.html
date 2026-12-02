@@ -15309,6 +15309,10 @@ const Todo={
       const mgrOfShip=code=>{const s=(typeof SHIPINFO!=="undefined")?SHIPINFO.find(x=>x.code===code):null;return s?String(s.mgr||"").trim():"";};
       const overdueIC=(App.inspCtrl||[]).map(d=>InspCtrl.computeRow(d)).filter(r=>r.status==="逾期")
         .filter(r=>{const m=mgrOfShip(r.ship),o=String(r.owner||"").trim();return (!m&&!o)||m===meM||o===meM;}).length;
+      /* 2026-12-02 船上補傳了 Follow Up 證據、等海技採用 → 待辦；點了打開那筆填單的 ② 對外回覆、捲到那條缺失 */
+      try{if(typeof Air!=="undefined"&&Air._fuShipPendList)Air._fuShipPendList().forEach(o=>items.push({icon:"🚢",
+        text:`船上補傳 Follow Up 證據：${o.d.ship} ${o.d.date} 缺失#${o.i+1}（CODE ${o.df.code||"-"}）${o.n} 筆待採用`,
+        action:()=>goToTab("air",()=>{if(Air._fuGoReply)Air._fuGoReply(o.d.id,o.i);})}));}catch(e){}
       if(overdueIC>0)items.push({icon:"🔔",text:`檢查排程：您負責的船有 ${overdueIC} 項檢查已逾期`,
         action:()=>goToTab("inspctrl",()=>{InspCtrl.quickStatus="逾期";InspCtrl.render();})});
     }
@@ -49819,7 +49823,7 @@ html[data-fz] .ncref-side{max-height:calc((100vh - 40px) / var(--fz))}
     try{const rows=await Cloud.api("app_db?select=k,payload&k=like.fu_ship_*")||[];const m={};
       rows.forEach(r=>{const it=r.payload&&r.payload.items;if(it)Object.keys(it).forEach(k=>{m[k]=(m[k]||[]).concat(it[k]||[]);});});
       const ch=JSON.stringify(m)!==JSON.stringify(SHIPEV);SHIPEV=m;
-      if(ch){try{if(document.querySelector("#air-followup-page")&&$("#air-followup-page").style.display!=="none")Air.renderFollowUpList();}catch(e){}
+      if(ch){try{if(typeof Todo!=="undefined"&&Todo.refreshBadge)Todo.refreshBadge();if(typeof Home!=="undefined"&&Home.render&&document.querySelector("#tab-home.show"))Home.render();}catch(e){}try{if(document.querySelector("#air-followup-page")&&$("#air-followup-page").style.display!=="none")Air.renderFollowUpList();}catch(e){}
         try{if(Air.replyId!=null&&document.querySelector(".fuev")){const d=(App.air||[]).find(x=>x.id===Air.replyId);if(d)Air.renderReplyDefects(d);}}catch(e){}
         try{if(Air.editId!=null&&document.querySelector("#air-form-page .fuev"))Air.renderDefectRows();}catch(e){}}
     }catch(e){console.warn("fu ship ev",e);}
@@ -49830,6 +49834,9 @@ html[data-fz] .ncref-side{max-height:calc((100vh - 40px) / var(--fz))}
     return L.filter(e=>e&&e.id&&!done.has(String(e.id)));
   }
   function pendingCount(){let n=0;(App.air||[]).forEach(d=>(d.defects||[]).forEach((df,i)=>{if(df&&df.followUp&&df.followUp.on)n+=shipPending(d,i,df.followUp).length;}));return n;}
+  /* 2026-12-02 給待辦、② 對外回覆、左邊缺失清單用：船上補傳（待採用） */
+  Air._fuShipPending=function(d,di,fu){return shipPending(d,di,fu||{});};
+  Air._fuShipPendList=function(){const out=[];(App.air||[]).forEach(d=>(d.defects||[]).forEach((df,i)=>{if(df&&df.followUp&&df.followUp.on){const n=shipPending(d,i,df.followUp).length;if(n)out.push({d,i,df,n});}}));return out;};
   Air._fuShipAct=function(kind,id,eid,adopt){
     if(!admin()){toast("⚠ 只有海技管理員／Owner 可以採用");return;}
     const c=ctx(kind,id);if(!c)return;const fu=c.df.followUp;
@@ -50054,7 +50061,8 @@ body.tn #air-form-main.vrail>#air-mainsub-tabs .btn small{font-size:11px;white-s
       const fu=row.followUp||{},on=!!fu.on,cl=fu.status==="closed",open=OPEN.has(row.id);
       let h="";
       if(on){const last=(fu.log||[]).slice(-1)[0];
-        h=`<div class="avfu on${cl?" cl":""}"><div class="l">🔖 <b>Follow Up</b><span class="st">${cl?`已結案 ${day(fu.closedAt)}`:"追蹤中"}</span>${fu.assignee?`追蹤人：${esc(fu.assignee)}`:""}${last?`　最新（${day(last.at)}）：${esc(String(last.note||"（附證據）").slice(0,50))}${String(last.note||"").length>50?"…":""}${(last.files||[]).length?` 📎${last.files.length}`:""}`:"　還沒有追蹤更新"}</div>
+        let sp=0;try{const d=(App.air||[]).find(x=>x.id===Air.editId);sp=Air._fuShipPending?Air._fuShipPending(d,i,fu).length:0;}catch(e){}
+        h=`<div class="avfu on${cl?" cl":""}"><div class="l">${sp?`<span class="sh">🚢 船上補傳 ${sp} 筆待採用</span>　`:""}🔖 <b>Follow Up</b><span class="st">${cl?`已結案 ${day(fu.closedAt)}`:"追蹤中"}</span>${fu.assignee?`追蹤人：${esc(fu.assignee)}`:""}${last?`　最新（${day(last.at)}）：${esc(String(last.note||"（附證據）").slice(0,50))}${String(last.note||"").length>50?"…":""}${(last.files||[]).length?` 📎${last.files.length}`:""}`:"　還沒有追蹤更新"}</div>
           <button type="button" onclick="Air._avFu(${JSON.stringify(row.id).replace(/"/g,"&quot;")})">${open?"收起":"✎ 更新／附證據"}</button></div>`;}
       else if(adm())h=`<div class="avfu"><div class="l" style="color:#8a96a0">未列 Follow Up 追蹤</div><button type="button" onclick="Air._avFu(${JSON.stringify(row.id).replace(/"/g,"&quot;")})">${open?"收起":"＋ 列為 Follow Up"}</button></div>`;
       if(open)h+=`<div class="avfu-box">${Air.renderDefFollowUpBox(row,adm())}</div>`;
@@ -50103,7 +50111,8 @@ body.tn #air-form-main.vrail #air-sub-view .av-nav{display:none!important}
   const vrail=()=>{const m=document.getElementById("air-form-main");return !!(m&&m.classList.contains("vrail"));};
   function statusOf(i,row){
     /* 2026-12-02 有 Follow Up 的一律標 🔖（① ② 都標）；② 對外回覆另外標英文狀態 */
-    const fu=row.followUp,fm=fu&&fu.on?`<span class="s fu" title="Follow Up ${fu.status==="closed"?"已結案":"追蹤中"}">🔖${fu.status==="closed"?"✓":""}</span>`:"";
+    const fu=row.followUp;let fm=fu&&fu.on?`<span class="s fu" title="Follow Up ${fu.status==="closed"?"已結案":"追蹤中"}">🔖${fu.status==="closed"?"✓":""}</span>`:"";
+    try{if(fu&&fu.on&&Air._fuShipPending){const d=(App.air||[]).find(x=>x.id===Air.editId);const n=Air._fuShipPending(d,i,fu).length;if(n)fm+=`<span class="s bad" title="船上補傳 Follow Up 證據 ${n} 筆待採用">🚢${n}</span>`;}}catch(e){}
     let en="";
     if(Air._subCur==="reply2"){const w=RF();try{if(w&&w.arDefStatus){const o=w.arDefStatus().find(x=>x.i===i);if(o){const n=o.n;
           en=n?`<span class="s bad" title="英文未完成 ${n} 格">⚠ ${n}</span>`:`<span class="s ok" title="英文都已完成">✓</span>`;}}}catch(e){}}
