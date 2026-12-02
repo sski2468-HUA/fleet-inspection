@@ -50177,3 +50177,98 @@ body.tn #air-form-main.vrail #air-sub-view .av-nav{display:none!important}
   };
 })();
 </script>
+<script>
+/* 2026-12-02 舊的「缺失明細」完整表單不再從清單／待辦跳進去：
+   Air.goToReply（Follow Up 追蹤清單「查看」、待辦「對外回覆通知」都走這裡）改成打開新版畫面——
+   有 Follow Up 的缺失 → ② 對外回覆並捲到那條缺失的 Follow Up 區；其他 → ② 對外回覆捲到那條缺失；
+   要開通知的，捲到之後再跳出通知視窗。 */
+(function(){
+  if(typeof Air==="undefined"||typeof Air.goToReply!=="function")return;
+  const _old=Air.goToReply;
+  Air.goToReply=function(id,i,openNotify){
+    try{
+      const d=(App.air||[]).find(x=>String(x.id)===String(id));if(!d)return _old.apply(this,arguments);
+      const df=(d.defects||[])[i];
+      if(df&&df.followUp&&df.followUp.on&&!openNotify&&Air._fuGoReply)return Air._fuGoReply(id,i);
+      try{if(typeof SidePeek!=="undefined"&&document.body.classList.contains("sp-on"))SidePeek.close();}catch(e){}
+      const go=()=>{try{Air.openReply2();}catch(e){}
+        const t0=Date.now();const iv=setInterval(()=>{
+          try{const f=document.getElementById("air-reply2-f"),w=f&&f.contentWindow,doc=w&&w.document;
+            const el=doc&&doc.querySelector(`#arList .al-def[data-i="${i}"]`);
+            if(el){clearInterval(iv);el.scrollIntoView({block:"start"});el.style.outline="3px solid #e8842c";setTimeout(()=>el.style.outline="",1800);
+              if(openNotify){Air.replyId=d.id;Air.activeDefectIdx=i;setTimeout(()=>{try{Air.openNotifyPopover();}catch(e){}},300);}}}catch(e){}
+          if(Date.now()-t0>15000)clearInterval(iv);},400);};
+      if(String(Air.editId)!==String(id)){Air.showForm(id);setTimeout(go,700);}else go();
+    }catch(e){console.warn("goToReply",e);return _old.apply(this,arguments);}
+  };
+})();
+</script>
+<style id="fu-inline-css">
+#air-followup-table tr.fu-inl>td{background:#fffaf0!important;padding:4px 14px 14px!important;border-top:0!important}
+#air-followup-table tr.fu-open>td{background:#fff3dc!important}
+#air-followup-table .fu-ref{margin:6px 0 2px;padding:8px 12px;background:#fff;border:1px solid #e3e9ee;border-left:4px solid #1a4c75;border-radius:8px;font-size:13px;line-height:1.6}
+#air-followup-table .fu-ref b{color:#1a4c75;font-size:12px;display:block}
+#air-followup-table .fu-ref .t{white-space:pre-wrap}
+#air-followup-table button.fu-fill{font-weight:800;white-space:nowrap}
+#air-followup-table tr.fu-open button.fu-fill{background:#d97a2b;border-color:#d97a2b;color:#fff}
+@media(max-width:700px){#air-followup-table tr.fu-inl>td{padding:4px 6px 10px!important}}
+</style>
+<script>
+/* ════════ 2026-12-02 Follow Up 追蹤清單：「查看」改「✎ 填寫」，在那一列下面直接展開填寫區（追蹤說明、附證據、採用船上補傳、結案），不跳頁 ════════
+   首頁待辦／上方待辦的 Follow Up、船上補傳，一律跳到這個清單並展開那一筆。 */
+(function(){
+  if(typeof Air==="undefined"||typeof Air.renderFollowUpList!=="function")return;
+  let OPEN=null;
+  const adm=()=>typeof Role!=="undefined"&&Role.isAdmin&&Role.isAdmin();
+  function refHtml(d,i){
+    const df=(d.defects||[])[i]||{},rp=(d.reply&&d.reply.items&&d.reply.items[i])||{};
+    const cn=rp.correctiveCn||df.corrective||"",en=rp.correctiveEn||"";
+    return cn||en?`<div class="fu-ref"><b>矯正措施（參考）</b>${cn?`<div class="t">${esc(cn)}</div>`:""}${en?`<div class="t" style="color:#52606d">${esc(en)}</div>`:""}</div>`:"";
+  }
+  function decorate(){
+    const box=document.getElementById("air-followup-table");if(!box)return;
+    box.querySelectorAll('button[onclick^="Air.goToReply("]').forEach(b=>{
+      const m=/goToReply\((\d+),\s*(\d+)\)/.exec(b.getAttribute("onclick")||"");if(!m)return;
+      const key=m[1]+"_"+m[2];b.removeAttribute("onclick");b.dataset.fuk=key;b.classList.add("fu-fill");
+      b.textContent=OPEN===key?"收起":"✎ 填寫";b.title="在下面直接填寫追蹤說明、附證據、結案";
+      b.onclick=e=>{e.stopPropagation();Air._fuListToggle(key);};
+      const tr=b.closest("tr");if(!tr)return;tr.classList.toggle("fu-open",OPEN===key);
+      if(OPEN===key){
+        const id=+m[1],i=+m[2],d=(App.air||[]).find(x=>x.id===id);if(!d||!d.defects||!d.defects[i])return;
+        Air.replyId=id; /* 追蹤框（kind "r"）靠 replyId 找這筆填單 */
+        const n=tr.children.length||8;
+        tr.insertAdjacentHTML("afterend",`<tr class="fu-inl"><td colspan="${n}">${refHtml(d,i)}${Air.renderFollowUpBox(i,d.defects[i],adm())}</td></tr>`);
+      }
+    });
+  }
+  const _rl=Air.renderFollowUpList;
+  Air.renderFollowUpList=function(){
+    /* 重畫前先記下填寫中的文字，畫完放回去 */
+    const keep={};document.querySelectorAll("#air-followup-table tr.fu-inl textarea[id]").forEach(t=>keep[t.id]=t.value);
+    const r=_rl.apply(this,arguments);try{decorate();Object.keys(keep).forEach(id=>{const t=document.getElementById(id);if(t&&t.closest("tr.fu-inl")&&!SKIP.has(id))t.value=keep[id];});SKIP.clear();}catch(e){console.warn("fu inline",e);}
+    return r;};
+  const SKIP=new Set();
+  Air._fuListToggle=function(key){OPEN=OPEN===key?null:key;Air.renderFollowUpList();
+    if(OPEN)setTimeout(()=>{const tr=document.querySelector(`#air-followup-table button[data-fuk="${OPEN}"]`);const r=tr&&tr.closest("tr");if(r)r.scrollIntoView({block:"start",behavior:"smooth"});},60);};
+  /* 填寫區裡的按鈕（儲存、結案、採用、編輯、刪除…）做完後，重畫清單（最新更新欄、狀態跟著變） */
+  document.addEventListener("click",e=>{
+    const b=e.target.closest("#air-followup-table tr.fu-inl button");if(!b)return;
+    if(/儲存追蹤說明|改善完成|結案|重新開啟|採用|儲存修改|刪除|取消|編輯/.test(b.textContent||"")){
+      if(/儲存追蹤說明|改善完成|結案/.test(b.textContent))SKIP.add("fu-note-r"+(OPEN||"_").split("_")[1]);
+      setTimeout(()=>Air.renderFollowUpList(),350);}
+  },true);
+  document.addEventListener("change",e=>{
+    if(!e.target.closest("#air-followup-table tr.fu-inl")||e.target.type==="file"||e.target.tagName==="TEXTAREA")return;
+    setTimeout(()=>Air.renderFollowUpList(),350);
+  },true);
+  /* 待辦：Follow Up／船上補傳 → 跳到 Follow Up 追蹤清單並展開那一筆 */
+  Air._fuGoList=function(id,i){
+    try{if(typeof SidePeek!=="undefined"&&document.body.classList.contains("sp-on"))SidePeek.close();}catch(e){}
+    const run=()=>{try{Air.showFollowUpList();}catch(e){}OPEN=id+"_"+i;Air.renderFollowUpList();
+      setTimeout(()=>{const b=document.querySelector(`#air-followup-table button[data-fuk="${OPEN}"]`),r=b&&b.closest("tr");if(r){r.scrollIntoView({block:"start"});
+        const ta=document.querySelector("#air-followup-table tr.fu-inl textarea[id^='fu-note']");if(ta)try{ta.focus({preventScroll:true});}catch(e){}}},150);};
+    if(typeof goToTab==="function")goToTab("air",run);else run();
+  };
+  Air._fuGoReply=Air._fuGoList; /* 舊的待辦項目、Follow Up 相關跳轉都改到清單 */
+})();
+</script>
