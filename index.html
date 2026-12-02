@@ -48975,7 +48975,7 @@ function airMergeReports(d,insp){
   insp.reports=Array.isArray(insp.reports)?insp.reports:[];let n=0;
   R.forEach(f=>{if(insp.reports.some(x=>x.url===f.url||(f.path&&x.path===f.path)))return;
     const pm=/\/object\/public\/[^/]+\/(.+)$/.exec(f.url||"");
-    insp.reports.push({name:f.name||"報告.pdf",url:f.url,path:f.path||(pm?decodeURIComponent(pm[1]):""),type:f.type||"application/pdf",size:f.size||0,by:"船上線上填單",at:Date.now()});n++;});
+    insp.reports.push({name:f.name||"報告.pdf",url:f.url,path:f.path||(pm?decodeURIComponent(pm[1]):""),type:f.type||"application/pdf",size:f.size||0,by:f.addedBy||"船上線上填單",at:Date.now()});n++;});
   if(n){insp.updatedAt=Date.now();try{if(typeof Audit!=="undefined")Audit.log("更新","檢查紀錄",`由AIR#${d.id}帶入船上報告 ${n} 個`);}catch(e){}}
   return n;
 }
@@ -50099,7 +50099,8 @@ body.tn #air-form-main.vrail>#air-mainsub-tabs .btn small{font-size:11px;white-s
 #air-sub-view .avfu.on button{background:#d97a2b;border-color:#d97a2b;color:#fff}
 #air-sub-view .avfu-box .fuev{margin-top:6px}
 #air-sub-view .avev{margin-top:8px;padding:7px 10px;border:1px solid #cfe0ee;background:#f3f8fc;border-radius:8px;font-size:12.5px}
-#air-sub-view .avev>b{display:block;color:#1a4c75;margin-bottom:4px}
+#air-sub-view .avev>b{display:flex;align-items:center;gap:10px;color:#1a4c75;margin-bottom:4px}
+#air-sub-view .avevdl{border:1px solid #1a4c75;background:#fff;color:#1a4c75;border-radius:6px;padding:2px 10px;font:inherit;font-size:12px;font-weight:700;cursor:pointer}
 #air-sub-view .avev .g{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:3px}
 #air-sub-view .avev .l{font-weight:700;color:#52606d;min-width:44px}
 #air-sub-view .avev img{width:72px;height:54px;object-fit:cover;border-radius:5px;border:1px solid #c9d5e0;cursor:zoom-in}
@@ -50128,7 +50129,7 @@ body.tn #air-form-main.vrail>#air-mainsub-tabs .btn small{font-size:11px;white-s
         if(B.length||Af.length){const pdf=f=>f.type==="application/pdf"||/\.pdf(\?|#|$)/i.test(f.name||f.url||"");
           const one=f=>pdf(f)?`<a class="pdf" href="${esc(f.url)}" target="_blank" rel="noopener" title="${esc(f.name||"")}">📄 ${esc(f.name||"附件.pdf")}</a>`:`<img src="${esc(f.url)}" alt="${esc(f.name||"")}" title="${esc(f.name||"點一下看大圖")}" loading="lazy" onclick="window.open(this.src,'_blank','noopener')">`;
           const g=(l,L)=>L.length?`<div class="g"><span class="l">${l}</span>${L.map(one).join("")}</div>`:"";
-          h+=`<div class="avev"><b>📎 船上附的證據（${B.length+Af.length}）</b>${g("矯正前",B)}${g("矯正後",Af)}</div>`;}}
+          h+=`<div class="avev"><b>📎 船上附的證據（${B.length+Af.length}）<button type="button" class="avevdl" onclick="Air._avEvDl(${i})">⬇ 下載證據</button></b>${g("矯正前",B)}${g("矯正後",Af)}</div>`;}}
       if(on){const last=(fu.log||[]).slice(-1)[0];
         let sp=0;try{const d=(App.air||[]).find(x=>x.id===Air.editId);sp=Air._fuShipPending?Air._fuShipPending(d,i,fu).length:0;}catch(e){}
         h+=`<div class="avfu on${cl?" cl":""}"><div class="l">${sp?`<span class="sh">🚢 船上補傳 ${sp} 筆待採用</span>　`:""}🔖 <b>Follow Up</b><span class="st">${cl?`已結案 ${day(fu.closedAt)}`:"追蹤中"}</span>${fu.assignee?`追蹤人：${esc(fu.assignee)}`:""}${last?`　最新（${day(last.at)}）：${esc(String(last.note||"（附證據）").slice(0,50))}${String(last.note||"").length>50?"…":""}${(last.files||[]).length?` 📎${last.files.length}`:""}`:"　還沒有追蹤更新"}</div>
@@ -50139,6 +50140,10 @@ body.tn #air-form-main.vrail>#air-mainsub-tabs .btn small{font-size:11px;white-s
       Object.keys(keep).forEach(id=>{if(id===clearId)return;const t=document.getElementById(id);if(t&&t.closest(".avfu-box"))t.value=keep[id];});
     });
   }
+  /* ⬇ 下載船上證據（檔名前加「矯正前_／矯正後_」） */
+  Air._avEvDl=function(i){const row=(Air.defRows||[])[i];if(!row)return;
+    const L=[...(row.photosBefore||[]).filter(f=>f&&f.url).map(f=>({...f,name:"矯正前_"+(f.name||"照片")})),...(row.photosAfter||[]).filter(f=>f&&f.url).map(f=>({...f,name:"矯正後_"+(f.name||"照片")}))];
+    if(Air._fuDlFiles)Air._fuDlFiles(L,0);};
   Air._avFu=function(id){if(OPEN.has(id))OPEN.delete(id);else OPEN.add(id);paint();};
   let clearId=null; /* 新增更新成功後，那一框的輸入文字不要再填回去 */
   {const _al=Air.addDefFollowUpLog;Air.addDefFollowUpLog=function(id){const r0=(Air.defRows||[]).find(x=>x.id===id),n0=r0&&r0.followUp?(r0.followUp.log||[]).length:0;
@@ -50348,5 +50353,185 @@ body.tn #air-form-main.vrail #air-sub-view .av-nav{display:none!important}
     if(typeof goToTab==="function")goToTab("air",run);else run();
   };
   Air._fuGoReply=Air._fuGoList; /* 舊的待辦項目、Follow Up 相關跳轉都改到清單 */
+})();
+</script>
+
+<style id="evdoc-css">
+/* 2026-12-02 船上附的證據 → 下載選單：個別檔案／全部檔案／Word（矯正證據格式）／PDF */
+#evdM{position:fixed;inset:0;z-index:9000;background:rgba(20,40,60,.4);display:flex;align-items:center;justify-content:center;padding:16px}
+#evdM .bx{background:#fff;border-radius:14px;width:min(560px,100%);max-height:90vh;overflow:auto;box-shadow:0 14px 40px rgba(0,0,0,.25)}
+#evdM .hd{display:flex;align-items:center;gap:10px;padding:14px 18px;border-bottom:1px solid #e3e9ee}#evdM .hd b{flex:1;color:#1a4c75;font-size:16px}
+#evdM .hd button{border:0;background:none;font-size:20px;cursor:pointer;color:#5b6a75}
+#evdM .sec{padding:12px 18px;border-bottom:1px solid #eef2f5}#evdM .sec:last-child{border-bottom:0}
+#evdM .sec h4{margin:0 0 8px;font-size:13px;color:#52606d}
+#evdM .f{display:flex;align-items:center;gap:8px;padding:6px 0;border-top:1px dashed #eef2f5}#evdM .f:first-of-type{border-top:0}
+#evdM .f .k{font-size:11.5px;font-weight:800;border-radius:6px;padding:1px 7px;background:#eef4f9;color:#1a4c75;white-space:nowrap}
+#evdM .f .n{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13px}
+#evdM .f img{width:44px;height:34px;object-fit:cover;border-radius:4px;border:1px solid #d5dee6}
+#evdM .btn2{border:1px solid #c9d5e0;background:#fff;border-radius:8px;padding:6px 12px;font:inherit;font-size:13px;font-weight:700;color:#1a4c75;cursor:pointer;white-space:nowrap}
+#evdM .btn2.pri{background:#1a4c75;border-color:#1a4c75;color:#fff}#evdM .btn2.org{background:#d97a2b;border-color:#d97a2b;color:#fff}
+#evdM .row{display:flex;gap:8px;flex-wrap:wrap}
+#evdM .hint{font-size:12px;color:#8195a0;margin-top:6px}
+</style>
+<script>
+(function(){
+  if(typeof Air==="undefined")return;
+  const isPdf=f=>!!f&&(f.type==="application/pdf"||/\.pdf(\?|#|$)/i.test(f.name||"")||/\.pdf(\?|#|$)/i.test(f.url||""));
+  const MON=["January","February","March","April","May","June","July","August","September","October","November","December"];
+  function ctx(i){
+    const row=(Air.defRows||[])[i];const d=(App.air||[]).find(x=>x.id===Air.editId)||{};if(!row)return null;
+    const B=(row.photosBefore||[]).filter(f=>f&&f.url),A=(row.photosAfter||[]).filter(f=>f&&f.url);
+    let ship="";try{ship=String(shipFullLabel(d.ship)||d.ship||"");}catch(e){ship=d.ship||"";}
+    const en=(ship.match(/[A-Za-z].*$/)||[ship])[0].toUpperCase();
+    const ds=String(d.date||"").replace(/\//g,"-"),dt=new Date(ds);
+    const date=isNaN(dt)?String(d.date||""):`${dt.getDate()}-${MON[dt.getMonth()]}-${dt.getFullYear()}`;
+    const it=String(d.itype||"");const pre=/SIRE/i.test(it)?"VIQ":it.split(/[、,\s]/)[0]||"";
+    const ref=`${pre} ${row.code||""}`.trim();
+    return {row,d,B,A,ship:en,date,ref,code:row.code||"",fn:`矯正證據_${d.ship||""}_${row.code||("第"+(i+1)+"條")}`.replace(/[\\/:*?"<>|]/g,"_")};
+  }
+  /* 圖片：抓下來→畫到 canvas→JPEG（避免格式不支援、順便縮到 1600px） */
+  async function toJpeg(url){
+    const r=await fetch(url);if(!r.ok)throw new Error("HTTP "+r.status);const bl=await r.blob();
+    const u=URL.createObjectURL(bl);try{
+      const im=await new Promise((ok,no)=>{const x=new Image();x.onload=()=>ok(x);x.onerror=()=>no(new Error("圖片讀不到"));x.src=u;});
+      const s=Math.min(1,1600/Math.max(im.naturalWidth,im.naturalHeight));const w=Math.round(im.naturalWidth*s),h=Math.round(im.naturalHeight*s);
+      const c=document.createElement("canvas");c.width=w;c.height=h;c.getContext("2d").drawImage(im,0,0,w,h);
+      const b=await new Promise(ok=>c.toBlob(ok,"image/jpeg",.88));return {buf:await b.arrayBuffer(),w,h,data:c.toDataURL("image/jpeg",.88)};
+    }finally{URL.revokeObjectURL(u);}
+  }
+  const xe=s=>String(s==null?"":s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
+  async function makeWord(c){
+    if(typeof JSZip==="undefined"){toast("⚠ Word 模組沒有載入");return;}
+    toast("📄 產生 Word 中…");
+    const tr=await fetch("corrective-evidence-template.docx",{cache:"no-cache"});if(!tr.ok)throw new Error("找不到範本 corrective-evidence-template.docx");
+    const zip=await JSZip.loadAsync(await tr.arrayBuffer());
+    let hd=await zip.file("word/header1.xml").async("string");
+    hd=hd.replace("{{SHIP}}",xe(c.ship)).replace("{{DATE}}",xe(c.date)).replace("{{REF}}",xe(c.ref));zip.file("word/header1.xml",hd);
+    let doc=await zip.file("word/document.xml").async("string"),rels=await zip.file("word/_rels/document.xml.rels").async("string"),ct=await zip.file("[Content_Types].xml").async("string");
+    if(!/Extension="jpg"/.test(ct))ct=ct.replace("<Default Extension=\"xml\"",'<Default Extension="jpg" ContentType="image/jpeg"/><Default Extension="xml"');
+    let n=0;const MAXW=6.9*914400,MAXH=4.1*914400;
+    async function cell(files){
+      const pics=files.filter(f=>!isPdf(f)),pdfs=files.filter(isPdf);let x="";
+      for(const f of pics){try{const im=await toJpeg(f.url);n++;const id="rIdEv"+n;zip.file(`word/media/ev${n}.jpg`,im.buf);
+          rels=rels.replace("</Relationships>",`<Relationship Id="${id}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/ev${n}.jpg"/></Relationships>`);
+          const per=MAXH/Math.max(1,pics.length),sc=Math.min(MAXW/im.w,per/im.h);const cx=Math.round(im.w*sc),cy=Math.round(im.h*sc);
+          x+=`<w:p><w:pPr><w:jc w:val="center"/></w:pPr><w:r><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent cx="${cx}" cy="${cy}"/><wp:docPr id="${900+n}" name="Evidence ${n}"/><a:graphic xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:nvPicPr><pic:cNvPr id="${900+n}" name="ev${n}.jpg"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed="${id}"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="${cx}" cy="${cy}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r></w:p>`;
+        }catch(e){x+=`<w:p><w:pPr><w:jc w:val="center"/></w:pPr><w:r><w:t xml:space="preserve">（照片讀不到：${xe(f.name||"")}）</w:t></w:r></w:p>`;}}
+      pdfs.forEach(f=>{x+=`<w:p><w:pPr><w:jc w:val="center"/></w:pPr><w:r><w:t xml:space="preserve">📄 附件（PDF，請另附）：${xe(f.name||"附件.pdf")}</w:t></w:r></w:p>`;});
+      return x||`<w:p><w:pPr><w:jc w:val="center"/></w:pPr><w:r><w:t>—</w:t></w:r></w:p>`;
+    }
+    /* 範本裡兩個空白大格（jc center 的空段落）依序放：矯正前、矯正後 */
+    const empty=/<w:p [^>]*><w:pPr><w:jc w:val="center"\/><\/w:pPr><\/w:p>/;
+    const xb=await cell(c.B);doc=doc.replace(empty,xb.replace(/\$/g,"$$$$"));
+    const xa=await cell(c.A);doc=doc.replace(empty,xa.replace(/\$/g,"$$$$"));
+    zip.file("word/document.xml",doc);zip.file("word/_rels/document.xml.rels",rels);zip.file("[Content_Types].xml",ct);
+    const out=await zip.generateAsync({type:"blob",mimeType:"application/vnd.openxmlformats-officedocument.wordprocessingml.document"});
+    const a=document.createElement("a");a.href=URL.createObjectURL(out);a.download=c.fn+".docx";document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove();},1500);
+    toast("✓ 已下載 Word："+c.fn+".docx");
+  }
+  async function makePdf(c){
+    const w=window.open("","_blank");if(!w){toast("⚠ 瀏覽器擋下彈出視窗，請允許後再試");return;}
+    w.document.write("<p style='font-family:sans-serif;padding:20px'>產生中…</p>");
+    const box=async files=>{let h="";const pics=files.filter(f=>!isPdf(f));
+      for(const f of pics){try{const im=await toJpeg(f.url);h+=`<img src="${im.data}" style="max-width:100%;max-height:${Math.floor(95/Math.max(1,pics.length))}mm;display:block;margin:2mm auto">`;}catch(e){h+=`<p>（照片讀不到：${xe(f.name||"")}）</p>`;}}
+      files.filter(isPdf).forEach(f=>{h+=`<p style="text-align:center">📄 附件（PDF，請另附）：${xe(f.name||"附件.pdf")}</p>`;});return h||"<p style='text-align:center'>—</p>";};
+    const hb=await box(c.B),ha=await box(c.A);
+    w.document.open();w.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>${xe(c.fn)}</title><style>
+      @page{size:A4;margin:12mm}body{font-family:"Times New Roman","DFKai-SB","標楷體",serif;color:#000;margin:0}
+      h1{text-align:center;font-family:"標楷體","DFKai-SB",serif;font-weight:400;font-size:20pt;color:#555;margin:0}h2{text-align:center;font-weight:400;font-size:20pt;color:#555;margin:0 0 4mm}
+      .meta{display:flex;justify-content:space-between;font-family:Calibri,Arial,sans-serif;font-size:9pt;color:#555;font-weight:700;margin-bottom:2mm}
+      table{width:100%;border-collapse:collapse}td{border:1px solid #000;padding:2mm 3mm;vertical-align:top}
+      .lb{font-family:Calibri,Arial,sans-serif;font-size:10.5pt}.lb b{font-family:"標楷體","DFKai-SB",serif}.ph{height:110mm;text-align:center;vertical-align:middle}
+      </style></head><body><h1>矯正證據</h1><h2>Corrective Evidence</h2>
+      <div class="meta"><span>Ship's Name: ${xe(c.ship)}</span><span>Date：${xe(c.date)}</span><span>Ref No.：${xe(c.ref)}</span></div>
+      <table><tr><td class="lb"><b>改善前照片</b><br>Photo before correction ：</td></tr><tr><td class="ph">${hb}</td></tr>
+      <tr><td class="lb"><b>改善後照片</b><br>Photo after correction ：</td></tr><tr><td class="ph">${ha}</td></tr></table>
+      <script>window.onload=()=>setTimeout(()=>print(),300)<\/script></body></html>`);w.document.close();
+  }
+  function dlOne(f,name){
+    const go=async()=>{try{const r=await fetch(f.url);if(!r.ok)throw 0;const b=await r.blob();const a=document.createElement("a");a.href=URL.createObjectURL(b);a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove();},1500);}catch(e){window.open(f.url,"_blank","noopener");}};go();
+  }
+  const extOf=f=>{const m=String(f.name||f.url||"").match(/\.([a-z0-9]{2,5})(?:[?#]|$)/i);return m?m[1]:(isPdf(f)?"pdf":"jpg");};
+  const nm=(k,f)=>{let n=String(f.name||"").trim()||(isPdf(f)?"附件.pdf":"照片.jpg");if(!/\.[a-z0-9]{2,5}$/i.test(n))n+="."+extOf(f);return k+"_"+n;};
+  let CUR=null;
+  Air._evMenu=function(i){
+    const c=ctx(i);if(!c||!(c.B.length+c.A.length)){toast("這條缺失沒有船上附的證據");return;}CUR=c;
+    const L=[...c.B.map(f=>["矯正前",f]),...c.A.map(f=>["矯正後",f])];
+    let m=document.getElementById("evdM");if(m)m.remove();m=document.createElement("div");m.id="evdM";
+    m.innerHTML=`<div class="bx" role="dialog" aria-label="下載證據"><div class="hd"><b>⬇ 下載證據　<span style="font-weight:400;font-size:13px;color:#52606d">${xe(c.ref)}・${xe(c.ship)}</span></b><button type="button" data-x title="關閉">✕</button></div>
+      <div class="sec"><h4>整理成「矯正證據」格式（改善前／改善後照片）</h4><div class="row"><button type="button" class="btn2 pri" data-w>📄 下載 Word</button><button type="button" class="btn2 org" data-p>🖨 PDF（列印另存）</button></div>
+        <div class="hint">Ship's Name、Date（檢查日期）、Ref No. 自動帶入；照片放進對應格子。PDF 附件無法放進格子，會列出檔名，請另外附上。</div></div>
+      <div class="sec"><h4>個別檔案（${L.length}）</h4>${L.map(([k,f],j)=>`<div class="f"><span class="k">${k}</span>${isPdf(f)?"📄":`<img src="${xe(f.url)}" alt="">`}<span class="n" title="${xe(f.name||"")}">${xe(f.name||(isPdf(f)?"附件.pdf":"照片"))}</span><button type="button" class="btn2" data-o="${j}">⬇ 下載</button></div>`).join("")}
+        <div class="row" style="margin-top:8px"><button type="button" class="btn2" data-all>⬇ 全部檔案逐一下載</button></div></div></div>`;
+    document.body.appendChild(m);
+    m.addEventListener("click",async e=>{
+      if(e.target===m||e.target.closest("[data-x]")){m.remove();return;}
+      const o=e.target.closest("[data-o]");if(o){const [k,f]=L[+o.dataset.o];dlOne(f,nm(k,f));return;}
+      if(e.target.closest("[data-all]")){Air._fuDlFiles?Air._fuDlFiles(L.map(([k,f])=>({...f,name:nm(k,f)})),0):L.forEach(([k,f],j)=>setTimeout(()=>dlOne(f,nm(k,f)),j*400));return;}
+      const w=e.target.closest("[data-w]");if(w){w.disabled=true;try{await makeWord(CUR);}catch(x){toast("⚠ Word 產生失敗："+x.message);}w.disabled=false;return;}
+      if(e.target.closest("[data-p]")){try{await makePdf(CUR);}catch(x){toast("⚠ PDF 產生失敗："+x.message);}}
+    });
+  };
+  Air._avEvDl=Air._evMenu; /* ① 填單內容的「⬇ 下載證據」改開這個選單 */
+})();
+</script>
+
+<style id="avrep-css">
+/* 2026-12-02 ① 填單內容「基本資料」：顯示檢查報告（船上上傳＋海技補上傳），可上傳完整報告；轉入時同步到檢查紀錄 */
+#air-sub-view .avrep{margin-top:10px;padding:8px 12px;border:1px solid #cfe0ee;background:#f3f8fc;border-radius:8px;font-size:13px;display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+#air-sub-view .avrep>b{color:#1a4c75;white-space:nowrap}
+#air-sub-view .avrep a.f{display:inline-flex;align-items:center;gap:4px;padding:3px 9px;border:1px solid #c9d5e0;border-radius:6px;background:#fff;color:#1a4c75;text-decoration:none;max-width:340px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#air-sub-view .avrep .by{font-size:11px;color:#8195a0;margin-left:2px}
+#air-sub-view .avrep .x{border:0;background:none;color:#b03a2e;cursor:pointer;font-size:14px;padding:0 2px}
+#air-sub-view .avrep label.up{border:1px solid #1a4c75;background:#fff;color:#1a4c75;border-radius:6px;padding:3px 10px;font-weight:700;cursor:pointer;white-space:nowrap}
+#air-sub-view .avrep .sy{font-size:11.5px;color:#52606d}
+</style>
+<script>
+(function(){
+  if(typeof Air==="undefined"||typeof airReportsOf!=="function")return;
+  const adm=()=>{try{return typeof Role!=="undefined"&&Role.isAdmin&&Role.isAdmin();}catch(e){return false;}};
+  const isAdded=f=>!!(f&&f.addedBy);
+  let upN=0;
+  function paint(){
+    const box=document.getElementById("air-sub-view");if(!box)return;const sec=box.querySelector(".av-sec");if(!sec)return;
+    const d=(App.air||[]).find(x=>x.id===Air.editId);if(!d)return;
+    const old=sec.querySelector(".avrep");if(old)old.remove();
+    const R=airReportsOf(d);const insp=d.pushedInspId!=null?(App.insp||[]).find(x=>x.id===d.pushedInspId):null;
+    const inInsp=f=>insp&&(insp.reports||[]).some(x=>x.url===f.url||(f.path&&x.path===f.path));
+    const h=`<div class="avrep"><b>📎 檢查報告（${R.length}）</b>
+      ${R.map((f,i)=>`<a class="f" href="${esc(f.url)}" target="_blank" rel="noopener" title="${esc(f.name||"")}">📄 ${esc(f.name||"報告.pdf")}<span class="by">${isAdded(f)?"海技上傳":"船上上傳"}${insp?(inInsp(f)?"・已在檢查紀錄":"・尚未同步"):""}</span></a>${isAdded(f)&&adm()?`<button type="button" class="x" title="移除這份報告" onclick="Air._repDel(${i})">×</button>`:""}`).join("")||`<span class="hint">船上沒有上傳報告</span>`}
+      ${adm()?`<label class="up">${upN?"上傳中…":"＋ 上傳完整檢查報告"}<input type="file" accept="application/pdf,.pdf,image/*,.doc,.docx" multiple style="display:none" onchange="Air._repAdd(this)"></label>`:""}
+      <span class="sy">${insp?"已轉入檢查紀錄：新上傳的會自動同步到那筆檢查紀錄的「⬇ 報告」":"轉入檢查紀錄時會一起帶過去"}</span></div>`;
+    sec.insertAdjacentHTML("beforeend",h);
+  }
+  function syncInsp(d){
+    try{if(d.pushedInspId==null)return 0;const n=airMergeReports(d);if(n){App.saveAll();try{Cloud.flushNow();}catch(e){}}return n;}catch(e){console.warn("rep sync",e);return 0;}
+  }
+  Air._repAdd=async function(inp){
+    if(!adm()){toast("⚠ 只有海技管理員／Owner 可以上傳");return;}
+    const files=[...(inp.files||[])];inp.value="";const d=(App.air||[]).find(x=>x.id===Air.editId);if(!d||!files.length)return;
+    if(typeof Cloud==="undefined"||!Cloud.cfg||!Cloud.cfg.url){toast("⚠ 需要連上雲端才能上傳");return;}
+    let who="";try{who=(Role.name&&Role.name())||"";}catch(e){}
+    for(const f of files){upN++;paint();
+      try{if(f.size>20*1048576)throw new Error(`超過 20MB（${(f.size/1048576).toFixed(1)}MB）`);
+        toast(`「${f.name}」上傳中…`);const p=await RefDl.uploadFile.call({FILE_MAX:20*1048576},f);
+        d.reports=Array.isArray(d.reports)?d.reports:[];
+        if(!d.reports.some(x=>x.url===p.url||(p.path&&x.path===p.path)))d.reports.push(Object.assign({},p,{addedBy:who,at:Date.now()}));
+        d.updatedAt=Date.now();App.saveAll();try{Cloud.flushNow();}catch(e){}
+        const n=syncInsp(d);
+        try{if(typeof Audit!=="undefined")Audit.log("更新","AIR",`AIR#${d.id} 上傳檢查報告「${f.name}」${n?"，已同步到檢查紀錄 #"+d.pushedInspId:""}`);}catch(e){}
+        toast(`✓「${f.name}」已上傳${n?"，並同步到檢查紀錄":""}`);
+      }catch(e){toast(`⚠「${f.name}」沒有上傳：${e.message||e}`,true);}
+      finally{upN--;paint();}}
+  };
+  Air._repDel=function(i){
+    const d=(App.air||[]).find(x=>x.id===Air.editId);if(!d)return;const R=airReportsOf(d),f=R[i];if(!f||!isAdded(f))return;
+    if(!confirm(`移除「${f.name||"報告"}」？\n（只從這筆填單移除；已同步到檢查紀錄的，請到檢查紀錄的「⬇ 報告」移除）`))return;
+    d.reports=(d.reports||[]).filter(x=>x!==f);d.updatedAt=Date.now();App.saveAll();try{Cloud.flushNow();}catch(e){}paint();toast("✓ 已移除");
+  };
+  const _rv=Air.renderView;Air.renderView=function(){const r=_rv.apply(this,arguments);try{paint();}catch(e){console.warn("avrep",e);}return r;};
+  /* 轉入檢查紀錄／缺失紀錄後：報告一律同步到對應的檢查紀錄（含之後補上傳的） */
+  ["pushToInsp","pushDefRowsToDefs","pushAllFromRecord"].forEach(fn=>{const o=Air[fn];if(typeof o!=="function")return;
+    Air[fn]=async function(){const r=await o.apply(this,arguments);try{const d=(App.air||[]).find(x=>x.id===this.editId);if(d)syncInsp(d);paint();}catch(e){}return r;};});
 })();
 </script>
