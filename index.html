@@ -48216,7 +48216,7 @@ body.mob #a2-card td.c9,body.mob #a2-card td.c5,body.mob #a2-card td.c8{display:
       html:`<div class="dv-kv"><span>填報</span><div>${esc(o)||"—"}</div><span>缺失／正評</span><div>${nDef(d)} 條缺失、${+d.npos||0} 則正評</div>${d.inspector?`<span>檢查員</span><div>${esc(d.inspector)}</div>`:""}</div>
         <div class="dv-sec">處理進度・下一步</div><div class="a2-chk">${S.map((x,i)=>`<span class="o ${x[1]?"ok":"todo"}">${x[1]?"✓":"!"}</span><span>${esc(x[0])}</span>${x[1]?`<span class="done">已完成</span>`:x[2]||x[4]?`<span class="bts">${x[2]?`<button type="button" onclick="window._a2S[${i}][2]()">${x[3]}</button>`:""}${x[4]?`<button type="button" class="gh" title="這筆的缺失不需要分享給船隊自查，標記後不再列入「還沒分享自查」" onclick="window._a2S[${i}][4]()">不需要</button>`:""}</span>`:`<span class="hint">—</span>`}`).join("")}</div>
         ${(()=>{const R=typeof airReportsOf==="function"?airReportsOf(d):[];return R.length?`<div class="dv-sec">📎 船上上傳的報告（${R.length}）</div><div>${R.map(f=>`<div class="a2-dl"><a href="${esc(f.url)}" target="_blank" rel="noopener">📄 ${esc(f.name||"報告.pdf")}</a></div>`).join("")}<div class="hint">轉入檢查紀錄時，會一起放進那筆檢查紀錄的「⬇ 報告」</div></div>`:"";})()}
-        ${defs.length?`<div class="dv-sec">缺失清單（${nDef(d)}）</div><div>${defs.map(x=>`<div class="a2-dl" style="white-space:pre-line"><b>${esc(x.code||"—")}</b>${esc(String(x.detail||x.actual||""))}${fuDefNote(x)}</div>`).join("")}${nDef(d)>defs.length?`<div class="hint">…還有 ${nDef(d)-defs.length} 條，請開啟編輯看全部</div>`:""}</div>`:""}`,
+        ${defs.length?`<div class="dv-sec">缺失清單（${nDef(d)}）</div><div>${defs.map(x=>`<div class="a2-dl" style="white-space:pre-line"><b>${esc(x.code||"—")}</b>${esc(String(x.detail||x.actual||""))}${(()=>{const n=(x.photosBefore||[]).filter(f=>f&&f.url).length,m=(x.photosAfter||[]).filter(f=>f&&f.url).length;return n+m?`<div style="margin-top:3px;font-size:12px;color:#1a4c75">📎 船上附證據：矯正前 ${n}・矯正後 ${m}（開啟編輯可看）</div>`:"";})()}${fuDefNote(x)}</div>`).join("")}${nDef(d)>defs.length?`<div class="hint">…還有 ${nDef(d)-defs.length} 條，請開啟編輯看全部</div>`:""}</div>`:""}`,
       foot:`<button class="btn primary" type="button" onclick="Air._a2open('${esc(String(id))}')">✎ 開啟編輯</button>${nDef(d)?`<button class="btn" type="button" onclick="Air.goToExternalReply(${id},0)">🌐 對外回覆</button>`:""}${canShare()&&nDef(d)?`<button class="btn" type="button" onclick="Air.openShareCheckWizard(${id})">📤 分享自查</button>`:""}<button class="btn" type="button" onclick="Air._a2menu('${esc(String(id))}',this)">⋯</button>`});
   }
   Air._a2open=id=>{closePeek();const d=(App.air||[]).find(x=>String(x.id)===String(id));if(d)Air.showForm(d.id);};
@@ -49912,6 +49912,9 @@ html[data-fz] .ncref-side{max-height:calc((100vh - 40px) / var(--fz))}
       const fu=df&&df.followUp;if(!fu||!fu.on)return;
       (ships[d.ship]=ships[d.ship]||[]).push({k:`${d.id}_${i}`,q:[].concat(d.importedFromQueueId||[],d.mergedQueueIds||[]).map(String),date:normDateSlash(d.date)||"",itype:d.itype||"",place:d.place||"",code:df.code||"",
         detail:String(df.detail||df.actual||"").slice(0,600),status:fu.status==="closed"?"closed":"open",closedAt:fu.closedAt||0,
+        /* 2026-12-02 船上 Follow Up 頁顯示對外回覆的矯正措施（本船自己的回覆） */
+        corrCn:String(((d.reply&&d.reply.items&&d.reply.items[i])||{}).correctiveCn||df.corrective||"").slice(0,1500),
+        corrEn:String(((d.reply&&d.reply.items&&d.reply.items[i])||{}).correctiveEn||"").slice(0,1500),
         log:(fu.log||[]).map(l=>({at:l.at,note:l.note||"",src:l.src||"shore",sid:l.sid||undefined,files:(l.files||[]).filter(f=>f&&f.url).map(f=>({name:f.name||"",url:f.url,type:f.type||""}))}))});
     }));
     try{await Cloud.api("app_db?on_conflict=k",{method:"POST",headers:Object.assign(Cloud.hdr(),{"Prefer":"resolution=merge-duplicates"}),
@@ -50095,6 +50098,12 @@ body.tn #air-form-main.vrail>#air-mainsub-tabs .btn small{font-size:11px;white-s
 #air-sub-view .avfu button{border:1px solid #c9d5e0;background:#fff;border-radius:7px;padding:4px 11px;font:inherit;font-size:12.5px;font-weight:700;color:#1a4c75;cursor:pointer;white-space:nowrap}
 #air-sub-view .avfu.on button{background:#d97a2b;border-color:#d97a2b;color:#fff}
 #air-sub-view .avfu-box .fuev{margin-top:6px}
+#air-sub-view .avev{margin-top:8px;padding:7px 10px;border:1px solid #cfe0ee;background:#f3f8fc;border-radius:8px;font-size:12.5px}
+#air-sub-view .avev>b{display:block;color:#1a4c75;margin-bottom:4px}
+#air-sub-view .avev .g{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:3px}
+#air-sub-view .avev .l{font-weight:700;color:#52606d;min-width:44px}
+#air-sub-view .avev img{width:72px;height:54px;object-fit:cover;border-radius:5px;border:1px solid #c9d5e0;cursor:zoom-in}
+#air-sub-view .avev a.pdf{display:inline-block;padding:3px 8px;border:1px solid #c9d5e0;border-radius:6px;background:#fff;color:#1a4c75;text-decoration:none;max-width:260px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 </style>
 <script>
 /* ════════ 2026-12-02 ① 填單內容（新版缺失列表）每條缺失下方加 Follow Up 列 ════════
@@ -50111,14 +50120,20 @@ body.tn #air-form-main.vrail>#air-mainsub-tabs .btn small{font-size:11px;white-s
     rows.forEach((row,i)=>{
       const el=document.getElementById("av-def-"+i);if(!el)return;const mid=el.children[1];if(!mid)return;
       const keep={};mid.querySelectorAll(".avfu-box textarea").forEach(t=>{if(t.id)keep[t.id]=t.value;});
-      mid.querySelectorAll(".avfu,.avfu-box").forEach(x=>x.remove());
+      mid.querySelectorAll(".avfu,.avfu-box,.avev").forEach(x=>x.remove());
       const fu=row.followUp||{},on=!!fu.on,cl=fu.status==="closed",open=OPEN.has(row.id);
       let h="";
+      /* 2026-12-02 船上線上填單附的證據（矯正前／後照片、PDF）直接列在每條缺失下面 */
+      {const B=(row.photosBefore||[]).filter(f=>f&&f.url),Af=(row.photosAfter||[]).filter(f=>f&&f.url);
+        if(B.length||Af.length){const pdf=f=>f.type==="application/pdf"||/\.pdf(\?|#|$)/i.test(f.name||f.url||"");
+          const one=f=>pdf(f)?`<a class="pdf" href="${esc(f.url)}" target="_blank" rel="noopener" title="${esc(f.name||"")}">📄 ${esc(f.name||"附件.pdf")}</a>`:`<img src="${esc(f.url)}" alt="${esc(f.name||"")}" title="${esc(f.name||"點一下看大圖")}" loading="lazy" onclick="window.open(this.src,'_blank','noopener')">`;
+          const g=(l,L)=>L.length?`<div class="g"><span class="l">${l}</span>${L.map(one).join("")}</div>`:"";
+          h+=`<div class="avev"><b>📎 船上附的證據（${B.length+Af.length}）</b>${g("矯正前",B)}${g("矯正後",Af)}</div>`;}}
       if(on){const last=(fu.log||[]).slice(-1)[0];
         let sp=0;try{const d=(App.air||[]).find(x=>x.id===Air.editId);sp=Air._fuShipPending?Air._fuShipPending(d,i,fu).length:0;}catch(e){}
-        h=`<div class="avfu on${cl?" cl":""}"><div class="l">${sp?`<span class="sh">🚢 船上補傳 ${sp} 筆待採用</span>　`:""}🔖 <b>Follow Up</b><span class="st">${cl?`已結案 ${day(fu.closedAt)}`:"追蹤中"}</span>${fu.assignee?`追蹤人：${esc(fu.assignee)}`:""}${last?`　最新（${day(last.at)}）：${esc(String(last.note||"（附證據）").slice(0,50))}${String(last.note||"").length>50?"…":""}${(last.files||[]).length?` 📎${last.files.length}`:""}`:"　還沒有追蹤更新"}</div>
+        h+=`<div class="avfu on${cl?" cl":""}"><div class="l">${sp?`<span class="sh">🚢 船上補傳 ${sp} 筆待採用</span>　`:""}🔖 <b>Follow Up</b><span class="st">${cl?`已結案 ${day(fu.closedAt)}`:"追蹤中"}</span>${fu.assignee?`追蹤人：${esc(fu.assignee)}`:""}${last?`　最新（${day(last.at)}）：${esc(String(last.note||"（附證據）").slice(0,50))}${String(last.note||"").length>50?"…":""}${(last.files||[]).length?` 📎${last.files.length}`:""}`:"　還沒有追蹤更新"}</div>
           <button type="button" onclick="Air._avFu(${JSON.stringify(row.id).replace(/"/g,"&quot;")})">${open?"收起":"✎ 更新／附證據"}</button></div>`;}
-      else if(adm())h=`<div class="avfu"><div class="l" style="color:#8a96a0">未列 Follow Up 追蹤</div><button type="button" onclick="Air._avFu(${JSON.stringify(row.id).replace(/"/g,"&quot;")})">${open?"收起":"＋ 列為 Follow Up"}</button></div>`;
+      else if(adm())h+=`<div class="avfu"><div class="l" style="color:#8a96a0">未列 Follow Up 追蹤</div><button type="button" onclick="Air._avFu(${JSON.stringify(row.id).replace(/"/g,"&quot;")})">${open?"收起":"＋ 列為 Follow Up"}</button></div>`;
       if(open)h+=`<div class="avfu-box">${Air.renderDefFollowUpBox(row,adm())}</div>`;
       if(h)mid.insertAdjacentHTML("beforeend",h);
       Object.keys(keep).forEach(id=>{if(id===clearId)return;const t=document.getElementById(id);if(t&&t.closest(".avfu-box"))t.value=keep[id];});

@@ -1217,14 +1217,33 @@ async function restoreHistoryVersion(origIdx){
   scheduleAutoSave();
   notify("✓ 已還原，記得檢查內容後再送出","ok2");
 }
+/* 2026-12-02 送出時跳出「送出中…」畫面（含進度），避免以為當機 */
+function busyShow(msg,sub){
+  let o=document.getElementById("arBusy");
+  if(!o){o=document.createElement("div");o.id="arBusy";
+    o.innerHTML=`<style>#arBusy{position:fixed;inset:0;z-index:99999;background:rgba(20,40,60,.38);display:flex;align-items:center;justify-content:center;padding:16px}
+#arBusy .bx{background:#fff;border-radius:14px;padding:22px 28px;min-width:260px;max-width:92vw;text-align:center;box-shadow:0 12px 40px rgba(0,0,0,.25)}
+#arBusy .sp{width:38px;height:38px;border:4px solid #dfe6ec;border-top-color:#1a4c75;border-radius:50%;margin:0 auto 12px;animation:arspin .8s linear infinite}
+#arBusy .m{font-size:16px;font-weight:800;color:#1a4c75}#arBusy .s{font-size:13px;color:#52606d;margin-top:4px}
+#arBusy .pg{height:6px;background:#e7edf3;border-radius:3px;margin-top:12px;overflow:hidden}#arBusy .pg i{display:block;height:100%;width:0;background:#d97a2b;transition:width .25s}
+@keyframes arspin{to{transform:rotate(360deg)}}@media(prefers-reduced-motion:reduce){#arBusy .sp{animation-duration:2.4s}}</style>
+<div class="bx" role="status" aria-live="polite"><div class="sp"></div><div class="m"></div><div class="s"></div><div class="pg"><i></i></div></div>`;
+    document.body.appendChild(o);}
+  o.style.display="flex";o.querySelector(".m").textContent=msg||"處理中…";o.querySelector(".s").textContent=sub||"請稍候，不要關閉視窗";
+}
+function busyProg(p){const i=document.querySelector("#arBusy .pg i");if(i)i.style.width=Math.round(Math.max(0,Math.min(1,p))*100)+"%";}
+function busyHide(){const o=document.getElementById("arBusy");if(o)o.style.display="none";}
 async function submitAll(){
   const btn=document.getElementById("submitAllBtn");
   if(btn)btn.disabled=true;
+  busyShow("💾 儲存中…","先存好目前的內容");busyProg(0);
+  try{
   await flushAutoSave();
   const name=getConfirmerValue()||"（未填寫）";
   const now=new Date().toISOString();
-  let ok=0, fail=0;
+  let ok=0, fail=0, n=allDrafts.length, k=0;
   for(const row of allDrafts){
+    k++;busyShow("🌐 送出中…",`第 ${k} / ${n} 條缺失，請稍候，不要關閉視窗`);busyProg((k-1)/n);
     // 2026-11-17 送出前讀雲端最新的內容與版本紀錄，接在最新的後面，不會蓋掉別人剛留下的紀錄
     try{const fr=await api(`${TABLE}?id=eq.${row.id}&select=items,history,confirm_count`);if(fr&&fr[0]){row.items=fr[0].items;row.history=fr[0].history;row.confirm_count=fr[0].confirm_count;}}catch(e){}
     const items=row.items&&row.items.length?row.items:[{}];
@@ -1250,9 +1269,10 @@ async function submitAll(){
       ok++;
     }catch(e){ fail++; console.warn("submitAll failed for defect_idx="+row.defect_idx, e); }
   }
-  notify(fail?`已送出 ${ok} 條，${fail} 條失敗，請檢查後重試`:`✓ 全部 ${ok} 條缺失已送出，記得跟對方說一聲`, fail?"err":"ok2");
+  busyProg(1);busyShow("🔄 重新整理中…","已送出，正在讀回最新內容");
   await loadDraft();
-  if(btn)btn.disabled=false;
+  notify(fail?`已送出 ${ok} 條，${fail} 條失敗，請檢查後重試`:`✓ 全部 ${ok} 條缺失已送出，記得跟對方說一聲`, fail?"err":"ok2");
+  }finally{busyHide();if(btn)btn.disabled=false;}
 }
 
 /* ════════ Word 匯出／匯入（整筆記錄，含全部缺失）：跟正式系統「對外回覆編輯」用同一套
@@ -1487,6 +1507,12 @@ async function applyDocxImport(text){
   .al-det{white-space:pre-wrap;line-height:1.6;font-size:var(--arfs,14px)}
   .al-ship{background:#f4f7fa;border-radius:8px;padding:6px 12px;margin-top:8px;font-size:13px;color:#3d4f5c;line-height:1.6}
   .al-ship summary{cursor:pointer;font-weight:700;color:#2f6690}.al-ship div{white-space:pre-wrap;margin-top:4px}
+  .al-ev{margin-top:8px;padding:7px 10px;border:1px solid #cfe0ee;background:#f3f8fc;border-radius:8px;font-size:12.5px}
+  .al-ev>b{display:block;color:#1a4c75;margin-bottom:4px}
+  .al-ev .g{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:3px}
+  .al-ev .l{font-weight:700;color:#52606d;min-width:44px}
+  .al-ev img{width:72px;height:54px;object-fit:cover;border-radius:5px;border:1px solid #c9d5e0;cursor:zoom-in}
+  .al-ev a.pdf{display:inline-block;padding:3px 8px;border:1px solid #c9d5e0;border-radius:6px;background:#fff;color:#1a4c75;text-decoration:none;max-width:260px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .al-kv{display:grid;grid-template-columns:118px minmax(0,1fr);gap:0 14px;margin-top:10px}
   .al-kv>.k{color:#5d6f7c;font-size:12.5px;font-weight:700;padding:9px 0 6px;border-top:1px dashed #e3e9ee;line-height:1.35}
   .al-kv>.v{border-top:1px dashed #e3e9ee;padding:7px 0 6px;display:grid;grid-template-columns:minmax(0,1fr);gap:4px}
@@ -1559,7 +1585,7 @@ async function applyDocxImport(text){
       return `<div class="al-def ${ed?"editing":""}" data-i="${i}">
       <div class="al-no"><b>#${i+1}</b>${(()=>{const pa=PA(),row=pa&&(pa.A.defRows||[])[i],fu=row&&row.followUp;const on=fu&&(!it.followAt||(fu.setAt||0)>(+it.followAt||0))?!!fu.on:!!it.followOn;
           return on?`<span class="al-fubad${fu&&fu.status==="closed"?" cl":""}" title="Follow Up 追蹤">🔖 Follow Up${fu&&fu.status==="closed"?" ✓":""}</span>`:"";})()}${(()=>{const n=enPend(it);return n?`<span class="al-enbad" title="有 ${n} 格中文已填、英文還沒填">⚠ 英文未完成 ${n}</span>`:"";})()}${ed?`<small>CODE ${cell(i,"code","m",dm.code)}</small>`:dm.code?`<small>CODE ${esc(dm.code)}</small>`:""}</div>
-      <div><div class="al-det">${ed?cell(i,"detail","m",dm.detail):esc(dm.detail||"")}</div>
+      <div><div class="al-det">${ed?cell(i,"detail","m",dm.detail):esc(dm.detail||"")}</div>${shipEvHtml(i,dm)}
         <details class="al-ship"${ed?" open":""}><summary>🚢 船上填寫內容${ed?"（可直接修改，會同步到填單內容）":"（參考）"}</summary>${SHIPF.map(([k,l])=>`<div><b>${l}：</b>${ed?cell(i,k,"m",dm[k]):esc(dm[k]||"（未填）")}</div>`).join("")}</details>
         <div class="al-kv">${F.map(([k,z,e])=>`<div class="k">${z}${e?`<br><span style="font-weight:400">${e}</span>`:""}</div><div class="v"><div class="al-lg"><i>中文</i>${cell(i,k,"cn",it[k+"Cn"])}</div><div class="al-lg"><i>EN</i><div>${cell(i,k,"en",it[k+"En"])}${enSt(i,k,it)}</div></div></div>${k==="corrective"?fuRow(i,it):""}`).join("")}</div></div>
       <div class="al-ops"><button type="button" class="al-eb" data-i="${i}">${ed?"✓ 完成":"✎ 編輯"}</button><span class="al-tip">點任一格修改</span></div></div>`;}).join("");
@@ -1678,6 +1704,15 @@ async function applyDocxImport(text){
     try{const App=P.eval("App");const d=(App.air||[]).find(x=>x.id===A.editId);if(d&&A._fuSyncDef&&A._fuSyncDef(d,row))App.saveAll();}catch(e){console.warn("fu sync",e);}
     try{if(A._fuPublish)A._fuPublish();}catch(e){}
     try{A.renderDefectRows();}catch(e){}
+  }
+  /* 2026-12-02 船上線上填單時附的證據（矯正前／矯正後照片、PDF）直接顯示在每條缺失下面 */
+  function shipEvHtml(i,dm){
+    let row=null;try{const pa=PA();row=pa&&(pa.A.defRows||[])[i];}catch(e){}
+    const B=((row&&row.photosBefore)||dm.photosBefore||[]).filter(f=>f&&f.url),Af=((row&&row.photosAfter)||dm.photosAfter||[]).filter(f=>f&&f.url);
+    if(!B.length&&!Af.length)return "";
+    const one=f=>isPdfF(f)?`<a class="pdf" href="${esc(f.url)}" target="_blank" rel="noopener" title="${esc(f.name||"")}">📄 ${esc(f.name||"附件.pdf")}</a>`:`<img src="${esc(f.url)}" alt="${esc(f.name||"")}" title="${esc(f.name||"點一下看大圖")}" loading="lazy" onclick="window.open(this.src,'_blank','noopener')">`;
+    const grp=(l,L)=>L.length?`<div class="g"><span class="l">${l}</span>${L.map(one).join("")}</div>`:"";
+    return `<div class="al-ev"><b>📎 船上附的證據（${B.length+Af.length}）</b>${grp("矯正前",B)}${grp("矯正後",Af)}</div>`;
   }
   function fuRowOf(i){const pa=PA();if(!pa)return null;const row=(pa.A.defRows||[])[i];if(!row)return null;
     if(!row.followUp)row.followUp={on:false,assignee:"",status:"open",log:[],closedAt:0};if(!Array.isArray(row.followUp.log))row.followUp.log=[];return {pa,row};}
