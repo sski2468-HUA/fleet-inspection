@@ -6584,5 +6584,66 @@ body.iarv-drg,body.iarv-drg *{cursor:col-resize!important;user-select:none!impor
 })();
 </script>
 
+<style id="ia-undo-css">
+#iaUndo{white-space:nowrap}#iaUndo:disabled{opacity:.45;cursor:not-allowed}
+#iaUndo b{display:inline-block;margin-left:3px;padding:0 6px;border-radius:9px;background:#e6edf3;color:#1c3a5e;font-size:11px}
+</style>
+<script>
+/* ════════ 2026-12-02 新增／編輯檢查登錄單：↶ 復原（上一步）════════
+   每次修改前先記下整張單（cur）的內容：打字（離開那一格才算一步）、下拉選單、按鈕（結案方式、風險、刪除列、快速新增…）。
+   按「↶ 復原」或 Ctrl+Z（不在打字時）就還原上一步並重畫畫面；自動存檔照常會把復原後的內容存起來。
+   打開另一張單就清空。照片上傳完成這類非同步的變動不在範圍內。 */
+(function(){
+  const fp=document.getElementById("formPage");if(!fp)return;
+  let ST=[],pre=null,typing=null,key=null;
+  const MAX=40;
+  const kOf=()=>cur?String(cur.id||"new"):"";
+  function snap(){try{if(!cur)return null;collect();return JSON.stringify(cur);}catch(e){return null;}}
+  function push(s){if(!s)return;if(key!==kOf()){ST=[];key=kOf();}if(ST.length&&ST[ST.length-1]===s)return;ST.push(s);if(ST.length>MAX)ST.shift();paint();}
+  function paint(){
+    let b=document.getElementById("iaUndo");
+    if(!b){const sd=fp.querySelector('button[onclick="cancelForm()"]');if(!sd)return;b=document.createElement("button");b.type="button";b.className="btn sm";b.id="iaUndo";b.onclick=()=>undo();sd.parentNode.insertBefore(b,sd);}
+    const n=key===kOf()?ST.length:0;b.disabled=!n;b.innerHTML=`↶ 復原${n?`<b>${n}</b>`:""}`;b.title=n?`回到上一步（還可以復原 ${n} 步）；也可以按 Ctrl+Z`:"目前沒有可以復原的修改";
+  }
+  function redraw(){
+    $("#fShipSel").innerHTML='<option value="">— 請選擇船舶 —</option>'+SHIPS.map(s=>`<option value="${esc(s.code)}" ${cur.ship===s.code?"selected":""}>${esc(s.label)}</option>`).join("");
+    inspSel=inspList(cur);renderInspBox();
+    $("#fDateFrom").value=cur.dateFrom||"";$("#fDateTo").value=cur.dateTo||"";$("#fPsn").value=cur.psn||"";
+    $("#fMaster").value=cur.master||"";$("#fCo").value=cur.co||"";$("#fCe").value=cur.ce||"";$("#f2e").value=cur.e2||"";
+    $("#fOverall").value=cur.overall||"";$("#fTop4Cap").value=(cur.top4&&cur.top4.cap)||"";
+    renderTypes();renderTop4();renderCrew("good");renderCrew("poor");renderBest();renderDefs();renderSugg();renderDownloadTab();updateCounts();
+    try{renderSecTabs();}catch(e){}if(secTab==="fm06")try{renderFm06();}catch(e){}
+  }
+  function undo(){
+    if(key!==kOf()){ST=[];key=kOf();}
+    const s=ST.pop();if(!s){toast("沒有可以復原的修改");paint();return;}
+    const y=window.scrollY,ae=document.activeElement;if(ae&&ae.blur)ae.blur();typing=null;
+    cur=JSON.parse(s);
+    try{redraw();}catch(e){console.warn("undo redraw",e);}
+    window.scrollTo(0,y);pre=null;paint();toast("↶ 已復原上一步");
+  }
+  window.iaUndo=undo;
+  const isText=el=>el&&((el.tagName==="INPUT"&&!/^(checkbox|radio|file|button|submit)$/i.test(el.type))||el.tagName==="TEXTAREA"||el.tagName==="SELECT"||el.isContentEditable);
+  fp.addEventListener("focusin",e=>{if(fp.style.display==="none")return;if(isText(e.target)){typing=e.target;pre=snap();}},true);
+  fp.addEventListener("focusout",e=>{if(typing&&e.target===typing){const s=snap();if(pre&&s&&s!==pre)push(pre);typing=null;pre=null;}},true);
+  fp.addEventListener("change",e=>{if(e.target.tagName!=="SELECT"&&!/^(date|month)$/i.test(e.target.type||""))return;const b=pre;setTimeout(()=>{const a=snap();if(b&&a&&a!==b){push(b);pre=a;}},0);},true);
+  fp.addEventListener("click",e=>{
+    if(e.target.closest("#iaUndo")||isText(e.target))return;
+    if(!e.target.closest("button,[onclick],label,input[type=checkbox],input[type=radio],.chip,.seg"))return;
+    const b=snap();if(!b)return;let done=false;
+    const chk=()=>{if(done)return;const a=snap();if(a&&a!==b){push(b);done=true;}};
+    setTimeout(chk,0);setTimeout(chk,700);
+  },true);
+  document.addEventListener("keydown",e=>{
+    if(!(e.ctrlKey||e.metaKey)||e.shiftKey||e.altKey||(e.key!=="z"&&e.key!=="Z"))return;
+    if(fp.style.display==="none"||isText(e.target))return;
+    if(!(key===kOf()&&ST.length))return;e.preventDefault();undo();
+  });
+  /* 打開另一張單（新增／編輯）就清空 */
+  const _of=window.openForm;if(typeof _of==="function")window.openForm=function(){const r=_of.apply(this,arguments);ST=[];key=kOf();pre=null;typing=null;paint();return r;};
+  setTimeout(paint,500);
+})();
+</script>
+
 </body>
 </html>

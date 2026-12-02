@@ -116,6 +116,13 @@ body.ar-edit .wrap{padding-bottom:0}
 .ar-grid .c textarea:focus{outline:2px solid var(--signal);outline-offset:-2px;background:#fffdf8}
 .ar-grid .c.ship textarea{color:#33495a}
 .ar-grid .na{padding:8px 10px;color:#a3b1bc;font-size:12px}
+.ar-grid{grid-template-rows:auto minmax(0,1fr) minmax(0,1fr) minmax(max-content,1fr) minmax(0,1fr) minmax(0,1fr)}
+.fu-ctl{margin-top:8px;padding:6px 7px;border:1px dashed #d9c39a;border-radius:7px;background:#fffaf0;font-weight:700;font-size:12px;color:#8a4b12}
+.fu-ctl.on{border-style:solid;border-color:#e0a54f;background:#fff3dc}
+.fu-ctl label{display:flex;align-items:center;gap:4px;cursor:pointer}
+.fu-ctl .fu-by{margin-top:5px;display:flex;flex-direction:column;gap:2px}
+.fu-ctl .fu-by span{font-weight:400;font-size:11px;color:#6b7c8c}
+.fu-ctl .fu-by input{width:100%;box-sizing:border-box;padding:3px 6px;font-size:12.5px;border:1px solid #d5dde3;border-radius:5px;font-weight:400}
 html.side header{display:none}html.side .wrap{padding-top:8px}
 html.side .ar-grid{grid-template-columns:130px minmax(0,1fr) minmax(0,1fr)}html.side .ar-grid .ship{display:none}
 html.side.showship .ar-grid{grid-template-columns:130px minmax(0,.85fr) minmax(0,1fr) minmax(0,1fr)}html.side.showship .ar-grid .c.ship{display:flex}html.side.showship .ar-grid .h.ship{display:block}
@@ -854,7 +861,7 @@ function renderStage(){
     [REPLY_FIELDS[3],"corrective","矯正措施","Corrective Action"],[REPLY_FIELDS[2],"rootCause","根本原因","Root Cause"],[REPLY_FIELDS[4],"preventive","預防措施","Preventive Measures"]];
   const html=`<div class="ar-grid" id="arGrid">
       <div class="h">欄位</div><div class="h ship">🚢 船上填寫（可在此微調）</div><div class="h cn">🏖 岸上對外回覆　中文</div><div class="h en">🏖 岸上對外回覆　English</div>
-      ${ROWS.map(([f,mk,t1,t2],i)=>`<div class="lb" data-r="${i}">${esc(t1)}<small>${esc(t2)}</small></div>
+      ${ROWS.map(([f,mk,t1,t2],i)=>`<div class="lb" data-r="${i}">${esc(t1)}<small>${esc(t2)}</small>${mk==="corrective"?fuCtlHtml():""}</div>
         <div class="c ship" data-r="${i}">${mk?`<textarea data-meta-k="${mk}" placeholder="（船上沒填）">${esc(dm[mk]||"")}</textarea>`:`<div class="na">（船上沒有這一欄）</div>`}</div>
         <div class="c" data-r="${i}"><textarea data-k="${f.key}" data-lang="cn" placeholder="中文">${esc(replyData[f.key].cn)}</textarea></div>
         <div class="c" data-r="${i}"><textarea data-k="${f.key}" data-lang="en" placeholder="English">${esc(replyData[f.key].en)}</textarea></div>`).join("")}
@@ -862,7 +869,7 @@ function renderStage(){
   wrap.innerHTML=html;
   const g=document.getElementById("arGrid");
   g.addEventListener("focusin",e=>{const c=e.target.closest("[data-r]");if(!c||innerWidth<=700||document.documentElement.classList.contains("side"))return;const r=+c.dataset.r;
-    g.style.gridTemplateRows="auto "+ROWS.map((_,i)=>i===r?"minmax(0,2.4fr)":"minmax(0,.7fr)").join(" ");});
+    g.style.gridTemplateRows="auto "+ROWS.map((_,i)=>(i===2?"minmax(max-content,":"minmax(0,")+(i===r?"2.4fr)":".7fr)")).join(" ");}); /* 第 3 列（矯正措施）至少容得下 Follow Up 勾選框 */
   g.addEventListener("focusout",()=>setTimeout(()=>{if(!g.contains(document.activeElement))g.style.gridTemplateRows="";},60));
   arFit();
   // 船上參考欄位這裡改成可編輯，但只會更新這份「對外回覆草稿」自己的 defectMeta 快照，
@@ -880,6 +887,30 @@ function renderStage(){
       scheduleAutoSave();
     });
   });
+  fuBind();
+}
+/* ════════ 2026-12-01 矯正措施下方：這條缺失需要 Follow Up 追蹤、由誰追蹤（預設＝該船海技經管人）
+   存在對外回覆草稿 items[0].followOn／followBy／followAt；主系統讀到較新的設定就套用到填單的 Follow Up。 ════════ */
+let FU_MGR="",FU_MGR_SHIP=null;
+async function fuLoadMgr(){
+  const code=draftRow&&draftRow.ship;if(!code||FU_MGR_SHIP===code)return;FU_MGR_SHIP=code;
+  try{const r=await api(`sync_ships?select=payload&id=eq.${encodeURIComponent(code)}`);const p=r&&r[0]&&r[0].payload;FU_MGR=(p&&p.mgr)||"";}catch(e){FU_MGR="";}
+  const inp=document.getElementById("fuBy");if(inp){inp.placeholder=FU_MGR||"追蹤人";const it=fuIt();if(it.followOn&&!it.followBy&&FU_MGR){inp.value=FU_MGR;fuSet(true,FU_MGR);}}
+}
+function fuIt(){if(!draftRow)return {};if(!draftRow.items||!draftRow.items[0])draftRow.items=[{}];return draftRow.items[0];}
+function fuCtlHtml(){
+  const it=fuIt(),on=!!it.followOn;
+  return `<div class="fu-ctl${on?" on":""}" id="fuCtl"><label><input type="checkbox" id="fuOn" ${on?"checked":""}> 🔖 需要 Follow Up</label>
+    <div class="fu-by" ${on?"":'style="display:none"'}><span>追蹤人</span><input type="text" id="fuBy" value="${esc(it.followBy||"")}" placeholder="${esc(FU_MGR||"追蹤人")}"></div></div>`;
+}
+function fuSet(on,by){const it=fuIt();it.followOn=!!on;it.followBy=by||"";it.followAt=Date.now();scheduleAutoSave();}
+function fuBind(){
+  const cb=document.getElementById("fuOn"),inp=document.getElementById("fuBy");if(!cb)return;
+  cb.addEventListener("change",()=>{const box=document.getElementById("fuCtl");box.classList.toggle("on",cb.checked);box.querySelector(".fu-by").style.display=cb.checked?"":"none";
+    if(cb.checked&&!inp.value.trim()&&FU_MGR)inp.value=FU_MGR;fuSet(cb.checked,inp.value.trim());});
+  inp.addEventListener("change",()=>fuSet(cb.checked,inp.value.trim()));
+  ["mousedown","click","focusin"].forEach(ev=>document.getElementById("fuCtl").addEventListener(ev,e=>e.stopPropagation()));
+  fuLoadMgr();
 }
 
 /* ════════ AI 翻譯小幫手（跟正式系統同一套提示詞格式，方便互通）════════ */
@@ -1508,8 +1539,9 @@ async function applyDocxImport(text){
   /* 送出：先檢查確認人、空白格，再走原本的 submitAll（每條缺失記一次確認、版本紀錄） */
   async function arListSend(){
     if(!getConfirmerValue()){notify("⚠ 請先選擇確認人，再送出","err");const s=document.getElementById("confirmerSelect");if(s)s.focus();return;}
-    let miss=0;allDrafts.forEach(r=>{const it=itemOf(r);F.forEach(([k])=>{if(!String(it[k+"Cn"]||"").trim())miss++;if(!String(it[k+"En"]||"").trim())miss++;});});
-    if(!confirm(miss?`還有 ${miss} 格空白，對方會看到空白。\n確定要送出全部 ${allDrafts.length} 條缺失的對外回覆？`:`確定送出全部 ${allDrafts.length} 條缺失的對外回覆？\n（送出後仍可再修改、再送出一次）`))return;
+    let miss=0,enMiss=0;allDrafts.forEach(r=>{const it=itemOf(r),w=it.noEn||{};F.forEach(([k])=>{if(!String(it[k+"Cn"]||"").trim())miss++;else if(!String(it[k+"En"]||"").trim()&&!w[k])enMiss++;});});
+    if(!confirm((enMiss?`⚠ 有 ${enMiss} 格中文已填、英文還沒填（英文未完成）。\n`:"")+(miss?`還有 ${miss} 格中文空白，對方會看到空白。\n`:"")+(enMiss||miss?`確定要送出`:`確定送出`)+(enMiss||miss?`全部 ${allDrafts.length} 條缺失的對外回覆？`:`全部 ${allDrafts.length} 條缺失的對外回覆？\n（送出後仍可再修改、再送出一次）`)))return;
+    if(false&&!confirm(miss?`還有 ${miss} 格空白，對方會看到空白。\n確定要送出全部 ${allDrafts.length} 條缺失的對外回覆？`:`確定送出全部 ${allDrafts.length} 條缺失的對外回覆？\n（送出後仍可再修改、再送出一次）`))return;
     const s=document.getElementById("alSend");if(s){s.disabled=true;s.textContent="送出中…";}
     try{await submitAll();}finally{if(s){s.disabled=false;s.textContent="🌐 送出";}paint();}
   }
@@ -1525,13 +1557,100 @@ async function applyDocxImport(text){
     if(!allDrafts.length){box.innerHTML="";return;}
     box.innerHTML=allDrafts.map(r=>{const it=itemOf(r),dm=it._defectMeta||{},i=r.defect_idx,ed=open.has(i);
       return `<div class="al-def ${ed?"editing":""}" data-i="${i}">
-      <div class="al-no"><b>#${i+1}</b>${ed?`<small>CODE ${cell(i,"code","m",dm.code)}</small>`:dm.code?`<small>CODE ${esc(dm.code)}</small>`:""}</div>
+      <div class="al-no"><b>#${i+1}</b>${(()=>{const n=enPend(it);return n?`<span class="al-enbad" title="有 ${n} 格中文已填、英文還沒填">⚠ 英文未完成 ${n}</span>`:"";})()}${ed?`<small>CODE ${cell(i,"code","m",dm.code)}</small>`:dm.code?`<small>CODE ${esc(dm.code)}</small>`:""}</div>
       <div><div class="al-det">${ed?cell(i,"detail","m",dm.detail):esc(dm.detail||"")}</div>
         <details class="al-ship"${ed?" open":""}><summary>🚢 船上填寫內容${ed?"（可直接修改，會同步到填單內容）":"（參考）"}</summary>${SHIPF.map(([k,l])=>`<div><b>${l}：</b>${ed?cell(i,k,"m",dm[k]):esc(dm[k]||"（未填）")}</div>`).join("")}</details>
-        <div class="al-kv">${F.map(([k,z,e])=>`<div class="k">${z}${e?`<br><span style="font-weight:400">${e}</span>`:""}</div><div class="v"><div class="al-lg"><i>中文</i>${cell(i,k,"cn",it[k+"Cn"])}</div><div class="al-lg"><i>EN</i>${cell(i,k,"en",it[k+"En"])}</div></div>`).join("")}</div></div>
+        <div class="al-kv">${F.map(([k,z,e])=>`<div class="k">${z}${e?`<br><span style="font-weight:400">${e}</span>`:""}</div><div class="v"><div class="al-lg"><i>中文</i>${cell(i,k,"cn",it[k+"Cn"])}</div><div class="al-lg"><i>EN</i><div>${cell(i,k,"en",it[k+"En"])}${enSt(i,k,it)}</div></div></div>${k==="corrective"?fuRow(i,it):""}`).join("")}</div></div>
       <div class="al-ops"><button type="button" class="al-eb" data-i="${i}">${ed?"✓ 完成":"✎ 編輯"}</button><span class="al-tip">點任一格修改</span></div></div>`;}).join("");
   }
   window.arListPaint=paint;
+  /* 2026-12-02 中文已填、英文沒填 → 顯示「⚠ 英文未完成」，直到填了英文，或有人按「不需填寫英文」（存 items[0].noEn[欄位]=true）才算完成 */
+  const enCss=document.createElement("style");enCss.textContent=`
+  .al-enbad{display:block;margin-top:4px;font-size:11px;font-weight:800;color:#b3261e;background:#fdecea;border-radius:6px;padding:1px 6px;width:max-content;max-width:80px;white-space:normal}
+  .al-enst{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:3px 0 2px 8px;font-size:12px}
+  .al-enst .bad{color:#b3261e;font-weight:800}.al-enst .ok{color:#2e7d4f;font-weight:700}
+  .al-enst button{border:1px solid #d5dde3;background:#fff;border-radius:6px;padding:2px 9px;font:inherit;font-size:12px;cursor:pointer;color:#1c3a5e}
+  .al-enst button:hover{background:#f1f5f8}
+  #alNav .enp{display:inline-block;margin-left:5px;padding:0 6px;border-radius:8px;background:#fdecea;color:#b3261e;font-size:11px}
+  #alNav .eno{margin-left:4px;color:#2e7d4f}`;document.head.appendChild(enCss);
+  const EN_EMPTY=v=>{const s=String(v||"").trim();return !s||/^\(?\s*(not yet provided|to be filled|n\/?a)\s*\)?\.?$/i.test(s);}; // 「(Not yet provided)」這類佔位字也算沒填
+  function enNeed(it,k){return String(it[k+"Cn"]||"").trim()&&EN_EMPTY(it[k+"En"]);}
+  function enPend(it){it=it||{};const w=it.noEn||{};return F.filter(([k])=>enNeed(it,k)&&!w[k]).length;}
+  window.arEnPend=enPend;
+  function enSt(i,k,it){
+    if(!enNeed(it,k))return "";const w=(it.noEn||{})[k];
+    return w?`<div class="al-enst"><span class="ok">✓ 不需填寫英文</span><button type="button" class="al-noen" data-i="${i}" data-k="${k}" data-v="0">↩ 改回需要英文</button></div>`
+      :`<div class="al-enst"><span class="bad">⚠ 英文未完成</span><button type="button" class="al-noen" data-i="${i}" data-k="${k}" data-v="1" title="這一格不需要英文（例如對方只看中文），按了就算完成">不需填寫英文</button></div>`;
+  }
+  function saveNoEn(idx,k,val,quiet){
+    busy++;Q=Q.then(async()=>{
+      for(let n=0;saving&&n<150;n++)await wait(100);
+      if(!draftRow||draftRow.defect_idx!==idx)await switchDefect(idx);
+      if(!draftRow||draftRow.defect_idx!==idx)throw new Error("找不到這條缺失");
+      const it=fuIt();const w=Object.assign({},it.noEn||{});if(val)w[k]=true;else delete w[k];it.noEn=w;
+      await flushAutoSave();
+    }).catch(e=>{try{notify("⚠ 存檔失敗："+e.message,"err");}catch(_){}}).then(()=>{busy--;paint();if(!quiet)try{notify(val?"✓ 已標記這格不需填寫英文":"已改回需要英文","ok2");}catch(_){}});
+  }
+  document.addEventListener("click",e=>{
+    const b=e.target.closest("#arList .al-noen");if(!b)return;e.stopPropagation();
+    const i=+b.dataset.i,k=b.dataset.k,v=b.dataset.v==="1";
+    const r=allDrafts.find(x=>x.defect_idx===i),it=r?itemOf(r):{};
+    UNDO.push({noen:true,idx:i,k,old:!!(it.noEn||{})[k]});if(UNDO.length>100)UNDO.shift();undoBtn();
+    saveNoEn(i,k,v);
+  },true);
+  /* 2026-12-01 每條缺失的矯正措施下面：🔖 需要 Follow Up＋追蹤人（預設該船海技經管人），勾了就存，不用先按 ✎ 編輯 */
+  const fuCss=document.createElement("style");fuCss.textContent=`
+  .al-fu{grid-column:1/-1;display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:2px 0 8px;padding:7px 12px;border:1.5px dashed #d9c39a;border-radius:8px;background:#fffaf0;font-size:13px}
+  .al-fu.on{border-style:solid;border-color:#e0a54f;background:#fff3dc}
+  .al-fu label{display:flex!important;flex-direction:row!important;align-items:center;gap:6px;font-weight:800;color:#8a4b12;cursor:pointer;white-space:nowrap;margin:0}
+  .al-fu input[type=checkbox]{width:16px!important;height:16px;margin:0!important;flex:none}
+  .al-fu .by{display:flex;align-items:center;gap:6px;color:#6b7c8c}
+  .al-fu .by input{padding:4px 8px;border:1px solid #d5dde3;border-radius:6px;font:inherit;font-size:13px;width:150px}
+  .al-fu .hint{color:#8a96a0;font-size:12px}`;document.head.appendChild(fuCss);
+  function fuRow(i,it){const on=!!it.followOn;
+    return `<div class="al-fu${on?" on":""}" data-fi="${i}"><label><input type="checkbox" class="fu-on" ${on?"checked":""}> 🔖 需要 Follow Up 追蹤</label>
+      <span class="by" ${on?"":'style="display:none"'}>追蹤人 <input type="text" class="fu-by" value="${esc(it.followBy||"")}" placeholder="${esc(FU_MGR||"追蹤人姓名")}"></span>
+      <span class="hint">${on?"主系統會把這條列入 Follow Up 追蹤清單":"勾選後，主系統會把這條列入 Follow Up 追蹤"}</span></div>`;}
+  function saveFu(idx,on,by,quiet){
+    busy++;Q=Q.then(async()=>{
+      for(let n=0;saving&&n<150;n++)await wait(100);
+      if(!draftRow||draftRow.defect_idx!==idx)await switchDefect(idx);
+      if(!draftRow||draftRow.defect_idx!==idx)throw new Error("找不到這條缺失");
+      const it=fuIt();it.followOn=!!on;it.followBy=by||"";it.followAt=Date.now();
+      await flushAutoSave();
+    }).catch(e=>{try{notify("⚠ 存檔失敗："+e.message,"err");}catch(_){}}).then(()=>{busy--;paint();if(!quiet)try{notify(on?"✓ 已標記需要 Follow Up":"已取消 Follow Up","ok2");}catch(_){}});
+  }
+  /* 2026-12-02 ↶ 復原（上一步）：每格改完都記下舊內容，按「↶ 復原」或 Ctrl+Z（不在打字時）一步一步改回去，照樣合併存檔 */
+  const UNDO=[];
+  const FLBL={code:"CODE",detail:"缺失詳情",actual:"實際情況",opComment:"Initial Operator Comment",immediateCause:"直接原因",corrective:"矯正措施",rootCause:"根本原因",preventive:"預防措施"};
+  function undoBtn(){
+    let b=document.getElementById("alUndo");
+    if(!b){const a=document.getElementById("alAll");if(!a)return;b=document.createElement("button");b.type="button";b.className="btn";b.id="alUndo";b.onclick=()=>undo();a.parentNode.insertBefore(b,a);
+      const st=document.createElement("style");st.textContent="#alUndo{white-space:nowrap}#alUndo:disabled{opacity:.45;cursor:not-allowed}#alUndo b{display:inline-block;margin-left:3px;padding:0 6px;border-radius:9px;background:#e6edf3;color:#1c3a5e;font-size:11px}";document.head.appendChild(st);}
+    b.disabled=!UNDO.length;b.innerHTML=`↶ 復原${UNDO.length?`<b>${UNDO.length}</b>`:""}`;b.title=UNDO.length?`回到上一步（還可以復原 ${UNDO.length} 步）；也可以按 Ctrl+Z`:"目前沒有可以復原的修改";
+  }
+  function undo(){
+    const s=UNDO.pop();undoBtn();if(!s){notify("沒有可以復原的修改","ok2");return;}
+    if(s.fu){saveFu(s.idx,s.on,s.by,true);}
+    else if(s.noen){saveNoEn(s.idx,s.k,s.old,true);}
+    else saveCell(s.idx,s.k,s.lang,s.old);
+    try{notify(`↶ 已復原：#${s.idx+1} ${s.fu?"Follow Up":s.noen?"不需填寫英文（"+(FLBL[s.k]||s.k)+"）":(FLBL[s.k]||s.k)+(s.lang==="cn"?"（中文）":s.lang==="en"?"（English）":"（船上版本）")}`,"ok2");}catch(e){}
+    setTimeout(()=>{const el=document.querySelector(`#arList .al-def[data-i="${s.idx}"]`);if(el){el.scrollIntoView({block:"center",behavior:"smooth"});el.style.outline="3px solid #e8842c";setTimeout(()=>el.style.outline="",1400);}},300);
+  }
+  document.addEventListener("keydown",e=>{
+    if(!(e.ctrlKey||e.metaKey)||e.shiftKey||e.altKey||(e.key!=="z"&&e.key!=="Z"))return;
+    const t=e.target;if(t&&(t.tagName==="INPUT"||t.tagName==="TEXTAREA"||t.tagName==="SELECT"||t.isContentEditable))return;
+    if(!UNDO.length)return;e.preventDefault();undo();
+  });
+  setTimeout(undoBtn,800);
+  document.addEventListener("change",e=>{
+    const row=e.target.closest("#arList .al-fu");if(!row)return;
+    const i=+row.dataset.fi,cb=row.querySelector(".fu-on"),inp=row.querySelector(".fu-by");
+    {const r=allDrafts.find(x=>x.defect_idx===i),it=r?itemOf(r):{};UNDO.push({fu:true,idx:i,on:!!it.followOn,by:it.followBy||""});if(UNDO.length>100)UNDO.shift();undoBtn();}
+    if(e.target===cb){row.classList.toggle("on",cb.checked);row.querySelector(".by").style.display=cb.checked?"":"none";if(cb.checked&&!inp.value.trim()&&FU_MGR)inp.value=FU_MGR;}
+    saveFu(i,cb.checked,inp.value.trim());
+  });
+  setTimeout(()=>{try{fuLoadMgr().then(()=>{if(!document.querySelector("#arList .al-f.active"))paint();});}catch(e){}},1500);
   /* 2026-11-25 缺失跳轉列（同 ① 填單內容）：#1 · CODE x.x.x，點一下捲到那條缺失；捲動時黏在工具列下面 */
   const NAVC=["#1c3a5e","#1f6b4a","#a0631f","#6a3b8f","#a33a3a"];
   function navPaint(box){
@@ -1542,7 +1661,7 @@ async function applyDocxImport(text){
         #alNav button{border:1.5px solid;background:#fff;border-radius:8px;padding:5px 12px;font-weight:800;font-size:13px;cursor:pointer;font-family:inherit}
         #alNav button:hover{background:#f6f8fb}#alNav:empty{display:none}
         #arList .al-def{scroll-margin-top:calc(var(--arbar-h,0px) + var(--alnav-h,0px) + 6px)}`;document.head.appendChild(st);}
-    const h=allDrafts.length>1?allDrafts.map((r,k)=>{const dm=itemOf(r)._defectMeta||{},c=NAVC[k%5];return `<button type="button" data-j="${r.defect_idx}" style="border-color:${c};color:${c}">#${r.defect_idx+1}${dm.code?" · CODE "+esc(dm.code):""}</button>`;}).join(""):"";
+    const h=allDrafts.length>1?allDrafts.map((r,k)=>{const dm=itemOf(r)._defectMeta||{},c=NAVC[k%5];const pn=enPend(itemOf(r)),anyCn=F.some(([fk])=>String(itemOf(r)[fk+"Cn"]||"").trim());return `<button type="button" data-j="${r.defect_idx}" style="border-color:${c};color:${c}">#${r.defect_idx+1}${dm.code?" · CODE "+esc(dm.code):""}${pn?`<span class="enp" title="英文未完成 ${pn} 格">⚠ ${pn}</span>`:anyCn?`<span class="eno" title="英文都已完成">✓</span>`:""}</button>`;}).join(""):"";
     if(nv._h!==h){nv._h=h;nv.innerHTML=h;}
     const ab=document.querySelector(".ar-bar");const r=document.documentElement.style;
     r.setProperty("--arbar-h",(ab&&getComputedStyle(ab).position==="sticky"?ab.offsetHeight:0)+"px");r.setProperty("--alnav-h",nv.offsetHeight+"px");
@@ -1600,7 +1719,7 @@ async function applyDocxImport(text){
       const fit=()=>{ta.style.height="auto";ta.style.height=ta.scrollHeight+"px";};fit();ta.addEventListener("input",fit);ta.focus();
       ta.addEventListener("keydown",ev=>{if(ev.key==="Escape"){ta.value=old;ta.blur();}});
       ta.addEventListener("blur",()=>{const v=ta.value;f.classList.remove("active");f.textContent=v;f.classList.toggle("empty",!v.trim());
-        if(v!==old){const nt=document.getElementById("autoSaveNote");if(nt)nt.textContent="● 儲存中…";saveCell(idx,k,lang,v);}});
+        if(v!==old){const nt=document.getElementById("autoSaveNote");if(nt)nt.textContent="● 儲存中…";UNDO.push({idx,k,lang,old});if(UNDO.length>100)UNDO.shift();undoBtn();saveCell(idx,k,lang,v);}});
     }
   });
   /* 其他動作（載入、切換、AI 貼上、匯入 Word、還原版本）畫完原本的畫面後，也更新清單 */
@@ -1614,6 +1733,110 @@ async function applyDocxImport(text){
         if(JSON.stringify(it)!==JSON.stringify((r.items&&r.items[0])||{})){r.items=x.items;r._base=_clone(it);ch=true;}});
       if(ch)paint();}catch(e){}
   },20000);
+
+  /* ════════ 2026-12-02 📋 貼上主管回覆（Operator comment Word）════════
+     主管先在 Word 填好「CODE_英文缺失內容／中文說明／Immediate Cause:／Root Cause:／Corrective Action:／Preventive Action:」，
+     整份複製貼上（或直接選 .docx），自動依 CODE 對到每條缺失，把各段帶入對外回覆的格子；
+     有中文字的行放「中文」、全英文的行放「English」。帶入後一樣可以按「↶ 復原」一步步退回。 */
+  const OPC_H=[[/^(?:initial\s+)?operator'?s?\s+comments?\s*[:：]?\s*/i,"opComment"],[/^immediate\s+causes?\s*[:：]?\s*/i,"immediateCause"],[/^root\s+causes?\s*[:：]?\s*/i,"rootCause"],
+    [/^corrective\s+(?:actions?|measures?)\s*[:：]?\s*/i,"corrective"],[/^preventive\s+(?:actions?|measures?)\s*[:：]?\s*/i,"preventive"],
+    [/^初步說明\s*[:：]?\s*/,"opComment"],[/^直接原因\s*[:：]?\s*/,"immediateCause"],[/^根本原因\s*[:：]?\s*/,"rootCause"],[/^(?:矯正措施|改善措施)\s*[:：]?\s*/,"corrective"],[/^預防措施\s*[:：]?\s*/,"preventive"]];
+  const OPC_DEF=/^\s*(\d+(?:\.\d+){1,4})\s*(?:[_＿]|\s+(?=[A-Za-z(]))\s*(.*)$/;
+  const CJK=/[㐀-鿿豈-﫿]/;
+  function opcParse(text){
+    const out=[];let cur=null,fld=null;
+    String(text||"").replace(/\r/g,"").split("\n").forEach(raw=>{
+      const t=raw.replace(/ /g," ").trim();
+      const m=OPC_DEF.exec(t);
+      if(m&&(!fld||/^[_＿]/.test(t.slice(m[1].length).trim()))){cur={code:m[1],detail:[m[2]],f:{}};out.push(cur);fld=null;return;}
+      if(!cur)return;
+      for(const [re,k] of OPC_H){if(re.test(t)){fld=k;cur.f[k]=cur.f[k]||[];const rest=t.replace(re,"").trim();if(rest)cur.f[k].push(rest);return;}}
+      if(fld)cur.f[fld].push(raw.replace(/\s+$/,""));else if(t)cur.detail.push(t);
+    });
+    out.forEach(b=>{b.v={};Object.keys(b.f).forEach(k=>{const cn=[],en=[];
+      b.f[k].forEach(l=>{if(!l.trim())return;(CJK.test(l)?cn:en).push(l.trim());});
+      b.v[k]={cn:cn.join("\n").trim(),en:en.join("\n").trim()};});});
+    return out;
+  }
+  const normCode=s=>String(s||"").replace(/[^\d.]/g,"").replace(/\.+$/,"");
+  function opcMatch(blocks){
+    return blocks.map((b,j)=>{let r=allDrafts.find(x=>normCode((itemOf(x)._defectMeta||{}).code)===normCode(b.code));
+      if(!r&&blocks.length===allDrafts.length)r=allDrafts[j]; // CODE 對不上但筆數一樣：照順序
+      return {b,r};});
+  }
+  const OPCF=[["opComment","Initial Operator Comment"],["immediateCause","直接原因"],["rootCause","根本原因"],["corrective","矯正措施"],["preventive","預防措施"]];
+  function opcPreview(){
+    const ta=document.getElementById("opcTa"),pv=document.getElementById("opcPv"),go=document.getElementById("opcGo");if(!ta)return;
+    const M=opcMatch(opcParse(ta.value));let n=0;
+    pv.innerHTML=!M.length?`<div class="opc-empty">貼上後，這裡會即時顯示每條缺失要帶入哪些格子</div>`:M.map(({b,r})=>{
+      const dm=r?(itemOf(r)._defectMeta||{}):{};
+      const rows=OPCF.filter(([k])=>b.v[k]&&(b.v[k].cn||b.v[k].en)).map(([k,l])=>{const v=b.v[k];if(r){if(v.cn)n++;if(v.en)n++;}
+        return `<tr><td>${l}</td><td>${v.cn?`<span class="ok">中文 ✓</span>`:`<span class="no">中文 —</span>`}　${v.en?`<span class="ok">EN ✓</span>`:`<span class="no">EN —</span>`}</td><td class="sn">${esc((v.cn||v.en).slice(0,60))}${(v.cn||v.en).length>60?"…":""}</td></tr>`;}).join("");
+      return `<div class="opc-b ${r?"":"bad"}"><div class="opc-h">${r?`✓ <b>${esc(b.code)}</b> → #${r.defect_idx+1}${dm.code?" · CODE "+esc(dm.code):""}`:`⚠ <b>${esc(b.code)}</b> 找不到對應的缺失，這段不會帶入`}</div><div class="opc-d">${esc(b.detail.join(" ").slice(0,120))}</div>${rows?`<table>${rows}</table>`:`<div class="opc-empty" style="padding:6px 0">（沒有找到 Immediate Cause／Root Cause／Corrective Action／Preventive Action 段落）</div>`}</div>`;}).join("");
+    go.disabled=!n;go.textContent=`✓ 帶入對外回覆（${n} 格）`;
+  }
+  async function opcDocx(inp){
+    const f=inp.files&&inp.files[0];inp.value="";if(!f)return;
+    if(!/\.docx$/i.test(f.name)){notify("⚠ 請選 .docx 檔（舊的 .doc 請先用 Word 另存成 .docx）","err");return;}
+    try{const z=await JSZip.loadAsync(await f.arrayBuffer());let x=await z.file("word/document.xml").async("string");
+      x=x.replace(/<w:tab\/>/g,"\t").replace(/<w:br\/>/g,"\n").replace(/<\/w:p>/g,"\n").replace(/<[^>]+>/g,"");
+      const d=document.createElement("textarea");d.innerHTML=x;document.getElementById("opcTa").value=d.value;opcPreview();notify(`✓ 已讀取「${f.name}」`,"ok2");}
+    catch(e){notify("⚠ 讀取 Word 失敗："+(e.message||e),"err");}
+  }
+  function opcApply(){
+    const M=opcMatch(opcParse(document.getElementById("opcTa").value)).filter(x=>x.r);
+    const only=document.getElementById("opcBlank").checked;let n=0,skip=0;
+    M.forEach(({b,r})=>{const it=itemOf(r),idx=r.defect_idx;
+      OPCF.forEach(([k])=>{const v=b.v[k];if(!v)return;[["cn","Cn"],["en","En"]].forEach(([lang,suf])=>{const nv=v[lang];if(!nv)return;
+        const old=String(it[k+suf]||"");if(old.trim()===nv.trim())return;if(only&&old.trim()&&!(lang==="en"&&EN_EMPTY(old))){skip++;return;}
+        UNDO.push({idx,k,lang,old});if(UNDO.length>200)UNDO.shift();saveCell(idx,k,lang,nv);n++;});});});
+    undoBtn();opcClose();
+    notify(n?`✓ 已帶入 ${n} 格${skip?`（${skip} 格原本已有內容，沒有覆蓋）`:""}；可按「↶ 復原」退回`:`沒有需要帶入的內容${skip?`（${skip} 格原本已有內容）`:""}`,"ok2");
+  }
+  function opcClose(){const m=document.getElementById("opcModal");if(m)m.remove();}
+  function opcOpen(){
+    opcClose();
+    if(!document.getElementById("opc-css")){const s=document.createElement("style");s.id="opc-css";s.textContent=`
+      #opcModal{position:fixed;inset:0;background:rgba(15,30,45,.45);z-index:400;display:flex;align-items:center;justify-content:center;padding:14px}
+      #opcModal .bx{background:#fff;border-radius:12px;width:min(1180px,100%);max-height:94vh;display:flex;flex-direction:column;box-shadow:0 12px 40px rgba(0,0,0,.3)}
+      #opcModal .hd{padding:12px 16px;border-bottom:1px solid #e3e9ee;display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+      #opcModal .hd b{font-size:16px;color:#1c3a5e}#opcModal .hd span{font-size:12.5px;color:#6b7c8c}
+      #opcModal .bd{padding:12px 16px;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px;overflow:auto;flex:1;min-height:0}
+      #opcTa{width:100%;min-height:52vh;border:2px solid #1c3a5e;border-radius:8px;padding:10px;font:inherit;font-size:13.5px;line-height:1.55;resize:vertical;box-sizing:border-box}
+      #opcPv{border:1px solid #e3e9ee;border-radius:8px;padding:10px;overflow:auto;max-height:60vh;background:#fafbfc}
+      .opc-empty{color:#8a96a0;text-align:center;padding:30px 0;font-size:13px}
+      .opc-b{background:#fff;border:1px solid #d5dde3;border-left:4px solid #2e7d4f;border-radius:8px;padding:8px 10px;margin-bottom:8px}
+      .opc-b.bad{border-left-color:#c0392b;background:#fff7f6}
+      .opc-h{font-size:13.5px;color:#1c3a5e}.opc-b.bad .opc-h{color:#b3261e}
+      .opc-d{font-size:12px;color:#6b7c8c;margin:2px 0 6px}
+      .opc-b table{width:100%;border-collapse:collapse;font-size:12.5px}.opc-b td{border-top:1px dashed #e3e9ee;padding:4px 6px;vertical-align:top}
+      .opc-b td:first-child{font-weight:700;color:#3d4f5c;white-space:nowrap;width:1%}.opc-b td:nth-child(2){white-space:nowrap;width:1%}
+      .opc-b .ok{color:#2e7d4f;font-weight:700}.opc-b .no{color:#b2bdc6}.opc-b .sn{color:#52606d}
+      #opcModal .ft{padding:10px 16px;border-top:1px solid #e3e9ee;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+      #opcModal .ft .sp{flex:1}#opcModal .ft label{font-size:13px;display:flex!important;flex-direction:row!important;align-items:center;gap:5px;margin:0}
+      #opcModal .ft input[type=checkbox]{width:16px!important;height:16px;margin:0!important;flex:none}
+      #opcGo{background:#e8842c;border-color:#e8842c;color:#fff;font-weight:800}#opcGo:disabled{opacity:.5}
+      @media(max-width:800px){#opcModal .bd{grid-template-columns:1fr}#opcTa{min-height:32vh}#opcPv{max-height:none}}`;document.head.appendChild(s);}
+    const m=document.createElement("div");m.id="opcModal";
+    m.innerHTML=`<div class="bx"><div class="hd"><b>📋 貼上主管回覆（Operator comment）</b><span>在 Word 按 Ctrl+A 全選、Ctrl+C 複製，貼到左邊；或直接選 .docx 檔。依 CODE 自動對到每條缺失。</span></div>
+      <div class="bd"><div><textarea id="opcTa" placeholder="例：&#10;2.8.1_Question 9.8.24 of HVPQ answered as “Yes”...&#10;HVPQ第9.8.24題的回答為「Yes」…&#10;Immediate Cause:&#10;船上人員於填寫HVPQ…&#10;Root Cause:&#10;1. 人員對HVPQ題意…&#10;Corrective Action:&#10;…&#10;Preventive Action:&#10;…"></textarea>
+        <div style="margin-top:6px;display:flex;gap:8px;flex-wrap:wrap"><label class="btn" style="cursor:pointer">📄 選 Word 檔（.docx）<input type="file" accept=".docx" style="display:none" id="opcFile"></label><button type="button" class="btn" id="opcClr">清空</button></div></div>
+        <div id="opcPv"></div></div>
+      <div class="ft"><label><input type="checkbox" id="opcBlank"> 只填空白的格子（已有內容的不覆蓋）</label><span class="sp"></span><button type="button" class="btn" id="opcCancel">取消</button><button type="button" class="btn" id="opcGo" disabled>✓ 帶入對外回覆（0 格）</button></div></div>`;
+    document.body.appendChild(m);
+    document.getElementById("opcTa").addEventListener("input",opcPreview);
+    document.getElementById("opcFile").addEventListener("change",e=>opcDocx(e.target));
+    document.getElementById("opcClr").onclick=()=>{document.getElementById("opcTa").value="";opcPreview();};
+    document.getElementById("opcCancel").onclick=opcClose;
+    document.getElementById("opcGo").onclick=opcApply;
+    m.addEventListener("click",e=>{if(e.target===m)opcClose();});
+    opcPreview();setTimeout(()=>document.getElementById("opcTa").focus(),50);
+  }
+  window.arOpcOpen=opcOpen;window.arOpcParse=opcParse;
+  function opcBtn(){if(document.getElementById("alOpc"))return;const ai=document.getElementById("alAi");if(!ai)return;
+    const b=document.createElement("button");b.type="button";b.className="btn";b.id="alOpc";b.textContent="📋 貼上主管回覆";b.title="貼上主管填好的 Operator comment（Word），自動依 CODE 帶入每條缺失的對外回覆";b.onclick=opcOpen;b.style.whiteSpace="nowrap";
+    ai.parentNode.insertBefore(b,ai);}
+  setTimeout(opcBtn,900);setTimeout(opcBtn,2500);
 })();
 </script>
 

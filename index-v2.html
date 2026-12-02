@@ -49900,3 +49900,63 @@ body.tn #air-form-main.vrail>#air-mainsub-tabs .btn small{font-size:11px;white-s
   fit();
 })();
 </script>
+<style id="air-undo-css">
+#ip-undo{white-space:nowrap}#ip-undo:disabled{opacity:.45;cursor:not-allowed}
+#ip-undo b{display:inline-block;min-width:16px;margin-left:2px;padding:0 5px;border-radius:9px;background:#e6edf3;color:#1a4c75;font-size:11px}
+</style>
+<script>
+/* ════════ 2026-12-02 編輯填單：↶ 復原（上一步）════════
+   缺失欄位每次修改（點格子改、完整表單、對外回覆頁同步過來的）都記下改之前的內容；
+   按「↶ 復原」或 Ctrl+Z（不在打字時）就一步一步改回去，照樣自動存檔。同一格 2 秒內連續輸入算一步。
+   換一筆填單就清空。 */
+(function(){
+  if(typeof Air==="undefined"||typeof Air.setDefField!=="function")return;
+  const LBL={code:"CODE",detail:"缺失詳情",actual:"實際情況",immediateCause:"直接原因",corrective:"矯正措施",rootCause:"根本原因",preventive:"預防措施",psc:"PSC Action",opComment:"Initial Operator Comment",rank:"職級",person:"姓名",risk:"風險"};
+  let ST=[],forId=null,undoing=false;
+  const _set=Air.setDefField;
+  Air.setDefField=function(id,k,v){
+    try{
+      if(!undoing){
+        if(forId!==this.editId){ST=[];forId=this.editId;}
+        const r=(this.defRows||[]).find(x=>x.id===id);
+        if(r){const old=r[k];const same=JSON.stringify(old==null?"":old)===JSON.stringify(v==null?"":v);
+          if(!same){const top=ST[ST.length-1];
+            if(top&&top.id===id&&top.k===k&&Date.now()-top.at<2000)top.at=Date.now(); // 同一格連續輸入算一步，保留最早的舊值
+            else{ST.push({id,k,old:old==null?"":JSON.parse(JSON.stringify(old)),at:Date.now()});if(ST.length>100)ST.shift();}}}
+      }
+    }catch(e){}
+    const r=_set.apply(this,arguments);paintBtn();return r;
+  };
+  Air.ipUndo=function(){
+    if(forId!==this.editId){ST=[];forId=this.editId;}
+    const s=ST.pop();if(!s){toast("沒有可以復原的修改");paintBtn();return;}
+    const rows=this.defRows||[],i=rows.findIndex(x=>x.id===s.id);
+    if(i<0){toast("⚠ 那條缺失已經不在了，無法復原");paintBtn();return;}
+    undoing=true;try{_set.call(this,s.id,s.k,s.old);}finally{undoing=false;}
+    try{this.renderDefectRows();}catch(e){}
+    clearTimeout(this._formSaveTimer);try{this.autoSaveForm();}catch(e){}
+    try{if(this._subCur==="view"||document.querySelector("#air-sub-view .av-def"))this.renderView();}catch(e){}
+    toast(`↶ 已復原：#${i+1} ${LBL[s.k]||s.k}`);paintBtn();
+    setTimeout(()=>{const el=document.getElementById("av-def-"+i);if(el){el.scrollIntoView({block:"center",behavior:"smooth"});el.style.outline="3px solid #d97a2b";setTimeout(()=>el.style.outline="",1400);}},80);
+  };
+  function paintBtn(){
+    const n=forId===Air.editId?ST.length:0;
+    const b=document.getElementById("ip-undo");if(b){b.disabled=!n;b.innerHTML=`↶ 復原${n?`<b>${n}</b>`:""}`;b.title=n?`回到上一步（還可以復原 ${n} 步）；也可以按 Ctrl+Z`:"目前沒有可以復原的修改";}
+  }
+  const _rv=Air.renderView;
+  Air.renderView=function(){
+    const r=_rv.apply(this,arguments);
+    try{const box=document.getElementById("air-sub-view");const all=box&&box.querySelector("#ip-all");
+      if(all&&!document.getElementById("ip-undo"))all.insertAdjacentHTML("beforebegin",`<button class="btn sm" id="ip-undo" type="button" onclick="Air.ipUndo()">↶ 復原</button>`);
+      paintBtn();}catch(e){}
+    return r;
+  };
+  document.addEventListener("keydown",e=>{
+    if(!(e.ctrlKey||e.metaKey)||e.shiftKey||e.altKey||(e.key!=="z"&&e.key!=="Z"))return;
+    const t=e.target;if(t&&(t.tagName==="INPUT"||t.tagName==="TEXTAREA"||t.tagName==="SELECT"||t.isContentEditable))return; // 打字中：交給瀏覽器自己的復原
+    const fp=document.getElementById("air-form-page");if(!fp||fp.style.display==="none"||Air.editId==null)return;
+    if(!(forId===Air.editId&&ST.length))return;
+    e.preventDefault();Air.ipUndo();
+  });
+})();
+</script>
