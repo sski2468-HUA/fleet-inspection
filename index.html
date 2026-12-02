@@ -50172,6 +50172,9 @@ body.tn #air-form-main.vrail #air-rail-defs{display:flex;flex-direction:column;g
 #air-rail-defs button .s{font-size:11px;font-weight:800;border-radius:8px;padding:0 6px;white-space:nowrap}
 #air-rail-defs button .s.bad{background:#fdecea;color:#b3261e}#air-rail-defs button .s.ok{color:#2e7d4f}#air-rail-defs button .s.fu{background:#fff3dc;color:#8a4b12}
 body.tn #air-form-main.vrail #air-sub-view .av-nav{display:none!important}
+#air-rail-defs button[draggable="true"]{cursor:grab}#air-rail-defs button .dg{color:#9aa7b1;font-size:12px;margin-right:-2px}
+#air-rail-defs button.drag{opacity:.45}#air-rail-defs button.over{box-shadow:0 -3px 0 #d97a2b}
+#air-rail-defs .rr{font-size:11.5px;color:#8a96a0;text-align:center;padding-top:2px}
 </style>
 <script>
 (function(){
@@ -50198,9 +50201,12 @@ body.tn #air-form-main.vrail #air-sub-view .av-nav{display:none!important}
       const css=on?"#alNav{display:none!important}":"";if(s.textContent!==css){s.textContent=css;try{if(on)d.documentElement.style.setProperty("--alnav-h","0px");}catch(e){}}}catch(e){}}}
     if(!on){if(last){box.innerHTML="";last="";}return;}
     const rows=Air.defRows||[];
-    const h=rows.length?`<div class="rh">缺失明細 <small>${rows.length} 條</small></div>`+rows.map((r,i)=>{const c=(PAL()[i%PAL().length]||["#1a4c75"])[0];
-      return `<button type="button" class="${i===cur?"on":""}" style="border-color:${c};color:${c}" data-i="${i}" title="${esc(String(r.detail||"").slice(0,120))}"><span class="cd">#${i+1}${r.code?" · "+esc(r.code):""}</span>${statusOf(i,r)}</button>`;}).join(""):"";
+    /* 2026-12-02 岸端可拖拉調整「顯示順序」（只改查看順序，存在 d.viewOrder；缺失本身的編號、資料順序不動） */
+    const O=Air._defOrder?Air._defOrder():rows.map((r,i)=>i),drag=Air._defCanDrag&&Air._defCanDrag();
+    const h=rows.length?`<div class="rh">缺失明細 <small>${rows.length} 條${drag?"・可拖拉排序":""}</small></div>`+O.map(i=>{const r=rows[i];if(!r)return "";const c=(PAL()[i%PAL().length]||["#1a4c75"])[0];
+      return `<button type="button" class="${i===cur?"on":""}" style="border-color:${c};color:${c}" data-i="${i}" ${drag?'draggable="true"':""} title="${esc(String(r.detail||"").slice(0,120))}${drag?"\n（按住拖拉可調整顯示順序）":""}">${drag?'<span class="dg" aria-hidden="true">⠿</span>':""}<span class="cd">#${i+1}${r.code?" · "+esc(r.code):""}</span>${statusOf(i,r)}</button>`;}).join("")+(drag&&Air._defOrderChanged&&Air._defOrderChanged()?`<a href="javascript:void 0" class="rr" onclick="Air._defOrderReset()">↺ 恢復原本順序</a>`:""):"";
     if(h!==last){box.innerHTML=h;last=h;}
+    try{Air._defOrderApply&&Air._defOrderApply();}catch(e){}
   }
   box.addEventListener("click",e=>{
     const b=e.target.closest("button[data-i]");if(!b)return;const i=+b.dataset.i;cur=i;last="";
@@ -50208,6 +50214,13 @@ body.tn #air-form-main.vrail #air-sub-view .av-nav{display:none!important}
     else{if(Air._subCur!=="view"&&typeof Air.showMainSubTab==="function")Air.showMainSubTab("view");setTimeout(()=>{try{Air.viewJump(i);}catch(err){const el=document.getElementById("av-def-"+i);if(el)el.scrollIntoView({behavior:"smooth",block:"start"});}},Air._subCur==="view"?0:200);}
     paint();
   });
+  /* 拖拉排序 */
+  let dragI=null;
+  box.addEventListener("dragstart",e=>{const b=e.target.closest("button[data-i]");if(!b)return;dragI=+b.dataset.i;b.classList.add("drag");try{e.dataTransfer.effectAllowed="move";e.dataTransfer.setData("text/plain",String(dragI));}catch(x){}});
+  box.addEventListener("dragend",()=>{dragI=null;box.querySelectorAll(".drag,.over").forEach(x=>x.classList.remove("drag","over"));});
+  box.addEventListener("dragover",e=>{if(dragI==null)return;const b=e.target.closest("button[data-i]");if(!b)return;e.preventDefault();box.querySelectorAll(".over").forEach(x=>x.classList.remove("over"));b.classList.add("over");});
+  box.addEventListener("drop",e=>{if(dragI==null)return;const b=e.target.closest("button[data-i]");if(!b)return;e.preventDefault();const to=+b.dataset.i,from=dragI;dragI=null;
+    if(from!==to&&Air._defOrderMove){Air._defOrderMove(from,to);last="";paint();}});
   setInterval(paint,1500);
   const _sf=Air.showForm;if(typeof _sf==="function")Air.showForm=function(){cur=-1;last="";const r=_sf.apply(this,arguments);setTimeout(paint,300);return r;};
   const _st=Air.showMainSubTab;if(typeof _st==="function")Air.showMainSubTab=function(){const r=_st.apply(this,arguments);last="";setTimeout(paint,100);setTimeout(paint,1500);return r;};
@@ -50533,5 +50546,48 @@ body.tn #air-form-main.vrail #air-sub-view .av-nav{display:none!important}
   /* 轉入檢查紀錄／缺失紀錄後：報告一律同步到對應的檢查紀錄（含之後補上傳的） */
   ["pushToInsp","pushDefRowsToDefs","pushAllFromRecord"].forEach(fn=>{const o=Air[fn];if(typeof o!=="function")return;
     Air[fn]=async function(){const r=await o.apply(this,arguments);try{const d=(App.air||[]).find(x=>x.id===this.editId);if(d)syncInsp(d);paint();}catch(e){}return r;};});
+})();
+</script>
+
+<script>
+/* 2026-12-02 填單缺失「顯示順序」：岸端在左側缺失明細清單拖拉排序，① 填單內容、② 對外回覆跟著這個順序顯示。
+   只存在填單 d.viewOrder（原始序號陣列），不搬動 defects 本身——對外回覆草稿、Follow Up、船上補傳、修訂重送都靠原始序號對應，不受影響；
+   缺失編號 #1 #2… 維持船上原本的編號，方便跟船上、FLOW 對照。 */
+(function(){
+  if(typeof Air==="undefined")return;
+  const adm=()=>{try{return typeof Role!=="undefined"&&Role.isAdmin&&Role.isAdmin();}catch(e){return false;}};
+  const rec=()=>(App.air||[]).find(x=>x.id===Air.editId);
+  Air._defOrder=function(){
+    const n=(Air.defRows||[]).length,d=rec();const v=(d&&Array.isArray(d.viewOrder))?d.viewOrder:[];
+    const seen=new Set(),o=[];v.forEach(i=>{i=+i;if(i>=0&&i<n&&!seen.has(i)){seen.add(i);o.push(i);}});
+    for(let i=0;i<n;i++)if(!seen.has(i))o.push(i);return o;
+  };
+  Air._defCanDrag=()=>adm()&&(Air.defRows||[]).length>1;
+  Air._defOrderChanged=()=>Air._defOrder().some((v,k)=>v!==k);
+  function save(o){const d=rec();if(!d)return;
+    if(o.every((v,k)=>v===k))delete d.viewOrder;else d.viewOrder=o;
+    d.updatedAt=Date.now();try{App.saveAll();}catch(e){}try{if(typeof Cloud!=="undefined"&&Cloud.flushNow)Cloud.flushNow();}catch(e){}
+    Air._defOrderApply(true);}
+  Air._defOrderMove=function(from,to){
+    if(!adm()){toast("⚠ 只有海技管理員／Owner 可以調整順序");return;}
+    const o=Air._defOrder().filter(i=>i!==from);const k=o.indexOf(to);
+    const before=Air._defOrder().indexOf(from)>Air._defOrder().indexOf(to); /* 往上拖：放在目標前面；往下拖：放在目標後面 */
+    o.splice(before?k:k+1,0,from);save(o);toast("✓ 已調整顯示順序");
+  };
+  Air._defOrderReset=function(){save((Air.defRows||[]).map((r,i)=>i));toast("✓ 已恢復原本順序");};
+  /* 依順序重排畫面上的缺失區塊（① 填單內容、② 對外回覆） */
+  function reorder(nodes,key,o){
+    if(nodes.length<2)return;const cur=nodes.map(n=>+n.getAttribute(key));
+    const want=o.filter(i=>cur.includes(i));if(want.every((v,k)=>v===cur[k]))return;
+    const p=nodes[0].parentNode;if(!nodes.every(n=>n.parentNode===p))return;
+    const anchor=nodes[nodes.length-1].nextSibling;
+    want.forEach(i=>{const n=nodes.find(x=>+x.getAttribute(key)===i);if(n)p.insertBefore(n,anchor);});
+  }
+  Air._defOrderApply=function(){
+    if(Air.editId==null)return;const o=Air._defOrder();
+    try{const v=document.getElementById("air-sub-view");if(v){const L=[...v.querySelectorAll(".av-def[id^='av-def-']")];L.forEach(n=>n.setAttribute("data-oi",n.id.replace("av-def-","")));reorder(L,"data-oi",o);}}catch(e){}
+    try{const f=document.getElementById("air-reply2-f"),w=f&&f.contentWindow;if(w&&w.document){const L=[...w.document.querySelectorAll("#arList .al-def[data-i]")];reorder(L,"data-i",o);}}catch(e){}
+  };
+  const _rv=Air.renderView;if(typeof _rv==="function")Air.renderView=function(){const r=_rv.apply(this,arguments);try{Air._defOrderApply();}catch(e){}return r;};
 })();
 </script>
