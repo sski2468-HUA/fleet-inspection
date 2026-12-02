@@ -49600,6 +49600,7 @@ html[data-fz] .ncref-side{max-height:calc((100vh - 40px) / var(--fz))}
 .fuev .fls img{width:64px;height:48px;object-fit:cover;border-radius:5px;border:1px solid var(--line);cursor:zoom-in}
 .fuev .fls a.pdf{font-size:11.5px;border:1px solid var(--line);border-radius:5px;padding:2px 7px;background:#fff;color:#1a4c75;text-decoration:none}
 .fuev .fls .x{border:0;background:#c0392b;color:#fff;border-radius:50%;width:18px;height:18px;font-size:11px;line-height:18px;padding:0;cursor:pointer;margin-left:-14px;margin-top:-6px}
+.fuev .fu-edh{margin:8px 0 4px;font-size:12.5px;color:#8a4b12}.fuev .fu-edh b{font-size:13px}
 .fuev textarea{width:100%;min-height:50px;border:1px solid var(--line);border-radius:6px;padding:6px 8px;font:inherit;font-size:12.5px;resize:vertical;box-sizing:border-box}
 .fuev .fur{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-top:6px}
 .fuev .fur .sp{flex:1}
@@ -49643,6 +49644,8 @@ html[data-fz] .ncref-side{max-height:calc((100vh - 40px) / var(--fz))}
   Air._fuPick=async function(key,inp){
     const fs=[...(inp.files||[])];inp.value="";if(!fs.length)return;
     const pc=PC();if(!pc){toast("⚠ 附件模組沒有載入，請重新整理");return;}
+    /* 2026-12-02 主系統原本只在存檔流程才設定附件的雲端連線，這裡先設定，避免「PhotoCloud 尚未設定雲端連線」 */
+    try{if(typeof Cloud!=="undefined"&&Cloud.cfg&&Cloud.cfg.url)pc.init({url:Cloud.cfg.url,key:Cloud.cfg.key});}catch(e){}
     const out=PEND[key]=PEND[key]||[];
     for(const f of fs){
       try{
@@ -49709,18 +49712,29 @@ html[data-fz] .ncref-side{max-height:calc((100vh - 40px) / var(--fz))}
     h+=def?`<div class="fulink">🔗 已連結缺失紀錄，追蹤更新與證據會自動同步過去（改善措施下方「後續追蹤」）</div>`
       :`<div class="fulink no">${df.pushedDefId!=null?"⚠ 對應的缺失紀錄找不到（可能已刪除或船名／日期不同），這裡的更新不會同步":"這筆缺失還沒轉入缺失紀錄；轉入後追蹤更新會自動同步"}</div>`;
     const log=fu.log||[];
-    if(log.length)h+=`<div class="futl">${log.map(l=>`<div class="fue ${l.src==="ship"?"ship":""}"><div class="h"><b>${esc(ts(l.at))}</b> ${esc(l.by||"")} <span class="src ${l.src==="ship"?"s":""}">${l.src==="ship"?"🚢 船上":"岸上"}</span>${l.sync===false?`<span>（不同步）</span>`:def?`<span class="sy">✓ 已同步</span>`:""}</div>${l.note?`<div class="t">${esc(l.note)}</div>`:""}${(l.files||[]).length?`<div class="fls">${filesHtml(l.files)}</div>`:""}</div>`).join("")}</div>`;
+    const idJ=JSON.stringify(id).replace(/"/g,"&quot;");
+    /* 2026-12-02 一條缺失只有一段「追蹤說明」：最後一筆岸上紀錄就是它，直接在下面的框裡修改；改善完成再結案 */
+    const mi=mainIdx(log),editing=canEdit&&!closed;
+    const shown=log.map((l,k)=>[l,k]).filter(([l,k])=>!(editing&&k===mi));
+    if(shown.length)h+=`<div class="futl">${shown.map(([l,k])=>{const ed=EDLOG===`${key}:${k}`;
+      return `<div class="fue ${l.src==="ship"?"ship":""}"><div class="h"><b>${esc(ts(l.at))}</b> ${esc(l.by||"")} <span class="src ${l.src==="ship"?"s":""}">${l.src==="ship"?"🚢 船上":"岸上"}</span>${l.sync===false?`<span>（不同步）</span>`:def?`<span class="sy">✓ 已同步</span>`:""}${l.editedAt?`<span style="color:#8a96a0">（${esc(l.editedBy||"")} ${esc(ts(l.editedAt))} 修改過）</span>`:""}
+        ${canEdit&&!ed?`<span style="margin-left:auto;display:inline-flex;gap:4px"><button type="button" class="btn sm" style="padding:1px 8px;font-size:11.5px" onclick="Air._fuLogEdit('${kind}',${idJ},${k})">✎ 編輯</button><button type="button" class="btn sm" style="padding:1px 8px;font-size:11.5px;color:#b0322a" onclick="Air._fuLogDel('${kind}',${idJ},${k})">🗑 刪除</button></span>`:""}</div>
+        ${ed?`<textarea id="fu-edl-${key}" style="margin-top:4px">${esc(l.note||"")}</textarea>${(l.files||[]).length?`<div class="fls">${(l.files||[]).map((f,fi)=>`${filesHtml([f])}<button type="button" class="x" title="移除這個附件" onclick="Air._fuLogRmFile('${kind}',${idJ},${k},${fi})">×</button>`).join("")}</div>`:""}
+          <div class="fur"><span class="sp"></span><button type="button" class="btn sm" onclick="Air._fuLogEdit('${kind}',${idJ},-1)">取消</button><button type="button" class="btn sm dark" onclick="Air._fuLogSave('${kind}',${idJ},${k})">✓ 儲存修改</button></div>`
+        :`${l.note?`<div class="t">${esc(l.note)}</div>`:""}${(l.files||[]).length?`<div class="fls">${filesHtml(l.files)}</div>`:""}`}</div>`;}).join("")}</div>`;
     // 船上補傳（待採用）
     const pend=c?shipPending(c.d,c.di,fu):[];
     if(pend.length)h+=`<div class="futl">${pend.map(e=>`<div class="fue pend"><div class="h"><b>🚢 船上補傳（待採用）</b> ${esc(ts(e.at))} ${esc(e.by||"")}</div>${e.note?`<div class="t">${esc(e.note)}</div>`:""}${(e.files||[]).length?`<div class="fls">${filesHtml(e.files)}</div>`:""}
       ${canEdit&&admin()?`<div class="fur"><span class="sp"></span><button class="btn sm" type="button" onclick="Air._fuShipAct('${kind}',${JSON.stringify(id).replace(/"/g,"&quot;")},'${esc(e.id)}',false)">✕ 不採用</button><button class="btn sm dark" type="button" onclick="Air._fuShipAct('${kind}',${JSON.stringify(id).replace(/"/g,"&quot;")},'${esc(e.id)}',true)">✓ 採用（加入追蹤紀錄）</button></div>`:""}</div>`).join("")}</div>`;
-    if(canEdit&&!closed){
-      h+=`<textarea id="fu-note-${key}" placeholder="說明這次的改善情形…（例：已更換感測器，測試正常）"></textarea>
-        <div class="fls" id="fu-pend-${key}">${filesHtml(PEND[key],key)}</div>
+    if(editing){
+      const m=mi>=0?log[mi]:null;
+      h+=`<div class="fu-edh"><b>追蹤說明</b>（改善情形，可隨時修改；改善完成再按結案）${m?`<span class="hint">　最後儲存：${esc(ts(m.editedAt||m.at))} ${esc(m.editedBy||m.by||"")}${def&&m.sync!==false?"・✓ 已同步":""}</span>`:""}</div>
+        <textarea id="fu-note-${key}" placeholder="說明改善情形…（例：備件已於麥寮港送達，已更換感測器，測試正常）">${esc(m?m.note||"":"")}</textarea>
+        <div class="fls">${m&&(m.files||[]).length?(m.files||[]).map((f,fi)=>`${filesHtml([f])}<button type="button" class="x" title="移除這個附件" onclick="Air._fuLogRmFile('${kind}',${idJ},${mi},${fi})">×</button>`).join(""):""}<span id="fu-pend-${key}" style="display:contents">${filesHtml(PEND[key],key)}</span></div>
         <div class="fur"><label class="btn sm" style="cursor:pointer">📎 附證據（照片／PDF）<input type="file" accept="image/*,application/pdf,.pdf" multiple style="display:none" onchange="Air._fuPick('${key}',this)"></label>
-          <label class="ck"><input type="checkbox" id="fu-sync-${key}" checked> 同步到缺失紀錄</label><span class="sp"></span>
-          <button class="btn sm" type="button" onclick="${kind==="r"?`Air.addFollowUpLog(${id})`:`Air.addDefFollowUpLog(${id})`}">➕ 新增更新</button>
-          <button class="btn sm dark" type="button" onclick="${kind==="r"?`Air.closeFollowUp(${id})`:`Air.closeDefFollowUp(${id})`}">✅ 標記已結案</button></div>`;
+          <label class="ck"><input type="checkbox" id="fu-sync-${key}" ${m&&m.sync===false?"":"checked"}> 同步到缺失紀錄</label><span class="sp"></span>
+          <button class="btn sm" type="button" onclick="${kind==="r"?`Air.addFollowUpLog(${id})`:`Air.addDefFollowUpLog(${id})`}">💾 儲存追蹤說明</button>
+          <button class="btn sm dark" type="button" onclick="Air._fuSaveClose('${kind}',${idJ})">✅ 改善完成・結案</button></div>`;
     }
     if(canEdit&&closed)h+=`<div class="fur"><button class="btn sm" type="button" onclick="${kind==="r"?`Air.reopenFollowUp(${id})`:`Air.reopenDefFollowUp(${id})`}">↺ 重新開啟追蹤</button></div>`;
     return h+`</div>`;
@@ -49728,19 +49742,67 @@ html[data-fz] .ncref-side{max-height:calc((100vh - 40px) / var(--fz))}
   Air.renderFollowUpBox=function(i,df,canEdit){loadShipEv();return box("r",i,df,canEdit);};
   Air.renderDefFollowUpBox=function(r,canEdit){loadShipEv();return box("f",r.id,r,canEdit);};
 
-  function addLog(kind,id){
-    const c=ctx(kind,id);if(!c||!c.df.followUp)return;
-    const key=c.key,note=(document.getElementById("fu-note-"+key)?.value||"").trim(),files=(PEND[key]||[]).slice();
-    if(!note&&!files.length){toast("⚠ 請先填寫說明或附上證據");return;}
-    const sy=document.getElementById("fu-sync-"+key);
-    const e={at:Date.now(),by:who(),note,files,src:"shore"};if(sy&&!sy.checked)e.sync=false;
+  function mainIdx(log){for(let k=(log||[]).length-1;k>=0;k--)if(log[k]&&log[k].src!=="ship")return k;return -1;}
+  /* 儲存追蹤說明：已有就改那一段（附件累加），沒有才新增一段 */
+  function addLog(kind,id,quiet){
+    const c=ctx(kind,id);if(!c||!c.df.followUp)return false;
+    const key=c.key,ta=document.getElementById("fu-note-"+key),files=(PEND[key]||[]).slice();
     if(!Array.isArray(c.df.followUp.log))c.df.followUp.log=[];
-    c.df.followUp.log.push(e);delete PEND[key];
-    afterChange(c,kind);
-    if(!(c.df.pushedDefId!=null))toast("✓ 已新增追蹤更新");
+    const L=c.df.followUp.log,mi=mainIdx(L),m=mi>=0?L[mi]:null;
+    const note=ta?ta.value.trim():(m?m.note||"":"");
+    const sy=document.getElementById("fu-sync-"+key),noSync=!!(sy&&!sy.checked);
+    if(m){
+      if(note===(m.note||"")&&!files.length&&noSync===(m.sync===false)){if(!quiet)toast("內容沒有變更");return false;}
+      if(!note&&!files.length&&!(m.files||[]).length){toast("⚠ 追蹤說明不能空白");return false;}
+      m.note=note;if(files.length)m.files=(m.files||[]).concat(files);if(noSync)m.sync=false;else delete m.sync;m.editedAt=Date.now();m.editedBy=who();
+    }else{
+      if(!note&&!files.length){if(!quiet)toast("⚠ 請先填寫追蹤說明或附上證據");return false;}
+      const e={at:Date.now(),by:who(),note,files,src:"shore"};if(noSync)e.sync=false;L.push(e);
+    }
+    delete PEND[key];
+    afterChange(c,kind,true);
+    if(!quiet)toast("✓ 已儲存追蹤說明"+(c.df.pushedDefId!=null&&!noSync?"，並同步到缺失紀錄":""));
+    return true;
   }
+  /* 改善完成・結案：框裡有改的先存，再結案 */
+  Air._fuSaveClose=function(kind,id){
+    const c=ctx(kind,id);if(!c)return;
+    const ta=document.getElementById("fu-note-"+c.key),L=(c.df.followUp&&c.df.followUp.log)||[],mi=mainIdx(L);
+    if(mi<0&&!(ta&&ta.value.trim())&&!(PEND[c.key]||[]).length&&!confirm("還沒有寫追蹤說明，確定直接結案？"))return;
+    addLog(kind,id,true);
+    if(kind==="r")Air.closeFollowUp(id);else Air.closeDefFollowUp(id);
+  };
   Air.addFollowUpLog=function(i){addLog("r",i);};
   Air.addDefFollowUpLog=function(id){addLog("f",id);};
+  /* 2026-12-02 已送出的追蹤更新可以「✎ 編輯」（改文字、移除附件）或「🗑 刪除」；改完照樣同步到缺失紀錄 */
+  var EDLOG=null;
+  Air._fuLogEdit=function(kind,id,k){const c=ctx(kind,id);if(!c)return;EDLOG=k<0?null:`${c.key}:${k}`;rerender(kind);
+    if(k>=0)setTimeout(()=>{const t=document.getElementById("fu-edl-"+c.key);if(t){t.focus();t.style.height=Math.max(60,t.scrollHeight)+"px";}},50);};
+  Air._fuLogSave=function(kind,id,k){
+    const c=ctx(kind,id);if(!c||!c.df.followUp)return;const l=(c.df.followUp.log||[])[k];if(!l)return;
+    const t=document.getElementById("fu-edl-"+c.key);const v=t?t.value.trim():l.note;
+    if(!v&&!(l.files||[]).length){toast("⚠ 內容不能空白；要整筆拿掉請按「🗑 刪除」");return;}
+    if(v!==(l.note||"")){l.note=v;l.editedAt=Date.now();l.editedBy=who();}
+    EDLOG=null;afterChange(c,kind,true);toast("✓ 已修改這筆追蹤更新"+(c.df.pushedDefId!=null?"，並同步到缺失紀錄":""));
+  };
+  Air._fuLogRmFile=function(kind,id,k,fi){
+    const c=ctx(kind,id);if(!c||!c.df.followUp)return;const l=(c.df.followUp.log||[])[k];if(!l||!l.files)return;
+    const f=l.files[fi];if(!f||!confirm(`移除附件「${f.name||"附件"}」？`))return;
+    const t=document.getElementById("fu-edl-"+c.key),keep=t?t.value:null,tn=document.getElementById("fu-note-"+c.key),keepN=tn?tn.value:null;
+    l.files.splice(fi,1);l.editedAt=Date.now();l.editedBy=who();
+    if(keepN!=null)setTimeout(()=>{const t3=document.getElementById("fu-note-"+c.key);if(t3)t3.value=keepN;},40);
+    /* 缺失紀錄「改善後照片」裡同一張也一起拿掉（只拿掉從追蹤帶過去的那張） */
+    try{const def=findDef(c.d,c.df);if(def&&Array.isArray(def.photosAfter)&&f.url)def.photosAfter=def.photosAfter.filter(p=>!(p&&p.url===f.url));}catch(e){}
+    afterChange(c,kind,true);
+    if(keep!=null)setTimeout(()=>{const t2=document.getElementById("fu-edl-"+c.key);if(t2)t2.value=keep;},30);
+  };
+  Air._fuLogDel=function(kind,id,k){
+    const c=ctx(kind,id);if(!c||!c.df.followUp)return;const L=c.df.followUp.log||[],l=L[k];if(!l)return;
+    if(!confirm(`確定刪除這筆追蹤更新？\n\n${String(l.note||"（附件）").slice(0,120)}\n\n（缺失紀錄的「後續追蹤」也會一起拿掉這一筆）`))return;
+    L.splice(k,1);
+    try{const def=findDef(c.d,c.df);if(def&&Array.isArray(def.photosAfter))(l.files||[]).forEach(f=>{if(f&&f.url)def.photosAfter=def.photosAfter.filter(p=>!(p&&p.url===f.url));});}catch(e){}
+    EDLOG=null;afterChange(c,kind,true);toast("已刪除這筆追蹤更新");
+  };
   /* 結案／重開／勾選／取消：原本的流程跑完後再同步 */
   [["closeFollowUp","r"],["reopenFollowUp","r"],["toggleFollowUp","r"],["closeDefFollowUp","f"],["reopenDefFollowUp","f"],["setDefFollowUp","f"]].forEach(([fn,kind])=>{
     const o=Air[fn];if(typeof o!=="function")return;
@@ -50003,7 +50065,7 @@ body.tn #air-form-main.vrail>#air-mainsub-tabs .btn small{font-size:11px;white-s
   Air._avFu=function(id){if(OPEN.has(id))OPEN.delete(id);else OPEN.add(id);paint();};
   let clearId=null; /* 新增更新成功後，那一框的輸入文字不要再填回去 */
   {const _al=Air.addDefFollowUpLog;Air.addDefFollowUpLog=function(id){const r0=(Air.defRows||[]).find(x=>x.id===id),n0=r0&&r0.followUp?(r0.followUp.log||[]).length:0;
-    clearId="fu-note-f"+id;try{const r=_al.apply(this,arguments);const n1=r0&&r0.followUp?(r0.followUp.log||[]).length:0;if(n1>n0){const t=document.querySelector("#air-sub-view #fu-note-f"+id);if(t)t.value="";}return r;}finally{clearId=null;}};}
+    clearId="fu-note-f"+id;try{return _al.apply(this,arguments);}finally{clearId=null;}};} /* 追蹤說明改成單一段可編輯，存完框裡就是存好的內容，不用清空 */
   const _rv=Air.renderView;
   Air.renderView=function(){const r=_rv.apply(this,arguments);try{paint();}catch(e){console.warn("avfu",e);}return r;};
   /* 追蹤框裡的動作（新增更新、結案、採用…）做完會重畫完整表單；這裡跟著更新列表上的 Follow Up 列 */
