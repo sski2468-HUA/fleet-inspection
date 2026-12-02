@@ -50211,7 +50211,7 @@ body.tn #air-form-main.vrail #air-sub-view .av-nav{display:none!important}
     /* 2026-12-02 岸端可拖拉調整「顯示順序」（只改查看順序，存在 d.viewOrder；缺失本身的編號、資料順序不動） */
     const O=Air._defOrder?Air._defOrder():rows.map((r,i)=>i),drag=Air._defCanDrag&&Air._defCanDrag();
     const h=rows.length?`<div class="rh">缺失明細 <small>${rows.length} 條${drag?"・可拖拉排序":""}</small></div>`+O.map(i=>{const r=rows[i];if(!r)return "";const c=(PAL()[i%PAL().length]||["#1a4c75"])[0];
-      return `<button type="button" class="${i===cur?"on":""}" style="border-color:${c};color:${c}" data-i="${i}" ${drag?'draggable="true"':""} title="${esc(String(r.detail||"").slice(0,120))}${drag?"\n（按住拖拉可調整顯示順序）":""}">${drag?'<span class="dg" aria-hidden="true">⠿</span>':""}<span class="cd">#${i+1}${r.code?" · "+esc(r.code):""}</span>${statusOf(i,r)}</button>`;}).join("")+(drag&&Air._defOrderChanged&&Air._defOrderChanged()?`<a href="javascript:void 0" class="rr" onclick="Air._defOrderReset()">↺ 恢復原本順序</a>`:""):"";
+      return `<button type="button" class="${i===cur?"on":""}" style="border-color:${c};color:${c}" data-i="${i}" ${drag?'draggable="true"':""} title="${esc(String(r.detail||"").slice(0,120))}${drag?"\n（按住拖拉可調整顯示順序）":""}">${drag?'<span class="dg" aria-hidden="true">⠿</span>':""}<span class="cd">#${O.indexOf(i)+1}${r.code?" · "+esc(r.code):""}${O.indexOf(i)!==i?`<small style="font-weight:600;opacity:.65;margin-left:4px" title="船上填單的原始編號">原#${i+1}</small>`:""}</span>${statusOf(i,r)}</button>`;}).join("")+(drag&&Air._defOrderChanged&&Air._defOrderChanged()?`<a href="javascript:void 0" class="rr" onclick="Air._defOrderReset()">↺ 恢復原本順序</a>`:""):"";
     if(h!==last){box.innerHTML=h;last=h;}
     try{Air._defOrderApply&&Air._defOrderApply();}catch(e){}
   }
@@ -50429,17 +50429,29 @@ body.tn #air-form-main.vrail #air-sub-view .av-nav{display:none!important}
     hd=hd.replace("{{SHIP}}",xe(c.ship)).replace("{{DATE}}",xe(c.date)).replace("{{REF}}",xe(c.ref));zip.file("word/header1.xml",hd);
     let doc=await zip.file("word/document.xml").async("string"),rels=await zip.file("word/_rels/document.xml.rels").async("string"),ct=await zip.file("[Content_Types].xml").async("string");
     if(!/Extension="jpg"/.test(ct))ct=ct.replace("<Default Extension=\"xml\"",'<Default Extension="jpg" ContentType="image/jpeg"/><Default Extension="xml"');
-    let n=0;const MAXW=6.9*914400,MAXH=4.1*914400;
+    /* 2026-12-02 一頁顯示：照片依張數排成格子（1 張滿版；2 張並排；3～4 張 2×2；5～6 張 3×2；更多 3 欄），
+       每格照片高度一起縮，矯正前＋矯正後兩大格固定在一頁內 */
+    let n=0;const EMU=914400,CELLW=6.95*EMU,CELLH=3.75*EMU,GAP=0.06*EMU;
+    const grid=k=>k<=1?[1,1]:k===2?[2,1]:k<=4?[2,2]:k<=6?[3,2]:[3,Math.ceil(k/3)];
+    const PP=`<w:pPr><w:spacing w:before="0" w:after="0" w:line="240" w:lineRule="auto"/><w:jc w:val="center"/></w:pPr>`;
     async function cell(files){
       const pics=files.filter(f=>!isPdf(f)),pdfs=files.filter(isPdf);let x="";
+      const [cols,rows]=grid(pics.length),bw=(CELLW-GAP*(cols-1))/cols,bh=(CELLH-(pdfs.length?0.3*EMU:0)-GAP*(rows-1))/rows;
+      const runs=[];
       for(const f of pics){try{const im=await toJpeg(f.url);n++;const id="rIdEv"+n;zip.file(`word/media/ev${n}.jpg`,im.buf);
           rels=rels.replace("</Relationships>",`<Relationship Id="${id}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/ev${n}.jpg"/></Relationships>`);
-          const per=MAXH/Math.max(1,pics.length),sc=Math.min(MAXW/im.w,per/im.h);const cx=Math.round(im.w*sc),cy=Math.round(im.h*sc);
-          x+=`<w:p><w:pPr><w:jc w:val="center"/></w:pPr><w:r><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent cx="${cx}" cy="${cy}"/><wp:docPr id="${900+n}" name="Evidence ${n}"/><a:graphic xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:nvPicPr><pic:cNvPr id="${900+n}" name="ev${n}.jpg"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed="${id}"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="${cx}" cy="${cy}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r></w:p>`;
-        }catch(e){x+=`<w:p><w:pPr><w:jc w:val="center"/></w:pPr><w:r><w:t xml:space="preserve">（照片讀不到：${xe(f.name||"")}）</w:t></w:r></w:p>`;}}
-      pdfs.forEach(f=>{x+=`<w:p><w:pPr><w:jc w:val="center"/></w:pPr><w:r><w:t xml:space="preserve">📄 附件（PDF，請另附）：${xe(f.name||"附件.pdf")}</w:t></w:r></w:p>`;});
-      return x||`<w:p><w:pPr><w:jc w:val="center"/></w:pPr><w:r><w:t>—</w:t></w:r></w:p>`;
+          const sc=Math.min(bw/im.w,bh/im.h);const cx=Math.round(im.w*sc),cy=Math.round(im.h*sc);
+          runs.push(`<w:r><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent cx="${cx}" cy="${cy}"/><wp:docPr id="${900+n}" name="Evidence ${n}"/><a:graphic xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:nvPicPr><pic:cNvPr id="${900+n}" name="ev${n}.jpg"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed="${id}"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="${cx}" cy="${cy}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r>`);
+        }catch(e){runs.push(`<w:r><w:t xml:space="preserve">（照片讀不到：${xe(f.name||"")}）</w:t></w:r>`);}}
+      /* 每一列一個段落，同列照片之間留一點空白 */
+      for(let r=0;r<runs.length;r+=cols)x+=`<w:p>${PP}${runs.slice(r,r+cols).join(`<w:r><w:t xml:space="preserve"> </w:t></w:r>`)}</w:p>`;
+      pdfs.forEach(f=>{x+=`<w:p>${PP}<w:r><w:rPr><w:sz w:val="18"/></w:rPr><w:t xml:space="preserve">📄 附件（PDF，請另附）：${xe(f.name||"附件.pdf")}</w:t></w:r></w:p>`;});
+      return x||`<w:p>${PP}<w:r><w:t>—</w:t></w:r></w:p>`;
     }
+    /* 表格後面那個空段落縮到最小，避免被擠到第二頁 */
+    doc=doc.replace(/<\/w:tbl><w:p ([^>]*)\/>/,'</w:tbl><w:p $1><w:pPr><w:spacing w:before="0" w:after="0" w:line="20" w:lineRule="exact"/><w:rPr><w:sz w:val="2"/></w:rPr></w:pPr></w:p>');
+    /* 放照片的兩大格固定高度（exact），照片再多也不會把表格撐到第二頁 */
+    doc=doc.replace(/<w:trHeight w:val="6069"\/>/g,'<w:trHeight w:val="5650" w:hRule="exact"/>');
     /* 範本裡兩個空白大格（jc center 的空段落）依序放：矯正前、矯正後 */
     const empty=/<w:p [^>]*><w:pPr><w:jc w:val="center"\/><\/w:pPr><\/w:p>/;
     const xb=await cell(c.B);doc=doc.replace(empty,xb.replace(/\$/g,"$$$$"));
@@ -50452,16 +50464,21 @@ body.tn #air-form-main.vrail #air-sub-view .av-nav{display:none!important}
   async function makePdf(c){
     const w=window.open("","_blank");if(!w){toast("⚠ 瀏覽器擋下彈出視窗，請允許後再試");return;}
     w.document.write("<p style='font-family:sans-serif;padding:20px'>產生中…</p>");
-    const box=async files=>{let h="";const pics=files.filter(f=>!isPdf(f));
-      for(const f of pics){try{const im=await toJpeg(f.url);h+=`<img src="${im.data}" style="max-width:100%;max-height:${Math.floor(95/Math.max(1,pics.length))}mm;display:block;margin:2mm auto">`;}catch(e){h+=`<p>（照片讀不到：${xe(f.name||"")}）</p>`;}}
-      files.filter(isPdf).forEach(f=>{h+=`<p style="text-align:center">📄 附件（PDF，請另附）：${xe(f.name||"附件.pdf")}</p>`;});return h||"<p style='text-align:center'>—</p>";};
+    /* 一頁顯示：照片排成格子（同 Word），每格高度一起縮 */
+    const box=async files=>{let h="";const pics=files.filter(f=>!isPdf(f)),pdfs=files.filter(isPdf);
+      const k=pics.length,cols=k<=1?1:k===2?2:k<=4?2:3,rows=Math.max(1,Math.ceil(k/cols)),ih=Math.floor((pdfs.length?86:94)/rows)-2;
+      for(const f of pics){try{const im=await toJpeg(f.url);h+=`<div class="gi"><img src="${im.data}" style="max-height:${ih}mm"></div>`;}catch(e){h+=`<div class="gi">（照片讀不到：${xe(f.name||"")}）</div>`;}}
+      h=k?`<div class="gr" style="grid-template-columns:repeat(${cols},1fr)">${h}</div>`:"";
+      pdfs.forEach(f=>{h+=`<p style="text-align:center;font-size:9pt;margin:1mm 0">📄 附件（PDF，請另附）：${xe(f.name||"附件.pdf")}</p>`;});return h||"<p style='text-align:center'>—</p>";};
     const hb=await box(c.B),ha=await box(c.A);
     w.document.open();w.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>${xe(c.fn)}</title><style>
       @page{size:A4;margin:12mm}body{font-family:"Times New Roman","DFKai-SB","標楷體",serif;color:#000;margin:0}
       h1{text-align:center;font-family:"標楷體","DFKai-SB",serif;font-weight:400;font-size:20pt;color:#555;margin:0}h2{text-align:center;font-weight:400;font-size:20pt;color:#555;margin:0 0 4mm}
       .meta{display:flex;justify-content:space-between;font-family:Calibri,Arial,sans-serif;font-size:9pt;color:#555;font-weight:700;margin-bottom:2mm}
       table{width:100%;border-collapse:collapse}td{border:1px solid #000;padding:2mm 3mm;vertical-align:top}
-      .lb{font-family:Calibri,Arial,sans-serif;font-size:10.5pt}.lb b{font-family:"標楷體","DFKai-SB",serif}.ph{height:110mm;text-align:center;vertical-align:middle}
+      .lb{font-family:Calibri,Arial,sans-serif;font-size:10.5pt}.lb b{font-family:"標楷體","DFKai-SB",serif}.ph{height:98mm;max-height:98mm;text-align:center;vertical-align:middle;overflow:hidden}
+      .gr{display:grid;gap:1.5mm;align-items:center;justify-items:center}.gi img{max-width:100%;object-fit:contain;display:block}
+      table,tr,td{page-break-inside:avoid;break-inside:avoid}
       </style></head><body><h1>矯正證據</h1><h2>Corrective Evidence</h2>
       <div class="meta"><span>Ship's Name: ${xe(c.ship)}</span><span>Date：${xe(c.date)}</span><span>Ref No.：${xe(c.ref)}</span></div>
       <table><tr><td class="lb"><b>改善前照片</b><br>Photo before correction ：</td></tr><tr><td class="ph">${hb}</td></tr>
@@ -50592,9 +50609,69 @@ body.tn #air-form-main.vrail #air-sub-view .av-nav{display:none!important}
   }
   Air._defOrderApply=function(){
     if(Air.editId==null)return;const o=Air._defOrder();
-    try{const v=document.getElementById("air-sub-view");if(v){const L=[...v.querySelectorAll(".av-def[id^='av-def-']")];L.forEach(n=>n.setAttribute("data-oi",n.id.replace("av-def-","")));reorder(L,"data-oi",o);}}catch(e){}
+    try{const v=document.getElementById("air-sub-view");if(v){const L=[...v.querySelectorAll(".av-def[id^='av-def-']")];L.forEach(n=>n.setAttribute("data-oi",n.id.replace("av-def-","")));reorder(L,"data-oi",o);
+      /* 編號跟著顯示順序（#1 #2…）；跟船上原始編號不同時，旁邊註記「原#N」 */
+      L.forEach(n=>{const i=+n.getAttribute("data-oi"),no=o.indexOf(i)+1,el=n.querySelector(".no");if(!el||no<1)return;
+        const t=el.firstChild;if(t&&t.nodeType===3&&t.nodeValue!=="#"+no)t.nodeValue="#"+no;
+        let s=el.querySelector(".orgno");if(no!==i+1){if(!s){s=document.createElement("small");s.className="orgno";s.title="船上填單的原始編號";s.style.cssText="opacity:.65";el.insertBefore(s,t?t.nextSibling:el.firstChild);}s.textContent="原#"+(i+1);}else if(s)s.remove();});}}catch(e){}
     try{const f=document.getElementById("air-reply2-f"),w=f&&f.contentWindow;if(w&&w.document){const L=[...w.document.querySelectorAll("#arList .al-def[data-i]")];reorder(L,"data-i",o);}}catch(e){}
   };
   const _rv=Air.renderView;if(typeof _rv==="function")Air.renderView=function(){const r=_rv.apply(this,arguments);try{Air._defOrderApply();}catch(e){}return r;};
+})();
+</script>
+
+<style id="evlb-css">
+/* 2026-12-02 證據檢視視窗：點照片／PDF 不開新分頁，跳視窗看（可左右切換、下載） */
+#evLb{position:fixed;inset:0;z-index:9500;background:rgba(12,24,36,.82);display:flex;flex-direction:column}
+#evLb .hd{display:flex;align-items:center;gap:10px;padding:10px 16px;color:#fff}
+#evLb .hd b{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:14.5px}
+#evLb .hd .k{font-size:12px;font-weight:800;background:#d97a2b;border-radius:6px;padding:1px 8px}
+#evLb .hd button,#evLb .hd a{border:1px solid rgba(255,255,255,.5);background:rgba(255,255,255,.1);color:#fff;border-radius:8px;padding:5px 12px;font:inherit;font-size:13px;font-weight:700;cursor:pointer;text-decoration:none;white-space:nowrap}
+#evLb .bd{flex:1;min-height:0;display:flex;align-items:center;justify-content:center;padding:0 56px 16px;position:relative}
+#evLb .bd img{max-width:100%;max-height:100%;object-fit:contain;border-radius:6px;background:#fff;box-shadow:0 8px 30px rgba(0,0,0,.4)}
+#evLb .bd iframe{width:min(1100px,100%);height:100%;border:0;border-radius:6px;background:#fff}
+#evLb .nv{position:absolute;top:50%;transform:translateY(-50%);width:42px;height:56px;border:0;border-radius:10px;background:rgba(255,255,255,.18);color:#fff;font-size:26px;cursor:pointer}
+#evLb .nv:hover{background:rgba(255,255,255,.3)}#evLb .nv.p{left:8px}#evLb .nv.n{right:8px}#evLb .nv[disabled]{opacity:.25;cursor:default}
+@media(max-width:700px){#evLb .bd{padding:0 8px 10px}#evLb .nv{top:auto;bottom:16px;transform:none}}
+</style>
+<script>
+(function(){
+  const isPdf=f=>!!f&&(f.type==="application/pdf"||/\.pdf(\?|#|$)/i.test(f.name||"")||/\.pdf(\?|#|$)/i.test(f.url||""));
+  const xe=s=>String(s==null?"":s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");
+  let L=[],k=0;
+  function draw(){
+    const m=document.getElementById("evLb");if(!m)return;const f=L[k]||{};
+    m.querySelector(".hd").innerHTML=`${f.tag?`<span class="k">${xe(f.tag)}</span>`:""}<b title="${xe(f.name||"")}">${xe(f.name||(isPdf(f)?"附件.pdf":"照片"))}　<span style="font-weight:400;opacity:.75">${k+1} / ${L.length}</span></b>
+      <button type="button" data-dl>⬇ 下載</button><button type="button" data-x>✕ 關閉</button>`;
+    m.querySelector(".bd").innerHTML=(isPdf(f)?`<iframe src="${xe(f.url)}#view=FitH" title="${xe(f.name||"PDF")}"></iframe>`:`<img src="${xe(f.url)}" alt="${xe(f.name||"")}">`)
+      +(L.length>1?`<button type="button" class="nv p" data-p ${k<=0?"disabled":""} aria-label="上一個">‹</button><button type="button" class="nv n" data-n ${k>=L.length-1?"disabled":""} aria-label="下一個">›</button>`:"");
+  }
+  async function dl(f){const n=(f.tag?f.tag+"_":"")+(f.name||(isPdf(f)?"附件.pdf":"照片.jpg"));
+    try{const r=await fetch(f.url);if(!r.ok)throw 0;const b=await r.blob();const a=document.createElement("a");a.href=URL.createObjectURL(b);a.download=n;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove();},1500);}
+    catch(e){window.open(f.url,"_blank","noopener");}}
+  function close(){const m=document.getElementById("evLb");if(m)m.remove();document.removeEventListener("keydown",key,true);}
+  function key(e){if(!document.getElementById("evLb"))return;if(e.key==="Escape"){e.preventDefault();close();}else if(e.key==="ArrowLeft"&&k>0){k--;draw();}else if(e.key==="ArrowRight"&&k<L.length-1){k++;draw();}}
+  /* files：[{url,name,type,tag}]；i：從第幾個開始 */
+  window.EvView=function(files,i){
+    L=(files||[]).filter(f=>f&&f.url);if(!L.length)return;k=Math.max(0,Math.min(i||0,L.length-1));
+    let m=document.getElementById("evLb");if(!m){m=document.createElement("div");m.id="evLb";m.setAttribute("role","dialog");m.innerHTML=`<div class="hd"></div><div class="bd"></div>`;document.body.appendChild(m);
+      m.addEventListener("click",e=>{if(e.target.closest("[data-x]")||e.target.classList.contains("bd")){close();return;}
+        if(e.target.closest("[data-p]")&&k>0){k--;draw();return;}if(e.target.closest("[data-n]")&&k<L.length-1){k++;draw();return;}
+        if(e.target.closest("[data-dl]"))dl(L[k]);});
+      document.addEventListener("keydown",key,true);}
+    draw();
+  };
+  /* 從一個證據區塊（.avev／.al-ev／.fuev…）收集全部照片／PDF，依「矯正前／矯正後」標記 */
+  window.EvCollect=function(box){
+    const out=[];box.querySelectorAll(".g").forEach(g=>{const tag=((g.querySelector(".l")||{}).textContent||"").trim();
+      g.querySelectorAll("img,a.pdf").forEach(el=>out.push({el,url:el.tagName==="IMG"?el.getAttribute("src"):el.getAttribute("href"),name:el.getAttribute("alt")||el.getAttribute("title")||el.textContent.replace(/^📄\s*/,"").trim(),type:el.tagName==="A"?"application/pdf":"",tag}));});
+    if(!out.length)box.querySelectorAll("img,a.pdf").forEach(el=>out.push({el,url:el.tagName==="IMG"?el.getAttribute("src"):el.getAttribute("href"),name:el.getAttribute("alt")||el.getAttribute("title")||el.textContent.replace(/^📄\s*/,"").trim(),type:el.tagName==="A"?"application/pdf":"",tag:""}));
+    return out;
+  };
+  /* ① 填單內容的「船上附的證據」：點照片／PDF → 視窗（攔在 capture 階段，原本的另開分頁不會觸發） */
+  document.addEventListener("click",e=>{
+    const el=e.target.closest&&e.target.closest("#air-sub-view .avev img,#air-sub-view .avev a.pdf");if(!el)return;
+    e.preventDefault();e.stopPropagation();const box=el.closest(".avev"),L2=EvCollect(box);EvView(L2,Math.max(0,L2.findIndex(x=>x.el===el)));
+  },true);
 })();
 </script>
