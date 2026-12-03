@@ -48057,7 +48057,9 @@ body.mob #a2-card td.c9,body.mob #a2-card td.c5,body.mob #a2-card td.c8{display:
   const shared=d=>{try{return Air._shareCount(d)>0;}catch(e){return false;}};
   const pend=d=>{try{return Air.replyPendCount(d)>0;}catch(e){return false;}};
   const hasPos=d=>(d.posComments||[]).some(pc=>pc.comment||pc.item||pc.person||(pc.people||[]).some(p=>p.person));
-  const nDef=d=>(d.defects||[]).length||(+d.ndef||0);
+  /* 2026-12-03 合併掉的缺失不算（清單缺失數、右側缺失清單都照合併後） */
+  const nDef=d=>{const a=d.defects||[];return a.length?a.filter(x=>x&&x.mergedInto==null).length:(+d.ndef||0);};
+  const visDefs=d=>{const a=d.defects||[],n=a.length,o=[];(Array.isArray(d.viewOrder)?d.viewOrder:[]).map(Number).forEach(i=>{if(i>=0&&i<n&&!o.includes(i))o.push(i);});for(let i=0;i<n;i++)if(!o.includes(i))o.push(i);return o.filter(i=>a[i]&&a[i].mergedInto==null).map(i=>Object.assign({},a[i],{_mg:a.filter(x=>x&&x.mergedInto===i).length}));};
   const mgrOf=c=>{const s=(typeof SHIPINFO!=="undefined")?SHIPINFO.find(x=>x.code===c):null;return s?String(s.mgr||"").trim():"";};
   const me=()=>{try{return String(Role.personName?Role.personName()||"":"").trim();}catch(e){return "";}};
   const myShips=()=>{try{if(typeof Home!=="undefined"&&Home.kind&&Home.kind()==="sup")return Home.myShips();}catch(e){}const m=me();return m?(typeof SHIPINFO!=="undefined"?SHIPINFO.filter(s=>String(s.mgr||"").trim()===m).map(s=>s.code):[]):[];};
@@ -48213,12 +48215,12 @@ body.mob #a2-card td.c9,body.mob #a2-card td.c5,body.mob #a2-card td.c8{display:
       S.push([op.length?`Follow Up 追蹤（${F.length} 條，${op.length} 條還沒結案）`:`Follow Up 追蹤（${F.length} 條，已全部結案）`,!op.length,
         op.length&&typeof Air._fuGoList==="function"?()=>{closePeek();Air._fuGoList(id,op[0].i);}:null,"前往填寫"]);}}
     window._a2S=S;
-    const defs=(d.defects||[]).slice(0,30);
+    const defs=visDefs(d).slice(0,30);
     SidePeek.open({t:shipFullLabel(d.ship),s:[normDateSlash(d.date),d.itype,d.place].filter(Boolean).join("　｜　"),mark:tr,
       html:`<div class="dv-kv"><span>填報</span><div>${esc(o)||"—"}</div><span>缺失／正評</span><div>${nDef(d)} 條缺失、${+d.npos||0} 則正評</div>${d.inspector?`<span>檢查員</span><div>${esc(d.inspector)}</div>`:""}</div>
         <div class="dv-sec">處理進度・下一步</div><div class="a2-chk">${S.map((x,i)=>`<span class="o ${x[1]?"ok":"todo"}">${x[1]?"✓":"!"}</span><span>${esc(x[0])}</span>${x[1]?`<span class="done">已完成</span>`:x[2]||x[4]?`<span class="bts">${x[2]?`<button type="button" onclick="window._a2S[${i}][2]()">${x[3]}</button>`:""}${x[4]?`<button type="button" class="gh" title="這筆的缺失不需要分享給船隊自查，標記後不再列入「還沒分享自查」" onclick="window._a2S[${i}][4]()">不需要</button>`:""}</span>`:`<span class="hint">—</span>`}`).join("")}</div>
         ${(()=>{const R=typeof airReportsOf==="function"?airReportsOf(d):[];return R.length?`<div class="dv-sec">📎 船上上傳的報告（${R.length}）</div><div>${R.map(f=>`<div class="a2-dl"><a href="${esc(f.url)}" target="_blank" rel="noopener">📄 ${esc(f.name||"報告.pdf")}</a></div>`).join("")}<div class="hint">轉入檢查紀錄時，會一起放進那筆檢查紀錄的「⬇ 報告」</div></div>`:"";})()}
-        ${defs.length?`<div class="dv-sec">缺失清單（${nDef(d)}）</div><div>${defs.map(x=>`<div class="a2-dl" style="white-space:pre-line"><b>${esc(x.code||"—")}</b>${esc(String(x.detail||x.actual||""))}${(()=>{const n=(x.photosBefore||[]).filter(f=>f&&f.url).length,m=(x.photosAfter||[]).filter(f=>f&&f.url).length;return n+m?`<div style="margin-top:3px;font-size:12px;color:#1a4c75">📎 船上附證據：矯正前 ${n}・矯正後 ${m}（開啟編輯可看）</div>`:"";})()}${fuDefNote(x)}</div>`).join("")}${nDef(d)>defs.length?`<div class="hint">…還有 ${nDef(d)-defs.length} 條，請開啟編輯看全部</div>`:""}</div>`:""}`,
+        ${defs.length?`<div class="dv-sec">缺失清單（${nDef(d)}）</div><div>${defs.map(x=>`<div class="a2-dl" style="white-space:pre-line"><b>${esc(x.code||"—")}</b>${x._mg?`<span style="font-size:11.5px;color:#2e7d4f;font-weight:700;margin-right:4px">🔗 已合併 ${x._mg+1} 條</span>`:""}${esc(String(x.detail||x.actual||""))}${(()=>{const n=(x.photosBefore||[]).filter(f=>f&&f.url).length,m=(x.photosAfter||[]).filter(f=>f&&f.url).length;return n+m?`<div style="margin-top:3px;font-size:12px;color:#1a4c75">📎 船上附證據：矯正前 ${n}・矯正後 ${m}（開啟編輯可看）</div>`:"";})()}${fuDefNote(x)}</div>`).join("")}${nDef(d)>defs.length?`<div class="hint">…還有 ${nDef(d)-defs.length} 條，請開啟編輯看全部</div>`:""}</div>`:""}`,
       foot:`<button class="btn primary" type="button" onclick="Air._a2open('${esc(String(id))}')">✎ 開啟編輯</button>${nDef(d)?`<button class="btn" type="button" onclick="Air.goToExternalReply(${id},0)">🌐 對外回覆</button>`:""}${canShare()&&nDef(d)?`<button class="btn" type="button" onclick="Air.openShareCheckWizard(${id})">📤 分享自查</button>`:""}<button class="btn" type="button" onclick="Air._a2menu('${esc(String(id))}',this)">⋯</button>`});
   }
   Air._a2open=id=>{closePeek();const d=(App.air||[]).find(x=>String(x.id)===String(id));if(d)Air.showForm(d.id);};
@@ -50850,13 +50852,29 @@ body.tn #air-form-main.vrail #air-sub-view .av-nav{display:none!important}
     let to=$i("aq-dateto-wrap");
     if(!to){const d=$i("aq-date");if(d){to=document.createElement("label");to.className="fld";to.id="aq-dateto-wrap";to.innerHTML=`檢查日期（迄）<input type="text" id="aq-dateto" placeholder="單日檢查不用填" autocomplete="off">`;d.closest("label").after(to);try{bindDatePicker($i("aq-dateto"));}catch(e){}}}
     if(to){to.style.display=m==="insp"?"":"none";const v=$i("aq-dateto");if(v)v.value="";}
+    /* 2026-12-03 檢查報告：選檔先放著，按「建立」時才上傳（取消就不會留下沒用的檔案） */
+    let rp=$i("aq-rep-wrap");
+    if(!rp){const cf=$i("aq-confirm");const host=cf&&cf.closest("label");if(host){rp=document.createElement("div");rp.id="aq-rep-wrap";
+      rp.style.cssText="grid-column:1/-1;width:100%;margin:4px 0 8px;padding:8px 10px;border:1px dashed #c9d5e0;border-radius:8px;background:#fafbfc";
+      rp.innerHTML=`<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><b style="font-size:13px;color:#1a4c75">📎 檢查報告</b><span class="hint" style="font-size:12px">可選多個（PDF／圖片／Word，每個 20MB 以內），建立時一起上傳</span>
+        <label class="btn sm" style="margin-left:auto;cursor:pointer">＋ 選擇檔案<input type="file" id="aq-rep" multiple accept="application/pdf,.pdf,image/*,.doc,.docx" style="display:none"></label></div><div id="aq-rep-list" style="margin-top:6px;display:flex;flex-direction:column;gap:4px"></div>`;
+      host.before(rp);
+      $i("aq-rep").onchange=e=>{[...(e.target.files||[])].forEach(f=>{if(!REP.some(x=>x.name===f.name&&x.size===f.size))REP.push(f);});e.target.value="";paintRep();};}}
+    REP=[];paintRep();if(rp)rp.style.display=m==="insp"?"":"none";
   }
+  let REP=[];
+  function paintRep(){const L=$i("aq-rep-list");if(!L)return;
+    L.innerHTML=REP.length?REP.map((f,i)=>`<div style="display:flex;gap:8px;align-items:center;font-size:13px;background:#fff;border:1px solid #e3e8ec;border-radius:6px;padding:4px 8px"><span style="flex:1;min-width:0;overflow-wrap:anywhere">📄 ${esc(f.name)}</span><span class="hint" style="font-size:11.5px;white-space:nowrap">${(f.size/1048576).toFixed(1)} MB</span><button type="button" class="btn sm" data-i="${i}" title="不要這個檔案">✕</button></div>`).join("")
+      :`<span class="hint" style="font-size:12px">還沒選檔案（可以不附，之後也能在檢查紀錄的「⬇ 報告」補上傳）</span>`;
+    L.querySelectorAll("button[data-i]").forEach(b=>b.onclick=()=>{REP.splice(+b.dataset.i,1);paintRep();});}
   const _open=Air.openQuick;
   Air.openQuick=function(o){const r=_open.apply(this,arguments);try{setMode(o&&o.inspOnly?"insp":"");}catch(e){}return r;};
   const _save=Air.saveQuick;
   Air.saveQuick=function(){if(MODE!=="insp")return _save.apply(this,arguments);return saveInsp();};
   const _close=Air.closeQuick;Air.closeQuick=function(){const r=_close.apply(this,arguments);MODE="";return r;};
-  function saveInsp(){
+  let BUSY=false;
+  async function saveInsp(){
+    if(BUSY)return;
     if(typeof Role==="undefined"||!Role.isAdmin()){toast("⚠ 快速新增僅限海技人員（維護者）操作");return;}
     const ship=$i("aq-ship").value.trim(),itype=$i("aq-itype").value,date=normDateSlash($i("aq-date").value.trim());
     const toRaw=($i("aq-dateto")||{}).value||"",dateTo=toRaw.trim()?normDateSlash(toRaw.trim()):"";
@@ -50873,11 +50891,25 @@ body.tn #air-form-main.vrail #air-sub-view .av-nav{display:none!important}
     const ex=(App.insp||[]).find(same);
     if(ex){alert(`檢查紀錄裡已經有這次檢查：${shipFullLabel(ship)} ${date} ${itype}（#${ex.id}，缺失 ${ex.ndef||0} 筆）。\n不重複建立，請直接編輯那一筆。`);return;}
     const by=(typeof Audit!=="undefined")?Audit.user():"";
+    /* 先上傳報告；任何一個失敗就不建立，讓使用者決定移除那個檔案或重試 */
+    const reports=[];
+    if(REP.length){
+      if(typeof Cloud==="undefined"||!Cloud.cfg||!Cloud.cfg.url){toast("⚠ 需要連上雲端才能上傳報告；請先移除檔案，或連線後再建立");return;}
+      const big=REP.find(f=>f.size>20*1048576);if(big){toast(`⚠「${big.name}」超過 20MB，請壓縮或拆檔`);return;}
+      const btn=document.querySelector("#airQuickModal .mf .btn.primary"),bt=btn&&btn.textContent;BUSY=true;
+      let who="";try{who=(Role.name&&Role.name())||"";}catch(e){}
+      try{for(let k=0;k<REP.length;k++){const f=REP[k];if(btn)btn.textContent=`上傳報告中…（${k+1}/${REP.length}）`;
+          const p=await RefDl.uploadFile.call({FILE_MAX:20*1048576},f);reports.push(Object.assign(p,{by:who,at:Date.now()}));}}
+      catch(e){toast(`⚠ 報告沒有上傳成功：${e.message||e}；檢查紀錄還沒建立，請重試或移除該檔案`,true);return;}
+      finally{BUSY=false;if(btn)btn.textContent=bt;}
+      if((App.insp||[]).find(same)){toast("⚠ 這次檢查剛剛已被建立，請直接編輯那一筆");return;}
+    }
     const rec={id:App.nextInspId(),ship,vtype:$i("aq-vtype").value,itype,date,dateTo:dateTo&&dateTo!==date?dateTo:"",loc:place,inspector,unit:oilco,ndef:0,npos,flagType,detain:"",_impAt:Date.now(),_impBy:by,quickZero:true};
+    if(reports.length)rec.reports=reports;
     App.insp.push(rec);
     App.saveAll();try{if(typeof Cloud!=="undefined")Cloud.flushNow();}catch(e){}try{if(App.refreshMeta)App.refreshMeta();}catch(e){}
-    try{Audit.log("新增","檢查紀錄",`快速新增（零缺失）${ship} ${date}${rec.dateTo?"～"+rec.dateTo:""} ${itype}`);}catch(e){}
-    Air.closeQuick();toast(`✓ 已建立檢查紀錄：${shipFullLabel(ship)} ${date} ${itype}（缺失 0）`);
+    try{Audit.log("新增","檢查紀錄",`快速新增（零缺失）${ship} ${date}${rec.dateTo?"～"+rec.dateTo:""} ${itype}${reports.length?`，附報告 ${reports.length} 個`:""}`);}catch(e){}
+    REP=[];Air.closeQuick();toast(`✓ 已建立檢查紀錄：${shipFullLabel(ship)} ${date} ${itype}（缺失 0${reports.length?`，報告 ${reports.length} 個`:""}）`);
     try{Ov.render();}catch(e){}
   }
   /* 檢查紀錄列表上方加按鈕（只有海技人員看得到） */
@@ -50890,5 +50922,53 @@ body.tn #air-form-main.vrail #air-sub-view .av-nav{display:none!important}
     if(b)b.style.display=ok?"":"none";
   }
   setInterval(mount,1500);setTimeout(mount,500);
+})();
+</script>
+
+<script>
+/* 2026-12-03 ① 填單內容：每條缺失也顯示「分類」與「相關人員」（唯讀；編輯中點一下開完整表單修改） */
+(function(){
+  if(typeof Air==="undefined"||typeof Air.renderView!=="function")return;
+  const css=document.createElement("style");css.textContent=`
+  .av-def .f .avc{display:flex;flex-wrap:wrap;gap:4px 6px;align-items:center}
+  .av-def .f .avc i{font-style:normal;font-size:12px;padding:1px 8px;border-radius:10px;background:#e8eff6;color:#1a4c75;border:1px solid #cddbe8;white-space:nowrap}
+  .av-def .f .avc i.p{background:#fff3e6;color:#9a5414;border-color:#f0d2b0;white-space:normal;line-height:1.5}
+  .av-def .f .avc i.r3{background:#fde8e8;color:#a32020;border-color:#f3c0c0}
+  .av-def .f .avc b{font-weight:600;color:#6b7c88;font-size:12px}
+  .av-def .f .avc .av-empty{font-size:12.5px}
+  .av-def.ipe .f .avc.go{cursor:pointer;border:1.5px dashed #ecd9a8;border-radius:6px;padding:2px 6px;margin:-2px -6px;background:#fff}
+  .av-def.ipe .f .avc.go:hover{border-color:#e8a33c}
+  .av-def.ipe .f .avc.go::after{content:"✎ 開完整表單修改";font-size:11.5px;color:#2f6690;margin-left:auto;text-decoration:underline}
+  @media(max-width:640px){.av-def.ipe .f .avc.go::after{content:"✎";}}`;
+  document.head.appendChild(css);
+  const tg=v=>String(v||"").split("‖").map(s=>s.trim()).filter(Boolean);
+  const op=v=>{try{const k=ncOpinionNormalize(v);return k&&k!=="none"?ncOpinionLabel(k):"";}catch(e){return "";}};
+  function clsHtml(r){
+    const path=[tg(r.ncProb).join("、"),tg(r.ncMain).join("、"),tg(r.ncLeaf).join("、")].filter(Boolean);
+    const out=[];
+    if(path.length)out.push(`<i class="p">${esc(path.join(" › "))}</i>`);
+    tg(r.ncFactor).forEach(x=>out.push(`<i>${esc(x)}</i>`));
+    if(r.ncRoot)out.push(`<b>根因</b><i>${esc(tg(r.ncRoot).join("、")||r.ncRoot)}</i>`);
+    if(r.ncImp)out.push(`<b>重要程度</b><i>${esc(r.ncImp)}</i>`);
+    if(r.risk)out.push(`<b>風險</b><i class="${+r.risk>=3?"r3":""}">${esc({1:"1 低",2:"2 中",3:"3 高"}[r.risk]||r.risk)}</i>`);
+    if(r.ncFocus==="是")out.push(`<i class="r3">重點關注</i>`);
+    const o=op(r.ncOpinion);if(o)out.push(`<i>${esc(o)}</i>`);
+    return out.length?out.join(""):`<span class="av-empty">（未分類）</span>`;
+  }
+  const ppl=r=>(r.people||[]).filter(p=>p&&(p.rank||p.person)).map(p=>[p.rank,p.person].filter(Boolean).join(" ")).join("、")||[r.rank,r.person].filter(Boolean).join(" ");
+  const _rv=Air.renderView;
+  Air.renderView=function(){
+    const res=_rv.apply(this,arguments);
+    try{
+      const d=(App.air||[]).find(x=>x.id===this.editId);const defs=this.defRows||(d&&d.defects)||[];
+      defs.forEach((r,i)=>{
+        const el=document.getElementById("av-def-"+i);const f=el&&el.querySelector(".f");if(!f||f.querySelector(".avc"))return;
+        [...f.children].forEach(x=>{if(x.tagName==="SPAN"&&x.textContent.trim()==="相關人員"){const n=x.nextElementSibling;x.remove();if(n)n.remove();}});
+        const p=ppl(r);
+        f.insertAdjacentHTML("beforeend",`<span>分類</span><div class="avc go" onclick="if(this.closest('.av-def.ipe'))Air.viewEditDef(${i})">${clsHtml(r)}</div><span>相關人員</span><div class="avc go" onclick="if(this.closest('.av-def.ipe'))Air.viewEditDef(${i})">${p?esc(p):`<span class="av-empty">（未填）</span>`}</div>`);
+      });
+    }catch(e){console.warn("defcls",e);}
+    return res;
+  };
 })();
 </script>
