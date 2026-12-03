@@ -51158,3 +51158,20 @@ body.tn #air-form-main.vrail #air-sub-view .av-nav{display:none!important}
   };
 })();
 </script>
+
+<script>
+/* ════ 2026-12-03 匯出前先讀雲端這一筆的最新對外回覆 ════
+   對外回覆內容存在 air_reply_drafts（10/27 起不放在 sync_air），剛開系統時 App.air 裡沒有。
+   Excel／Word／JSON 本來就會先 syncAllReplyDrafts；PDF、Word CAR、Word 給船上、中英文 Word 沒有 → 匯出的對外回覆全是空的。
+   這裡讓這四個匯出先讀「這一筆」的回覆（只讀需要的欄位，不抓 history），欄位對應跟 syncAllReplyDrafts 一樣。 */
+(function(){if(typeof Air==="undefined")return;
+  Air.freshReply=async function(id){if(typeof Cloud==="undefined"||!Cloud.enabled||!Cloud.enabled())return;const d=(App.air||[]).find(x=>x.id===id);if(!d)return;
+    const rows=await Cloud.api(`air_reply_drafts?air_record_id=eq.${encodeURIComponent(id)}&select=defect_idx,items,stage,confirm_count,confirmed_by,confirmed_at`);if(!Array.isArray(rows))return;
+    if(!d.reply)d.reply={items:[]};if(!Array.isArray(d.reply.items))d.reply.items=[];
+    rows.forEach(r=>{const idx=r.defect_idx;if(idx==null)return;if(!d.reply.items[idx])d.reply.items[idx]={};const rp=d.reply.items[idx],it=(r.items&&r.items[0])||{};
+      ["opComment","immediateCause","rootCause","corrective","preventive"].forEach(k=>{rp[k+"Cn"]=it[k+"Cn"]||"";rp[k+"En"]=it[k+"En"]||"";});
+      rp._replyStage=r.stage;rp._confirmCount=r.confirm_count||0;rp._confirmedBy=r.confirmed_by||"";rp._confirmedAt=r.confirmed_at||"";});};
+  ["exportRecordPdf","exportCarDocx","exportShipDocx","exportReplyBilingualDocx"].forEach(fn=>{const o=Air[fn];if(typeof o!=="function")return;
+    Air[fn]=async function(id){try{toast("⏳ 讀取最新對外回覆中…");await Air.freshReply(id);}catch(e){console.warn("freshReply",e);}return o.apply(this,arguments);};});
+})();
+</script>
