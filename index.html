@@ -3058,7 +3058,7 @@ https://github.com/nodeca/pako/blob/main/LICENSE
               <th>檢查地點</th><th>檢查員</th><th>檢查單位/油公司</th>
               <th class="sort" onclick="Ov.sort('ndef')">缺失數 ⇅</th>
               <th class="sort" onclick="Ov.sort('npos')">正評數 ⇅</th>
-              <th>FLAG項目</th><th>扣船</th><th>操作</th>
+              <th title="FLAG 項目／遠端訪船">註記</th><th>扣船</th><th>操作</th>
             </tr></thead>
             <tbody id="ov-tbody"></tbody>
           </table>
@@ -7373,6 +7373,7 @@ https://github.com/nodeca/pako/blob/main/LICENSE
         <label>缺失數 *<input type="number" id="i-ndef" min="0" style="width:100%"></label>
         <label>正面評論數<input type="number" id="i-npos" min="0" style="width:100%"></label>
         <div class="fw fld" id="i-flag-wrap" style="display:none">FLAG項目（檢查來源為 FLAG 時必填，可多選）<div id="i-flag-box" style="display:flex;flex-wrap:wrap;gap:10px;border:1px solid var(--line);border-radius:6px;padding:8px;background:#fafbfb"></div></div>
+        <div class="fw fld" id="i-remote-wrap" style="display:none">遠端訪船<label style="display:flex;flex-direction:row;align-items:center;gap:8px;margin:0;padding:6px 10px;border:1px dashed #b9d0e3;border-radius:8px;background:#f3f8fc;font-weight:600;cursor:pointer"><input type="checkbox" id="i-remote" style="width:16px;height:16px;flex:none"> <span>🖥 是遠端訪船（Remote，沒有實際登輪；檢查來源仍是 onboard visit）</span></label></div>
         <label style="flex-direction:row;align-items:center;gap:8px;align-self:end;padding-bottom:6px"><input type="checkbox" id="i-detain" style="width:16px;height:16px"> ⚑ 扣船</label>
       </div>
     </div>
@@ -10578,6 +10579,10 @@ const ITYPE_EXTRA_OPTS=["The MCC Group","Cross ship visit"]; // 寫法要跟資�
 /* 「線上填單」外部頁面用的乾淨官方清單基礎（不像 itypeOptions() 會把歷史上打過的各種
    大小寫/錯字寫法也混進來）；加上「篩選清單管理」後台新增的 extras，就是要發布給外部
    頁面的完整官方清單。 */
+/* 2026-12-03 遠端訪船：檢查來源仍是 onboard visit，另外勾「遠端訪船」(insp.remote=true)，清單「註記」欄顯示 */
+function isOnboardVisit(t){return String(t||"").trim().toLowerCase().replace(/\s+/g," ")==="onboard visit";}
+function remoteTagHtml(r){return r&&r.remote&&isOnboardVisit(r.itype)?'<span class="rmt-tag" title="遠端訪船（Remote，非實際登輪）">🖥 遠端訪船</span>':"";}
+(function(){const c=document.createElement("style");c.textContent=".rmt-tag{display:inline-block;font-size:11px;font-weight:700;color:#1a4c75;background:#e6f0f8;border:1px solid #b9d0e3;border-radius:10px;padding:0 7px;white-space:nowrap;line-height:1.6}html body #sidePeek #ovx-edit-host .fgrid>[style*=\"display:none\"],html body #sidePeek #ovx-edit-host .fgrid>[style*=\"display: none\"]{display:none!important}";document.head.appendChild(c);})();
 const ITYPE_OFFICIAL_BASE=["SIRE","CDI","RightShip","FLAG","Internal audit","onboard visit","PSC","LRIT","IHM",...ITYPE_EXTRA_OPTS];
 /* 只差大小寫／空白的寫法（例：Cross Ship Visit vs Cross ship visit、ISPS AUDIT vs ISPS Audit）
    是同一種檢查，選單只留一個：取資料裡出現最多次的寫法，同次數取先出現的。 */
@@ -13059,7 +13064,7 @@ const Ov={
         <td><input class="ovbt-insp" placeholder="檢查員" list="dl-inspectors"></td>
         <td><input class="ovbt-unit" placeholder="單位/油公司" list="dl-units"></td>
         <td><input class="ovbt-ndef" type="number" min="0" value="0"></td>
-        <td><div class="ovbt-flagbox" style="display:none;flex-wrap:wrap;gap:6px;font-size:11px">${flagBoxHtml("","ovbtflag_"+uid)}</div></td>
+        <td><div class="ovbt-flagbox" style="display:none;flex-wrap:wrap;gap:6px;font-size:11px">${flagBoxHtml("","ovbtflag_"+uid)}</div><label class="ov-rmt" style="display:none;font-size:11.5px;gap:4px;align-items:center;white-space:nowrap"><input type="checkbox" class="ov-remote"> 🖥 遠端訪船</label></td>
         <td style="text-align:center"><input type="checkbox" class="ovbt-detain" title="扣船"></td>
         <td style="text-align:center"><button class="bt-rm" onclick="this.closest('tr').remove();Ov.batchRenum()">✕</button></td>`;
       tb.appendChild(tr);
@@ -13076,6 +13081,7 @@ const Ov={
     const tr=selectEl.closest("tr");if(!tr)return;
     const box=tr.querySelector("."+(boxClass||"ovbt-flagbox"));if(!box)return;
     box.style.display=selectEl.value==="FLAG"?"flex":"none";
+    const rm=tr.querySelector(".ov-rmt");if(rm)rm.style.display=isOnboardVisit(selectEl.value)?"flex":"none";
   },
   batchRenum(){
     [...$("#ovbt-tbody").children].forEach((tr,i)=>tr.querySelector(".ovbt-idx").textContent=i+1);
@@ -13104,7 +13110,7 @@ const Ov={
         inspector:canonInspector(tr.querySelector(".ovbt-insp").value.trim()),
         unit:canonUnit(tr.querySelector(".ovbt-unit").value.trim()),
         ndef:tr.querySelector(".ovbt-ndef").value||"0",
-        flagType:flag2,
+        flagType:flag2,remote:isOnboardVisit(itype)&&!!(tr.querySelector(".ov-remote")||{}).checked,
         detain:tr.querySelector(".ovbt-detain").checked?"Y":"N"};
       recs.push(rec);
     });
@@ -13252,7 +13258,7 @@ const Ov={
       <td>${cl(esc(r.unit),esc(r.unit))}</td>
       <td style="text-align:center;font-family:var(--mono)">${InspPeek.cell(r,"defs")}${breakdown?`<div class="hint" style="font-weight:400;font-size:9.5px" title="${esc(breakdown)}">${cl(esc(breakdown))}</div>`:""}</td>
       <td style="text-align:center;font-family:var(--mono);color:var(--ok)">${InspPeek.cell(r,"pos")}</td>
-      <td style="font-size:11px">${cl(esc(r.flagType),esc(r.flagType))}</td>
+      <td style="font-size:11px">${cl(esc(r.flagType)+(r.remote&&isOnboardVisit(r.itype)?(r.flagType?" ":"")+remoteTagHtml(r):""),esc([r.flagType,r.remote&&isOnboardVisit(r.itype)?"遠端訪船":""].filter(Boolean).join(" ")))}</td>
       <td>${(r.detain||"").toUpperCase().startsWith("Y")?'<span class="st st-solid">⚑</span>':'<span class="st st-none">—</span>'}</td>
       <td>${r._impAt?`<span title="轉入/匯入於 ${esc(new Date(r._impAt).toLocaleString("zh-TW",{hour12:false}))}${r._impBy?"，操作者："+esc(r._impBy):""}" style="cursor:help;color:var(--ink-3);font-size:12px">ℹ</span>`:""}<button class="btn sm" onclick="Ov.openEdit(${idx})">✎</button></td></tr>`;
     }).join("")||`<tr><td colspan="14" class="empty">無符合資料</td></tr>`;
@@ -13279,7 +13285,7 @@ const Ov={
     if(!hasXLSX())return;
     const sel=this.sel;
     const rows=this.filteredRows().filter(i=>!sel.size||sel.has(ymOf(i.date)))
-      .map(r=>({船名:shipFullLabel(r.ship),船型:r.vtype,檢查來源:r.itype,檢查類型:icatOf(r.itype)||"",檢查日期:r.date,檢查迄日:r.dateTo||"",檢查地點:r.loc,檢查員:r.inspector,"檢查單位/油公司":r.unit,缺失數:Number(r.ndef)||0,正面評論數:Number(r.npos)||0,FLAG項目:r.flagType,扣船:r.detain}));
+      .map(r=>({船名:shipFullLabel(r.ship),船型:r.vtype,檢查來源:r.itype,檢查類型:icatOf(r.itype)||"",檢查日期:r.date,檢查迄日:r.dateTo||"",檢查地點:r.loc,檢查員:r.inspector,"檢查單位/油公司":r.unit,缺失數:Number(r.ndef)||0,正面評論數:Number(r.npos)||0,FLAG項目:r.flagType,遠端訪船:r.remote&&isOnboardVisit(r.itype)?"是":"",扣船:r.detain}));
     const ws=XLSX.utils.json_to_sheet(rows),wb=XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb,ws,"檢查紀錄");
     if(typeof XlsxPretty!=="undefined")XlsxPretty.writeFile(wb,`檢查紀錄_${todayStr()}.xlsx`,{title:"檢查紀錄"});else XLSX.writeFile(wb,`檢查紀錄_${todayStr()}.xlsx`);
@@ -13408,7 +13414,7 @@ const Ov={
     bindDatePicker("i-date");
     $("#i-dateTo").value=r.dateTo||"";bindDatePicker("i-dateTo");
     $("#i-unit").value=r.unit||"";$("#i-ndef").value=r.ndef||"0";$("#i-npos").value=r.npos||"0";
-    const _flagBox=$("#i-flag-box");if(_flagBox)_flagBox.innerHTML=flagBoxHtml(r.flagType||"","i-flag");
+    const _flagBox=$("#i-flag-box");if(_flagBox)_flagBox.innerHTML=flagBoxHtml(r.flagType||"","i-flag");if($("#i-remote"))$("#i-remote").checked=!!r.remote;
     this.toggleFlagBox();
     $("#i-detain").checked=(r.detain||"").toUpperCase().startsWith("Y");
     $("#inspModal").classList.add("show");
@@ -13418,6 +13424,7 @@ const Ov={
   toggleFlagBox(){
     const isFlag=$("#i-itype").value==="FLAG";
     const wrap=$("#i-flag-wrap");if(wrap)wrap.style.display=isFlag?"":"none";
+    const rw=$("#i-remote-wrap");if(rw)rw.style.display=isOnboardVisit($("#i-itype").value)?"":"none";
   },
   saveEdit(){
     if(typeof EditLock!=="undefined"&&!EditLock.guard("inspections"))return;
@@ -13437,7 +13444,7 @@ const Ov={
       if(!b){toast("⚠ 檢查迄日格式不正確");return;}
       if(a&&b<a){toast("⚠ 檢查迄日不能早於檢查日期");return;}
       if(normDateSlash(_dateTo)===normDateSlash(g("#i-date")))_dateTo="";}
-    const rec={ship:g("#i-ship"),vtype:$("#i-vtype").value,itype:itype,date:g("#i-date"),dateTo:_dateTo,loc:_loc,inspector:canonInspector(g("#i-inspector")),unit:canonUnit(g("#i-unit")),ndef:g("#i-ndef")||"0",npos:g("#i-npos")||"0",flagType:_flagVal,detain:$("#i-detain").checked?"Y":"N"};
+    const rec={ship:g("#i-ship"),vtype:$("#i-vtype").value,itype:itype,date:g("#i-date"),dateTo:_dateTo,loc:_loc,inspector:canonInspector(g("#i-inspector")),unit:canonUnit(g("#i-unit")),ndef:g("#i-ndef")||"0",npos:g("#i-npos")||"0",flagType:_flagVal,remote:isOnboardVisit(itype)&&!!($("#i-remote")||{}).checked,detain:$("#i-detain").checked?"Y":"N"};
     if(this.editIdx==null){rec.id=App.nextInspId();App.insp.push(rec);toast("✓ 已新增檢查紀錄");Audit.log("新增","檢查紀錄",`${rec.ship} ${rec.itype} ${rec.date}`);}
     else{Object.assign(App.insp[this.editIdx],rec);toast("✓ 已更新檢查紀錄");Audit.log("編輯","檢查紀錄",`${rec.ship} ${rec.itype} ${rec.date}`);}
     App.saveAll();if(typeof Cloud!=="undefined")Cloud.flushNow();App.refreshMeta();this.closeEdit();this.render();
@@ -13499,7 +13506,7 @@ const Ov={
         <td><input class="ovbe-unit" value="${esc(rec.unit||"")}" placeholder="單位/油公司" list="dl-units"></td>
         <td><input class="ovbe-ndef" type="number" min="0" value="${rec.ndef??0}"></td>
         <td><input class="ovbe-npos" type="number" min="0" value="${rec.npos??0}"></td>
-        <td><div class="ovbe-flagbox" style="display:none;flex-wrap:wrap;gap:6px;font-size:11px">${flagBoxHtml(rec.flagType||"","ovbeflag_"+uid)}</div></td>
+        <td><div class="ovbe-flagbox" style="display:none;flex-wrap:wrap;gap:6px;font-size:11px">${flagBoxHtml(rec.flagType||"","ovbeflag_"+uid)}</div><label class="ov-rmt" style="display:none;font-size:11.5px;gap:4px;align-items:center;white-space:nowrap"><input type="checkbox" class="ov-remote" ${rec.remote?"checked":""}> 🖥 遠端訪船</label></td>
         <td style="text-align:center"><input type="checkbox" class="ovbe-detain" title="扣船" ${rec.detain==="Y"?"checked":""}></td>`;
       tb.appendChild(tr);
       tr.dataset.flagPrefix="ovbeflag_"+uid;
@@ -13538,7 +13545,7 @@ const Ov={
         ship,vtype:tr.querySelector(".ovbe-vtype").value,itype,date,loc,
         inspector:canonInspector(inspector),unit:canonUnit(tr.querySelector(".ovbe-unit").value.trim()),
         ndef:ndef||"0",npos:tr.querySelector(".ovbe-npos").value||"0",
-        flagType:flag2,detain:tr.querySelector(".ovbe-detain").checked?"Y":"N"
+        flagType:flag2,remote:isOnboardVisit(itype)&&!!(tr.querySelector(".ov-remote")||{}).checked,detain:tr.querySelector(".ovbe-detain").checked?"Y":"N"
       });
       n++;
     });
@@ -20810,7 +20817,7 @@ const ExecOverview={
       if(k&&!intK.has(k)&&isInternal(r.itype))k=undefined; // 外部分類只收真的外部檢查
       if(!k&&r.itype&&!isInternal(r.itype))k=/^TERMINAL/.test(n)?"term":/^PSC/.test(n)?"psc":"oext";
       const d=parseDate(r.date);if(!k||!d)return null;
-      return {ship:r.ship,k,ext:this.isExtK(k),src:r.itype||"",nd:+r.ndef||0,y:d.getFullYear(),m:d.getMonth()+1,d:d.getDate(),iso:`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`,insp:r.inspector||"",loc:r.loc||r.port||""};}).filter(Boolean);
+      return {ship:r.ship,k,ext:this.isExtK(k),src:r.itype||"",nd:+r.ndef||0,y:d.getFullYear(),m:d.getMonth()+1,d:d.getDate(),iso:`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`,insp:r.inspector||"",loc:r.loc||r.port||"",rm:!!(r.remote&&isOnboardVisit(r.itype))};}).filter(Boolean); /* rm：遠端訪船（照樣算一次訪船，格子右上角標「遠」） */
   },
   /* 格子裡一筆：內部＝日期＋檢查人；外部＝日期＋缺失數＋港口 */
   cellTxt(e){return e.ext?`${e.nd?`<span style="color:#c0392b;font-weight:700">缺失 ${e.nd}</span>`:`<span style="color:#2e7d4f">零缺失</span>`}${e.loc?"・"+esc(e.loc):""}`:esc(e.insp||"—");},
@@ -20864,7 +20871,7 @@ const ExecOverview={
     const sl=d=>d.replace(/-/g,"/");
     const cols=4+T.length;
     const head=`<thead><tr><th class="sh">船舶</th><th>甲板督導</th><th>機艙督導</th>${T.map(t=>`<th>${t.t}<br><span style="font-weight:400;opacity:.85">日期｜檢查人</span></th>`).join("")}<th>提醒</th></tr></thead>`;
-    const rowHtml=({s,per,warn})=>`<tr><td class="sh">${esc(s.zh||s.code)}<span class="en">${esc(s.name||"")}</span></td><td class="sup">${esc(s.deckSup||"—")}</td><td class="sup">${esc(s.engineSup||"—")}</td>${T.map(t=>`<td>${per[t.k].length?per[t.k].map(e=>`<span class="eol-i ${e.y<y?"old":""}" title="${esc(tl(e.k))}｜${e.iso}｜${esc(e.insp||"（未填檢查人）")}｜${esc(e.loc)}"><span class="dt">${sl(e.iso)}</span>${this.cellTxt(e)}</span>`).join(""):`<span class="eol-none">—</span>`}</td>`).join("")}<td>${warn.map(([c,t])=>`<span class="eol-w ${c}">${t}</span>`).join("")}</td></tr>`;
+    const rowHtml=({s,per,warn})=>`<tr><td class="sh">${esc(s.zh||s.code)}<span class="en">${esc(s.name||"")}</span></td><td class="sup">${esc(s.deckSup||"—")}</td><td class="sup">${esc(s.engineSup||"—")}</td>${T.map(t=>`<td>${per[t.k].length?per[t.k].map(e=>`<span class="eol-i ${e.y<y?"old":""}" title="${esc(tl(e.k))}${e.rm?"（遠端訪船）":""}｜${e.iso}｜${esc(e.insp||"（未填檢查人）")}｜${esc(e.loc)}"><span class="dt">${sl(e.iso)}</span>${e.rm?'<sup style="color:#c0392b;font-weight:800;font-size:9.5px;margin-right:2px">遠</sup>':""}${this.cellTxt(e)}</span>`).join(""):`<span class="eol-none">—</span>`}</td>`).join("")}<td>${warn.map(([c,t])=>`<span class="eol-w ${c}">${t}</span>`).join("")}</td></tr>`;
     const body=groups.map(g=>(g.name?`<tr class="eog"><td colspan="${cols}">👤 ${esc(g.name)}<span class="hint">${[g.deck?`甲板督導 ${g.deck} 艘`:"",g.engine?`機艙督導 ${g.engine} 艘`:""].filter(Boolean).join("・")}${g.items.some(i=>i.warn.length)?`・<b style="color:#c0392b">${g.items.filter(i=>i.warn.length).length} 艘有提醒</b>`:""}</span></td></tr>`:"")+g.items.map(rowHtml).join("")).join("")
       ||`<tr><td colspan="${cols}" style="padding:20px;text-align:center;color:#8195a0">沒有符合條件的船</td></tr>`;
     $("#eo-table").innerHTML=head+`<tbody>${body}</tbody>`;
@@ -20931,8 +20938,8 @@ const ExecOverview={
       const cells=Array.from({length:12},(_,i)=>`<td class="${i+1===curM?"cur":""}">${es.filter(e=>e.m===i+1).map(e=>{
         /* 2026-11-30 格子只寫「來源＋日期」；缺失數、檢查人、地點：滑鼠停留看提示，點一下跳小視窗（平板／手機用）。有缺失的外部檢查右上角一個紅點。列印時照樣印出明細（.eod） */
         const lab=e.ext&&e.k==="oext"?String(e.src||"").replace(/^the\s+/i,"").replace(/\s+group$/i,""):({rs:"RS",term:"Term",cross:"交叉"}[e.k]||tl(e.k)); // 格子窄，長名稱用縮寫（提示裡寫全名）
-        const tip=`${e.ext?e.src:tl(e.k)}｜${e.iso}｜${e.ext?(e.nd?"缺失 "+e.nd+" 項":"零缺失"):"檢查人："+(e.insp||"（未填）")}${e.loc?"｜"+e.loc:""}`;
-        return `<span class="eoe ${e.k}${e.ext?" ext":""}" title="${esc(tip)}" data-tip="${esc(tip)}"><b>${esc(lab)}</b>${e.m}/${e.d}${e.ext&&e.nd?'<i class="eo-dot"></i>':""}<span class="eod"><br>${this.cellTxt(e)}</span></span>`;}).join("")}</td>`).join("");
+        const tip=`${e.ext?e.src:tl(e.k)}｜${e.iso}｜${e.ext?(e.nd?"缺失 "+e.nd+" 項":"零缺失"):"檢查人："+(e.insp||"（未填）")}${e.loc?"｜"+e.loc:""}${e.rm?"｜遠端訪船":""}`;
+        return `<span class="eoe ${e.k}${e.ext?" ext":""}" title="${esc(tip)}" data-tip="${esc(tip)}"${e.rm?' style="position:relative;padding-right:14px"':""}>${e.rm?'<span class="eo-rm" style="position:absolute;top:0;right:2px;font-size:9.5px;font-weight:800;color:#c0392b;line-height:1.1">遠</span>':""}<b>${esc(lab)}</b>${e.m}/${e.d}${e.ext&&e.nd?'<i class="eo-dot"></i>':""}<span class="eod"><br>${this.cellTxt(e)}</span></span>`;}).join("")}</td>`).join("");
       const noov=ov.noOV(s.code),late=!noov&&ov.late(s.code),lo=ov.last[s.code];
       const ovTag=noov?` <span class="eoe visit" style="display:inline-block;background:#fff1dc;color:#b5610f;margin:0 0 0 4px" title="本年度尚未訪船（交叉訪船不算）${lo?"；上次訪船 "+lo:""}">本年未訪船</span>`
         :late?` <span class="eoe visit" style="display:inline-block;background:#fff1dc;color:#b5610f;margin:0 0 0 4px" title="訪船每半年一次，至多超期 1 個月；上次訪船 ${lo}，已超過 7 個月">⏰ 逾7月未訪</span>`:"";
@@ -20945,7 +20952,7 @@ const ExecOverview={
     const {y,ev,iaShips,lastIA,rows}=this.filtered(),T=this.TYPES.filter(t=>this.on.has(t.k)),tl=k=>this.TYPES.find(t=>t.k===k).t,ovX=this.ovStatus(y);
     const data=rows.map(s=>{const es=ev.filter(e=>e.ship===s.code).sort((a,b)=>a.iso.localeCompare(b.iso));
       const o={"船舶":shipFullLabel(s.code)};
-      for(let m=1;m<=12;m++)o[`${m}月`]=es.filter(e=>e.m===m).map(e=>e.ext?`${e.k==="oext"?e.src:tl(e.k)} ${e.m}/${e.d} 缺失${e.nd}${e.loc?" "+e.loc:""}`:`${tl(e.k)} ${e.m}/${e.d} ${e.insp}`).join("\n");
+      for(let m=1;m<=12;m++)o[`${m}月`]=es.filter(e=>e.m===m).map(e=>e.ext?`${e.k==="oext"?e.src:tl(e.k)} ${e.m}/${e.d} 缺失${e.nd}${e.loc?" "+e.loc:""}`:`${tl(e.k)}${e.rm?"（遠端）":""} ${e.m}/${e.d} ${e.insp}`).join("\n");
       T.forEach(t=>o[t.t]=es.filter(e=>e.k===t.k).length);
       o["本年度內稽"]=iaShips.has(s.code)?"已內稽":"尚未內稽";o["最近內稽"]=lastIA[s.code]?lastIA[s.code].replace(/-/g,"/"):"";
       o["本年度訪船"]=ovX.noOV(s.code)?"尚未訪船":(ovX.late(s.code)?"逾 7 個月未訪":"已訪船");o["最近訪船"]=ovX.last[s.code]?ovX.last[s.code].replace(/-/g,"/"):"";return o;});
@@ -20962,7 +20969,7 @@ const ExecOverview={
     groups.forEach(g=>g.items.forEach(({s,per,warn})=>{
       const o={};if(grp)o["督導"]=g.name;
       o["船舶"]=shipFullLabel(s.code);o["甲板督導"]=s.deckSup||"";o["機艙督導"]=s.engineSup||"";
-      T.forEach(t=>o[t.t]=per[t.k].map(e=>`${e.iso.replace(/-/g,"/")} ${e.insp||""}`).join("\n"));
+      T.forEach(t=>o[t.t]=per[t.k].map(e=>`${e.iso.replace(/-/g,"/")}${e.rm?"（遠端）":""} ${e.insp||""}`).join("\n"));
       o["提醒"]=warn.map(w=>w[1]).join("、");data.push(o);
     }));
     if(!data.length){toast("目前沒有資料可匯出",true);return;}
@@ -33060,7 +33067,7 @@ const IntAuditQueue={
     (r.types||[]).forEach((k,ti)=>{
       const itype=effItype(k);
       const payload=Object.assign({ship:r.ship,vtype:vt,itype,date,dateTo,loc:r.psn||"",inspector:r.inspector||"",unit:"",
-        ndef:(r.defs||[]).filter(d=>d.type===k).length,npos:ti===0?nBest:0,flagType:""},meta);
+        ndef:(r.defs||[]).filter(d=>d.type===k).length,npos:ti===0?nBest:0,flagType:"",remote:k==="onboard visit"&&!!r.remote},meta);
       let ex=inspIds[k]!=null?App.insp.find(x=>x.id===inspIds[k]):null;
       if(ex&&!pushTargetMatches(ex,r.ship,date))ex=null;
       if(!ex)ex=App.insp.find(x=>x.ship===r.ship&&x.itype===itype&&x.date===date)||null;
@@ -38212,7 +38219,7 @@ const DM={
     await Air.syncAllReplyDrafts().catch(()=>{});
     const wb=XLSX.utils.book_new();
     // 1. 檢查紀錄
-    const inspRows=App.insp.map(r=>({船名:r.ship,船型:r.vtype,檢查來源:r.itype,檢查類型:icatOf(r.itype)||"",檢查日期:r.date,檢查迄日:r.dateTo||"",檢查地點:r.loc,檢查員:r.inspector,"檢查單位/油公司":r.unit,缺失數:r.ndef,正面評論數:r.npos,FLAG項目:r.flagType,扣船:r.detain}));
+    const inspRows=App.insp.map(r=>({船名:r.ship,船型:r.vtype,檢查來源:r.itype,檢查類型:icatOf(r.itype)||"",檢查日期:r.date,檢查迄日:r.dateTo||"",檢查地點:r.loc,檢查員:r.inspector,"檢查單位/油公司":r.unit,缺失數:r.ndef,正面評論數:r.npos,FLAG項目:r.flagType,遠端訪船:r.remote&&isOnboardVisit(r.itype)?"是":"",扣船:r.detain}));
     XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(inspRows),"檢查紀錄");
     // 2. 缺失紀錄（含所有欄位）
     const defAoa=(typeof Defs!=="undefined")?Defs.rowsToAoa(App.defs):[DEF_COLS.map(c=>c[1]),...App.defs.map(d=>DEF_COLS.map(c=>d[c[0]]??""))];
@@ -46411,7 +46418,7 @@ body.tn .msel .panel .chip.op:hover{background:#eef3f8}
     const tb=$("#ov-tbody");if(!tb)return;const tbl=tb.closest("table");if(!tbl||tbl.dataset.ovx)return;tbl.dataset.ovx=1;tbl.classList.add("ovx-tbl");
     const cg=tbl.querySelector("colgroup");if(cg)cg.innerHTML=`<col style="width:34px"><col style="width:132px"><col style="width:15%"><col style="width:62px"><col style="width:11%"><col style="width:78px"><col style="width:11%"><col style="width:11%"><col style="width:10%"><col style="width:8%"><col style="width:70px"><col style="width:76px"><col style="width:124px">`;
     const tr=tbl.querySelector("thead tr");
-    if(tr)tr.innerHTML=`<th><input type="checkbox" id="ov-selall" onchange="Ov.toggleAllSel(this.checked)"></th><th class="sort" onclick="Ov.sort('date')">日期 ⇅</th><th class="sort" onclick="Ov.sort('ship')">船名 ⇅</th><th>船型</th><th class="sort" onclick="Ov.sort('itype')">檢查來源 ⇅</th><th>檢查類型</th><th>地點</th><th>檢查員</th><th>檢查單位／油公司</th><th>FLAG 項目</th><th class="sort" onclick="Ov.sort('ndef')" style="text-align:center">缺失數 ⇅</th><th class="sort" onclick="Ov.sort('npos')" style="text-align:center">正面評價 ⇅</th><th></th>`;
+    if(tr)tr.innerHTML=`<th><input type="checkbox" id="ov-selall" onchange="Ov.toggleAllSel(this.checked)"></th><th class="sort" onclick="Ov.sort('date')">日期 ⇅</th><th class="sort" onclick="Ov.sort('ship')">船名 ⇅</th><th>船型</th><th class="sort" onclick="Ov.sort('itype')">檢查來源 ⇅</th><th>檢查類型</th><th>地點</th><th>檢查員</th><th>檢查單位／油公司</th><th title="FLAG 項目／遠端訪船">註記</th><th class="sort" onclick="Ov.sort('ndef')" style="text-align:center">缺失數 ⇅</th><th class="sort" onclick="Ov.sort('npos')" style="text-align:center">正面評價 ⇅</th><th></th>`;
   }
   Ov.renderTable=function(rows){
     newHead();
@@ -46431,7 +46438,7 @@ body.tn .msel .panel .chip.op:hover{background:#eef3f8}
         <td><b>${esc(shipFullLabel(r.ship))}</b>${isDet(r)?` <span class="ovx-det">⚑ 扣船</span>`:""}</td>
         <td class="ovx-sm">${esc(r.vtype||"")}</td><td><span class="ovx-src ${intl?"int":"ext"}">${esc(r.itype||"—")}</span></td><td class="ovx-sm">${typeof icatOf==="function"&&icatOf(r.itype)?icatChip(icatOf(r.itype)):""}</td>
         <td class="ovx-sm">${esc(r.loc||"")}</td>
-        <td class="ovx-sm">${esc(r.inspector||"")}</td><td class="ovx-sm">${esc(r.unit||"")}</td><td class="ovx-sm ovx-flag">${esc(r.flagType||"")}</td>
+        <td class="ovx-sm">${esc(r.inspector||"")}</td><td class="ovx-sm">${esc(r.unit||"")}</td><td class="ovx-sm ovx-flag">${esc(r.flagType||"")}${r.flagType&&remoteTagHtml(r)?" ":""}${remoteTagHtml(r)}</td>
         <td class="ovx-num"${bd?` title="${esc(bd)}"`:""}>${InspPeek.cell(r,"defs")}</td>
         <td class="ovx-num ovx-pos">${+r.npos?InspPeek.cell(r,"pos"):`<span class="ovx-nil">–</span>`}</td>
         <td style="white-space:nowrap">${r._impAt?`<span title="轉入/匯入於 ${esc(new Date(r._impAt).toLocaleString("zh-TW",{hour12:false}))}${r._impBy?"，操作者："+esc(r._impBy):""}" style="cursor:help;color:var(--ink-3);font-size:12px">ℹ</span>`:""}<button class="btn sm" title="編輯這筆檢查" onclick="Ov.openEdit(${idx})">✎</button>${n?`<button class="btn sm ovx-dl" title="下載報告（${n} 個檔案）" onclick="OvRepDl.open('${esc(String(r.id))}',this)">⬇ 報告${n>1?`<small>${n}</small>`:""}</button>`:""}</td></tr>`;
@@ -49158,7 +49165,7 @@ body.tn.sp-on table.cl-t.cl-x1 td:nth-child(6) .cl-det{max-width:none!important}
     if((r.types||[]).some(k=>ids[k]==null))return true;
     const date=normDateSlash(r.dateFrom),dTo=r.dateTo&&normDateSlash(r.dateTo)!==date?normDateSlash(r.dateTo):"";
     return (r.types||[]).some(k=>{const x=(App.insp||[]).find(i=>i.id===ids[k]);if(!x)return true;
-      return x.date!==date||String(x.dateTo||"")!==dTo||String(x.inspector||"")!==String(r.inspector||"")||String(x.loc||"")!==String(r.psn||"");});};
+      return x.date!==date||String(x.dateTo||"")!==dTo||String(x.inspector||"")!==String(r.inspector||"")||String(x.loc||"")!==String(r.psn||"")||(k==="onboard visit"&&!!x.remote!==!!r.remote);});};
   const newItems=r=>(r.defs||[]).some(d=>d.importedDefId==null)||(r.best||[]).some(b=>(b.category||b.brief||b.people)&&b.importedPosId==null)||basicChanged(r);
   const stOf=r=>r.draft?"draft":!r.imported?"ready":newItems(r)?"upd":"done";
   const ST={ready:["待匯入","or"],upd:["有更新，要重新匯入","pu"],draft:["草稿（督導還沒送出）","gy"],done:["已匯入","gr"]};
@@ -49507,7 +49514,7 @@ html[data-fz] .ncref-side{max-height:calc((100vh - 40px) / var(--fz))}
   "點表格裡的來源（或數字）＝只看那種檢查，可以點好幾個；再點一次取消。統計跟著上面的篩選（船舶、期間…）變動。":"Click a source (or number) to show only that type; multi-select; click again to clear. Stats follow the filters above.",
   "次檢查":"inspections","項缺失":"findings","平均缺失／次":"avg findings / inspection","次扣船":"detentions","依月份分組":"Group by month","各來源逐年統計":"Yearly stats by source",
   "選取":"Select","全選（含其他頁）":"Select all (all pages)","清除選取":"Clear selection","批量編輯（維護者）":"Batch edit (maintainer)","下載":"Download","匯出 Excel":"Export Excel",
-  "匯出主管會 Word":"Export management meeting Word","日期":"Date","地點":"Port","檢查單位／油公司":"Inspecting org / oil major","FLAG 項目":"FLAG items","第三方檢查":"Third party","公司":"Company",
+  "匯出主管會 Word":"Export management meeting Word","日期":"Date","地點":"Port","檢查單位／油公司":"Inspecting org / oil major","FLAG 項目":"FLAG items","註記":"Notes","第三方檢查":"Third party","公司":"Company",
   "報告":"Report","專項檢查":"Special inspection","每個月一個小標題（依日期排序時）":"A heading per month (when sorted by date)","各檢查來源每一年的次數、缺失、平均":"Count, findings and average per source per year",
   "全選（含其他頁）、清除選取":"Select all (all pages), clear selection","匯出 Excel、主管會 Word":"Export Excel, management meeting Word","編輯這筆檢查":"Edit this inspection",
   "查看這次的缺失內容":"View findings of this inspection","查看這次的正面評價內容":"View positive comments of this inspection","在右邊看這些檢查紀錄":"View these inspections on the right",
@@ -50861,7 +50868,14 @@ body.tn #air-form-main.vrail #air-sub-view .av-nav{display:none!important}
       host.before(rp);
       $i("aq-rep").onchange=e=>{[...(e.target.files||[])].forEach(f=>{if(!REP.some(x=>x.name===f.name&&x.size===f.size))REP.push(f);});e.target.value="";paintRep();};}}
     REP=[];paintRep();if(rp)rp.style.display=m==="insp"?"":"none";
+    /* 2026-12-03 遠端訪船：檢查來源選 onboard visit 才出現 */
+    let rw=$i("aq-remote-wrap");
+    if(!rw&&rp){rw=document.createElement("label");rw.id="aq-remote-wrap";rw.style.cssText="grid-column:1/-1;display:none;flex-direction:row;align-items:center;gap:8px;padding:6px 10px;margin:0 0 6px;border:1px dashed #b9d0e3;border-radius:8px;background:#f3f8fc;font-size:13.5px";
+      rw.innerHTML=`<input type="checkbox" id="aq-remote" style="width:16px;height:16px"> 🖥 <b>遠端訪船</b>（Remote，非實際登輪；檢查來源仍是 onboard visit）`;rp.before(rw);}
+    if($i("aq-remote"))$i("aq-remote").checked=false;rmtShow();
   }
+  function rmtShow(){const rw=$i("aq-remote-wrap");if(rw)rw.style.display=MODE==="insp"&&isOnboardVisit(($i("aq-itype")||{}).value)?"flex":"none";}
+  {const _qc=Air.quickItypeChange;if(typeof _qc==="function")Air.quickItypeChange=function(){const r=_qc.apply(this,arguments);try{rmtShow();}catch(e){}return r;};}
   let REP=[];
   function paintRep(){const L=$i("aq-rep-list");if(!L)return;
     L.innerHTML=REP.length?REP.map((f,i)=>`<div style="display:flex;gap:8px;align-items:center;font-size:13px;background:#fff;border:1px solid #e3e8ec;border-radius:6px;padding:4px 8px"><span style="flex:1;min-width:0;overflow-wrap:anywhere">📄 ${esc(f.name)}</span><span class="hint" style="font-size:11.5px;white-space:nowrap">${(f.size/1048576).toFixed(1)} MB</span><button type="button" class="btn sm" data-i="${i}" title="不要這個檔案">✕</button></div>`).join("")
@@ -50906,9 +50920,10 @@ body.tn #air-form-main.vrail #air-sub-view .av-nav{display:none!important}
     }
     const rec={id:App.nextInspId(),ship,vtype:$i("aq-vtype").value,itype,date,dateTo:dateTo&&dateTo!==date?dateTo:"",loc:place,inspector,unit:oilco,ndef:0,npos,flagType,detain:"",_impAt:Date.now(),_impBy:by,quickZero:true};
     if(reports.length)rec.reports=reports;
+    if(isOnboardVisit(itype)&&$i("aq-remote")&&$i("aq-remote").checked)rec.remote=true;
     App.insp.push(rec);
     App.saveAll();try{if(typeof Cloud!=="undefined")Cloud.flushNow();}catch(e){}try{if(App.refreshMeta)App.refreshMeta();}catch(e){}
-    try{Audit.log("新增","檢查紀錄",`快速新增（零缺失）${ship} ${date}${rec.dateTo?"～"+rec.dateTo:""} ${itype}${reports.length?`，附報告 ${reports.length} 個`:""}`);}catch(e){}
+    try{Audit.log("新增","檢查紀錄",`快速新增（零缺失）${ship} ${date}${rec.dateTo?"～"+rec.dateTo:""} ${itype}${rec.remote?"（遠端訪船）":""}${reports.length?`，附報告 ${reports.length} 個`:""}`);}catch(e){}
     REP=[];Air.closeQuick();toast(`✓ 已建立檢查紀錄：${shipFullLabel(ship)} ${date} ${itype}（缺失 0${reports.length?`，報告 ${reports.length} 個`:""}）`);
     try{Ov.render();}catch(e){}
   }

@@ -48,7 +48,7 @@ html.emb.emb-owner header .btn{background:#fff!important;color:var(--navy)!impor
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.4.0/exceljs.min.js"></script>
 <script src="excel-style.js"></script>
-<script src="intaudit-word.js"></script>
+<script src="intaudit-word.js?v=20261203"></script>
 <script src="photo-cloud.js"></script>
 <style>
 :root{
@@ -1376,14 +1376,14 @@ async function loadYearData(force){
   YR_LOADING=true;$("#yrTable").innerHTML=`<tr><td style="padding:20px" class="hint">讀取主系統檢查紀錄中…</td></tr>`;
   try{
     let all=[],off=0,b;
-    do{b=await api(`sync_insp?select=payload->>itype,payload->>date,payload->>inspector,payload->>ship,payload->>loc&order=id&offset=${off}&limit=1000`)||[];all=all.concat(b);off+=1000;}while(b.length===1000);
+    do{b=await api(`sync_insp?select=payload->>itype,payload->>date,payload->>inspector,payload->>ship,payload->>loc,payload->>remote&order=id&offset=${off}&limit=1000`)||[];all=all.concat(b);off+=1000;}while(b.length===1000);
     const list=[];
-    all.forEach(x=>{const k=yrKind(x.itype),dt=yrDate(x.date);if(!k||!dt||!x.ship)return;list.push({ship:x.ship,k,dt,insp:x.inspector||"",loc:x.loc||"",pend:false});});
+    all.forEach(x=>{let k=yrKind(x.itype);const dt=yrDate(x.date);if(!k||!dt||!x.ship)return;list.push({ship:x.ship,k,dt,insp:x.inspector||"",loc:x.loc||"",pend:false,rm:k==="ov"&&String(x.remote)==="true"}); /* 2026-12-03 遠端訪船照樣算一次訪船，格子標「遠」 */});
     // 內部檢查缺失登錄：已送出但還沒匯入主系統的，也列出（主系統已有同船同日同類的就不重複）
     const seen=new Set(list.map(e=>`${e.ship}|${e.k}|${e.dt.iso}`));
     Store.rows.forEach(r=>{
       if(r.draft||r.imported)return;const dt=yrDate(r.dateFrom);if(!dt)return;
-      (r.types||[]).forEach(t=>{const k=yrKind(t);if(!k)return;const key=`${r.ship}|${k}|${dt.iso}`;if(seen.has(key))return;seen.add(key);list.push({ship:r.ship,k,dt,insp:r.inspector||"",loc:r.psn||"",pend:true});});
+      (r.types||[]).forEach(t=>{let k=yrKind(t);if(!k)return;const key=`${r.ship}|${k}|${dt.iso}`;if(seen.has(key))return;seen.add(key);list.push({ship:r.ship,k,dt,insp:r.inspector||"",loc:r.psn||"",pend:true,rm:k==="ov"&&!!r.remote});});
     });
     YR_DATA=list;
     if(force)toast("✓ 已重新讀取");
@@ -1455,7 +1455,7 @@ function renderYearView(){
   const body=rows.map(s=>{
     const es=(byShip[s.code]||[]).sort((a,b)=>a.dt.iso.localeCompare(b.dt.iso));
     const months=Array.from({length:12},(_,i)=>{const list=es.filter(e=>e.dt.m===i+1);
-      return `<td class="${i+1===curM?"cur":""}">${list.map(e=>`<span class="ye ${e.k}${e.pend?" pend":""}" title="${esc(YR_TYPES.find(t=>t.k===e.k).t)}｜${e.dt.iso}｜${esc(e.insp)}｜${esc(e.loc)}${e.pend?"｜登錄中，尚未匯入主系統":""}"><b>${(t=>t.s||t.t)(YR_TYPES.find(t=>t.k===e.k))}</b>${e.dt.m}/${e.dt.d}<br>${esc(e.insp||"—")}</span>`).join("")}</td>`;}).join("");
+      return `<td class="${i+1===curM?"cur":""}">${list.map(e=>`<span class="ye ${e.k}${e.pend?" pend":""}"${e.rm?' style="position:relative;padding-right:14px"':""} title="${esc(YR_TYPES.find(t=>t.k===e.k).t)}${e.rm?"（遠端訪船）":""}｜${e.dt.iso}｜${esc(e.insp)}｜${esc(e.loc)}${e.pend?"｜登錄中，尚未匯入主系統":""}">${e.rm?'<span style="position:absolute;top:0;right:2px;font-size:9.5px;font-weight:800;color:#c0392b;line-height:1.1">遠</span>':""}<b>${(t=>t.s||t.t)(YR_TYPES.find(t=>t.k===e.k))}</b>${e.dt.m}/${e.dt.d}<br>${esc(e.insp||"—")}</span>`).join("")}</td>`;}).join("");
     const noia=!iaShips.has(s.code),noov=ov.noOV(s.code),late=ov.late(s.code);
     const lo=ov.last[s.code];
     const ovMark=noov?` <span title="本年度尚未訪船（交叉訪船不算）${lo?"；上次訪船 "+lo:""}" style="color:#b5610f;font-size:10.5px;font-weight:800">●未訪</span>`
@@ -1474,7 +1474,7 @@ function exportYearXlsx(){
   const data=ships.map(s=>{
     const es=ev.filter(e=>e.ship===s.code).sort((a,b)=>a.dt.iso.localeCompare(b.dt.iso));
     const o={"船舶":s.label};
-    for(let m=1;m<=12;m++)o[`${m}月`]=es.filter(e=>e.dt.m===m).map(e=>`${YR_TYPES.find(t=>t.k===e.k).t} ${e.dt.m}/${e.dt.d} ${e.insp}${e.pend?"（登錄中）":""}`).join("\n");
+    for(let m=1;m<=12;m++)o[`${m}月`]=es.filter(e=>e.dt.m===m).map(e=>`${YR_TYPES.find(t=>t.k===e.k).t}${e.rm?"（遠端）":""} ${e.dt.m}/${e.dt.d} ${e.insp}${e.pend?"（登錄中）":""}`).join("\n");
     T.forEach(t=>o[t.t]=es.filter(e=>e.k===t.k).length);
     o["本年度內稽"]=iaShips.has(s.code)?"已內稽":"尚未內稽";
     o["最近內稽"]=lastIAx[s.code]?lastIAx[s.code].replace(/-/g,"/"):"";
@@ -1573,7 +1573,7 @@ function statRows(){
     const ks=(r.types||[]).length?r.types:[""];
     ks.forEach(k=>{
       const ds=(r.defs||[]).filter(d=>k?d.type===k:!d.type);
-      out.push({r,k,src:k?typeLabel(k):"（未選檢查種類）",ds,c:closureCount(r,ds),flow:ds.filter(d=>d.closeMode==="FLOW").length});
+      out.push({r,k,src:k?typeLabel(k)+(k==="onboard visit"&&r.remote?"（遠端）":""):"（未選檢查種類）",ds,c:closureCount(r,ds),flow:ds.filter(d=>d.closeMode==="FLOW").length});
     });
   });
   out.sort((a,b)=>String(b.r.dateFrom||"").localeCompare(String(a.r.dateFrom||""))||shipLabel(a.r.ship).localeCompare(shipLabel(b.r.ship))||(b.r.id-a.r.id));
@@ -1759,7 +1759,7 @@ function exportAllXlsx(){
   const groups=filteredForExport();
   if(!groups.length){toast("⚠ 目前篩選條件下沒有符合的登錄紀錄",true);return;}
   const fmt=t=>t?new Date(t).toLocaleString("zh-TW",{hour12:false}):"";
-  const typesOf=r=>(r.types||[]).map(k=>{const t=typeDef(k)||{label:k};return t.label+(t.sarForm?"："+t.sarForm:"");}).join("、");
+  const typesOf=r=>(r.types||[]).map(k=>{const t=typeDef(k)||{label:k};return t.label+(t.sarForm?"："+t.sarForm:"")+(k==="onboard visit"&&r.remote?"（遠端）":"");}).join("、");
   const head=r=>({"船舶":shipLabel(r.ship),"檢查日期":dateText(r),"檢查人":r.inspector||"","地點":r.psn||""});
   // ① 基本資料（含「是否已發改善單給船」）
   const basicRows=groups.map(({r})=>{
@@ -1906,7 +1906,7 @@ function renderList(){
     matchedRecs++;filteredDefs.push(...ds);shownRecs.push({r,ds,filtering:!!(fm||fst||q||fsrc)});
     if(listView==="rows"){n+=ds.length;return;} // 清單模式不用組舊卡片的 HTML
     n+=ds.length;
-    const types=(r.types||[]).map(k=>{const t=typeDef(k)||{label:k};return t.label+(t.sarForm?"："+t.sarForm:"");}).join("、");
+    const types=(r.types||[]).map(k=>{const t=typeDef(k)||{label:k};return t.label+(t.sarForm?"："+t.sarForm:"")+(k==="onboard visit"&&r.remote?"（遠端）":"");}).join("、");
     const hasIC=(r.defs||[]).some(d=>d.closeMode==="內控");
     const filtering=!!(fm||fst||q||fsrc),open=filtering||expanded.has(r.id);
     html+=`<tr class="rec"><td colspan="8" style="${RecStage.tdStyle(r)}"><div style="display:flex;align-items:stretch;gap:14px">
@@ -2904,7 +2904,7 @@ async function issueOrderInTab(){
 /* 下載／發改善單前先完整預覽一次整張單的內容（基本資料／總體評價／優良案例／缺失明細／
    船舶訴求），不用切回前面幾個分頁一項一項核對，確認無誤再往下操作。唯讀顯示，不能在這裡改。 */
 function recordPreviewHtml(r){
-  const typesTxt=(r.types||[]).map(k=>{const t=typeDef(k)||{label:k};return t.label+(t.sarForm?"："+t.sarForm:"");}).join("、")||"（未選）";
+  const typesTxt=(r.types||[]).map(k=>{const t=typeDef(k)||{label:k};return t.label+(t.sarForm?"："+t.sarForm:"")+(k==="onboard visit"&&r.remote?"（遠端）":"");}).join("、")||"（未選）";
   const hd=t=>`<div style="font-weight:700;color:var(--navy);margin-bottom:8px">${t}</div>`;
   const basic=`<div class="card" style="margin:0 0 10px">
     ${hd("① 基本資料")}
@@ -3537,7 +3537,11 @@ function renderTypes(){
     <b>專項檢查</b> <span class="hint" style="font-weight:400">Special Inspection（依 SAR 表單各自新增，每張表單獨立成一個缺失分頁）</span>
     <div style="margin-top:6px">${chips}<button type="button" class="btn sm" onclick="openSpecialSarModal()">＋ 新增專項檢查</button></div>
   </div>`;
-  $("#typeBox").innerHTML=baseHtml+specialHtml;
+  /* 2026-12-03 勾了訪船：顯示「遠端訪船」是／否（勾選訪船時會先跳視窗問一次） */
+  const remoteHtml=cur.types.includes("onboard visit")?`<div id="iaRemoteRow" style="margin-top:8px;padding:8px 12px;border:1px dashed #b9d0e3;border-radius:8px;background:#f3f8fc;display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+    <b style="color:#1a4c75">🖥 這次訪船是遠端訪船嗎？</b><span class="hint" style="font-weight:400">Remote（沒有實際登輪）；檢查紀錄的檢查來源仍是 onboard visit，「註記」欄會標示遠端訪船</span>
+    <span style="display:inline-flex;gap:6px;margin-left:auto"><button type="button" class="btn sm${cur.remote?"":" primary"}" onclick="setRemote(false)">${cur.remote?"":"✓ "}否，實際登輪</button><button type="button" class="btn sm${cur.remote?" primary":""}" onclick="setRemote(true)">${cur.remote?"✓ ":""}是，遠端訪船</button></span></div>`:"";
+  $("#typeBox").innerHTML=baseHtml+remoteHtml+specialHtml;
   overallLinkSync();
 }
 const SPECIAL_SAR_OPTS=["SAR-FM20 靜態航行檢查評估表","SAR-FM21 動態航行檢查評估表","SAR-FM22 機艙管理檢查評估表","SAR-FM23 貨物操作檢查評估表","SAR-FM24 燃油加裝專項檢查表","SAR-FM25 主甲板、艏樓和繫泊檢查評估表","SAR-FM26 貨物機器間、貨泵艙、壓載泵艙和/或燃油泵艙檢查表","SAR-FM27 救生消防及住艙內外檢查表"];
@@ -3549,8 +3553,28 @@ function toggleType(k,on){
     if(cur.defs.some(d=>d.type===k)){toast("⚠ 這個檢查種類底下已有缺失，請先刪除該分頁的缺失再取消勾選",true);renderTypes();return;}
     cur.types=cur.types.filter(x=>x!==k);if(activeTab===k)activeTab=cur.types[0]||null;
   }
+  if(!on&&k==="onboard visit")cur.remote=false;
   renderTypes();renderDefs();updateCounts();
   if(on&&k==="Internal audit"&&!cur.types.includes("ISPS Audit"))askIspsWithIa();
+  if(on&&k==="onboard visit")askRemoteVisit();
+}
+function setRemote(v){collect();cur.remote=!!v;renderTypes();try{if(typeof scheduleAutoSave==="function")scheduleAutoSave();}catch(e){}}
+/* 勾選「訪船」時問一次：是不是遠端訪船（2026-12-03） */
+function askRemoteVisit(){
+  const old=document.getElementById("iaRemoteAsk");if(old)old.remove();
+  const m=document.createElement("div");m.id="iaRemoteAsk";
+  m.style.cssText="position:fixed;inset:0;background:rgba(20,32,45,.45);display:flex;align-items:center;justify-content:center;z-index:9999";
+  m.innerHTML=`<div style="background:#fff;border-radius:12px;padding:22px 24px;max-width:420px;width:90%;box-shadow:0 10px 30px rgba(0,0,0,.25)">
+    <div style="font-size:17px;font-weight:800;color:#1c3a5e;margin-bottom:8px">🖥 這次是遠端訪船嗎？</div>
+    <div style="font-size:13.5px;color:#52656f;line-height:1.6;margin-bottom:16px">遠端訪船＝沒有實際登輪（Remote）。檢查紀錄的檢查來源一樣是 onboard visit，清單「註記」欄會標示「遠端訪船」。之後也可以在檢查種類下面改。</div>
+    <div style="display:flex;gap:10px;justify-content:flex-end;flex-wrap:wrap">
+      <button type="button" class="btn primary" id="iaRemoteNo">否，實際登輪</button>
+      <button type="button" class="btn" id="iaRemoteYes">是，遠端訪船</button>
+    </div></div>`;
+  document.body.appendChild(m);
+  m.querySelector("#iaRemoteNo").onclick=()=>{m.remove();setRemote(false);};
+  m.querySelector("#iaRemoteYes").onclick=()=>{m.remove();setRemote(true);toast("✓ 已標示為遠端訪船");};
+  m.querySelector("#iaRemoteNo").focus();
 }
 /* 勾選「內稽」時問一次：這次有沒有同時做 ISPS 內部稽核？有＝自動勾 ISPS；沒有＝不勾（2026-11-12） */
 function askIspsWithIa(){
