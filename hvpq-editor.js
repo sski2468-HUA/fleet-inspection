@@ -1,0 +1,144 @@
+/* ════════ HVPQ 線上編輯器（2026-12-03）════════
+   ・題庫：hvpq6-template.json（從 OCIMF 編輯器 SVPQ v5.0.5 內建的 template.db 匯出，HVPQ6 = template 4013，852 題、1482 個欄位）
+   ・讀 .ocimf（OCIMF 編輯器匯出的 XML）→ 依題庫逐題顯示、修改 → 匯出成同樣格式的 .ocimf
+   ・每題旁邊顯示：同船型比對的「必改／需確認」、以前被開過、公司說明、SIRE 最新 PDF 的答案
+   ・沒改的內容（含圖表 diagram）原封不動保留；改過的欄位才會寫回
+   需要 hvpq.html 的 S、R、Auth、esc、toast、busy、getKey、setKey、CLOUD、baseQ、citedOf、noteHtml、go */
+const Ed={
+  T:null,ix:null,doc:null,xml:null,resp:{},edits:{},ship:"",fileName:"",sec:"",onlyFlag:false,q:"",
+  async loadT(){if(this.T)return this.T;busy(true,"讀取 HVPQ6 題庫中…");try{const T=await fetch("hvpq6-template.json?v=20261203").then(r=>{if(!r.ok)throw new Error("HTTP "+r.status);return r.json();});
+    const ix={ch:{},se:{},q:{},qBySe:{},cByQ:{},c:{},lk:T.lk||{},m:T.m||{}};
+    T.ch.forEach(([k,n,nm])=>ix.ch[k]={k,n,nm});
+    T.se.forEach(([k,ch,n,nm])=>ix.se[k]={k,ch,n,nm});
+    T.q.forEach(([k,se,n,t])=>{ix.q[k]={k,se,n,t};(ix.qBySe[se]=ix.qBySe[se]||[]).push(k);});
+    T.c.forEach(([k,q,n,type,lk,label,unit,ro])=>{const c={k,q,n:+n||1,type,lk,label,unit,ro:ro==="true"};ix.c[k]=c;(ix.cByQ[q]=ix.cByQ[q]||[]).push(c);});
+    Object.values(ix.cByQ).forEach(L=>L.sort((a,b)=>a.n-b.n));
+    const num=s=>String(s).split(".").map(x=>(+x||0)).reduce((a,v,i)=>a+v*Math.pow(1000,4-i),0);
+    /* 節的編號是每章重新從 1 開始：先依章、再依節排序，顯示成「章.節」（例 9.6） */
+    Object.values(ix.se).forEach(s=>{const c=ix.ch[s.ch];s.full=(c?c.n+".":"")+s.n;});
+    ix.seOrder=Object.values(ix.se).sort((a,b)=>num(a.full)-num(b.full)).map(s=>s.k);
+    Object.keys(ix.qBySe).forEach(se=>ix.qBySe[se].sort((a,b)=>num(ix.q[a].n)-num(ix.q[b].n)));
+    this.T=T;this.ix=ix;return T;}finally{busy(false);}},
+  /* PDF 題號：一題多個欄位時是「題號.欄位序」（例 9.15.3.3），一個欄位就是題號 */
+  pdfKey(q,c){const n=(this.ix.cByQ[q.k]||[]).length;return n>1?q.n+"."+c.n:q.n;},
+  flagsOf(q){const out={r:0,o:0,keys:[]};const b=R.byShip[this.ship];if(!b)return out;b.r.concat(b.o).forEach(x=>{const k=baseQ(x.k);if(k===q.n||k.startsWith(q.n+".")){out[x.cat]++;out.keys.push(k);}});return out;},
+  /* ── 讀 .ocimf ── */
+  parse(text){const d=new DOMParser().parseFromString(text,"application/xml");if(d.getElementsByTagName("parsererror").length)throw new Error("不是正確的 .ocimf（XML）檔");
+    const root=d.documentElement;if(root.nodeName!=="EditorResponse")throw new Error("不是 OCIMF 編輯器的檔案");
+    const tpl=root.querySelector("Header>Template");if(tpl&&tpl.getAttribute("code")!=="4013")throw new Error("這個檔案不是 HVPQ6（template "+tpl.getAttribute("code")+"），編輯器目前只支援 HVPQ6");
+    const resp={};[...root.children].forEach(el=>{if(el.nodeName!=="Response")return;const id=el.getAttribute("id"),type=el.getAttribute("type");
+      if(type==="gridentry"||type==="multientry"){resp[id]={type,cells:[...el.children].filter(x=>x.nodeName==="CellResponse").map(x=>({col:x.getAttribute("col"),row:x.getAttribute("row"),type:x.getAttribute("type"),v:x.textContent}))};}
+      else resp[id]={type,lk:el.getAttribute("lookup")||"",v:el.textContent};});
+    const v=root.querySelector("Header>Vessel"),dc=root.querySelector("Header>Document");
+    return {d,resp,imo:v?v.getAttribute("id"):"",name:v?v.getAttribute("name"):"",variant:tpl?tpl.getAttribute("variant"):"",exported:dc?dc.getAttribute("exported"):""};},
+  async openFile(file){try{await this.loadT();const P=this.parse(await file.text());this.useDoc(P,file.name);}catch(e){toast("⚠ "+e.message,true);}},
+  async openCloud(code){const o=((S.index.ships||{})[code]||{}).ocimf;if(!o||!o.url){toast("這艘船雲端還沒有 .ocimf");return;}
+    try{await this.loadT();busy(true,"讀取雲端 .ocimf 中…");const t=await fetch(o.url).then(r=>{if(!r.ok)throw new Error("HTTP "+r.status);return r.text();});this.useDoc(this.parse(t),o.name||code+".ocimf");}catch(e){toast("⚠ "+e.message,true);}finally{busy(false);}},
+  useDoc(P,name){this.xml=P.d;this.resp=P.resp;this.edits={};this.doc=P;this.fileName=name;this.ship=S.byImo[String(P.imo)]||"";
+    if(!this.ship)toast(`⚠ 找不到 IMO ${P.imo} 的船，比對資料不會顯示`,true);
+    this.sec=this.ix.seOrder[0];this.paint();},
+  /* ── 取值／改值 ── */
+  cur(id){return Object.prototype.hasOwnProperty.call(this.edits,id)?this.edits[id]:this.resp[id];},
+  set(id,val){const c=this.ix.c[id];const o=this.resp[id];
+    const same=(o&&!c.lkGrid&&JSON.stringify(o)===JSON.stringify(val))||(!o&&(!val||(val.cells?!val.cells.length:val.v==="")));
+    if(same)delete this.edits[id];else this.edits[id]=val;this.status();this.paintToc();},
+  setScalar(id,v,lk){const c=this.ix.c[id];v=String(v==null?"":v);const val={type:c.type,lk:lk||"",v};if(v===""&&!this.resp[id]){delete this.edits[id];this.status();this.paintToc();return;}this.set(id,val);
+    const card=document.querySelector(`[data-ec="${id}"]`);if(card)card.classList.toggle("chg",Object.prototype.hasOwnProperty.call(this.edits,id));},
+  /* ── 畫面 ── */
+  paint(){const box=document.getElementById("edBody");if(!this.doc){box.innerHTML=`<div class="empty">請先開啟船上傳來的 <b>.ocimf</b> 檔（OCIMF 編輯器匯出檔），或選一艘船開雲端存的最新版。</div>`;this.status();return;}
+    box.innerHTML=`<div class="ed"><div class="toc" id="edToc"></div><div id="edQ"></div></div>`;this.paintToc();this.paintSec();this.status();},
+  status(){const n=Object.keys(this.edits).length;const el=document.getElementById("edStat");if(!el)return;
+    el.innerHTML=this.doc?`<b>${esc(this.ship||"?")}</b> ${esc(this.doc.name)}（IMO ${esc(this.doc.imo)}）・${esc(this.doc.variant)}・原檔匯出 ${esc((this.doc.exported||"").replace("T"," "))}・${n?`<b style="color:var(--or)">已修改 ${n} 個欄位</b>`:"尚未修改"}`:"尚未開啟檔案";
+    ["edUndo","edExport","edSave","edList"].forEach(id=>{const b=document.getElementById(id);if(b)b.disabled=!this.doc||(id!=="edExport"&&!n);});
+    const sv=document.getElementById("edSave");if(sv)sv.style.display=Auth.isAdmin()?"":"none";},
+  qMatch(qk){const q=this.ix.q[qk];const s=this.q.toLowerCase();if(s&&!(q.n.includes(s)||q.t.toLowerCase().includes(s)))return false;if(this.onlyFlag){const f=this.flagsOf(q);if(!(f.r||f.o||citedOf(q.n)||(this.ix.cByQ[qk]||[]).some(c=>this.edits[c.k])))return false;}return true;},
+  paintToc(){const el=document.getElementById("edToc");if(!el)return;const ix=this.ix;let h="";let lastCh="";
+    ix.seOrder.forEach(sk=>{const se=ix.se[sk],ch=ix.ch[se.ch];const qs=(ix.qBySe[sk]||[]).filter(k=>this.qMatch(k));if(!qs.length)return;
+      if(se.ch!==lastCh){lastCh=se.ch;h+=`<div class="ch">${esc(ch?ch.n+" "+ch.nm:"")}</div>`;}
+      let fr=0,fo=0,chg=0;qs.forEach(k=>{const f=this.flagsOf(ix.q[k]);fr+=f.r;fo+=f.o;(ix.cByQ[k]||[]).forEach(c=>{if(this.edits[c.k])chg++;});});
+      h+=`<a class="${sk===this.sec?"on":""}" onclick="Ed.sec='${sk}';Ed.paintToc();Ed.paintSec()"><span>${esc(se.full)} ${esc(se.nm)}</span><span>${fr?`<i class="b r">${fr}</i>`:""}${fo?`<i class="b o">${fo}</i>`:""}${chg?`<i class="b c">✎${chg}</i>`:""}</span></a>`;});
+    el.innerHTML=h||'<div class="hint" style="padding:10px">沒有符合的題目</div>';},
+  paintSec(){const el=document.getElementById("edQ");if(!el)return;const ix=this.ix,se=ix.se[this.sec];if(!se){el.innerHTML="";return;}
+    const qs=(ix.qBySe[this.sec]||[]).filter(k=>this.qMatch(k));
+    el.innerHTML=`<h3 style="margin:0 0 8px;color:var(--navy)">${esc(se.full)} ${esc(se.nm)}</h3>`+(qs.map(k=>this.qHtml(ix.q[k])).join("")||'<div class="hint">沒有符合的題目</div>');
+    el.scrollTop=0;try{document.getElementById("edQ").scrollIntoView({block:"nearest"});}catch(e){}},
+  qHtml(q){const cs=this.ix.cByQ[q.k]||[];const f=this.flagsOf(q),cit=citedOf(q.n);const d=S.docs[this.ship];
+    const chg=cs.some(c=>this.edits[c.k]);
+    const pdf=d?cs.map(c=>{const k=this.pdfKey(q,c);const b=d.map[k];if(!b)return "";return `${cs.length>1?esc(c.label||k)+"：":""}${b.n>0?b.n+" 列（表格）":esc(b.a||"（空白）")}`;}).filter(Boolean).join("　｜　"):"";
+    const flagRows=(R.byShip[this.ship]?R.byShip[this.ship].r.concat(R.byShip[this.ship].o):[]).filter(x=>{const k=baseQ(x.k);return k===q.n||k.startsWith(q.n+".");});
+    return `<div class="eq ${f.r?"fr":f.o?"fo":""} ${chg?"chg":""}" data-eq="${q.k}">
+      <div class="h"><span class="qn">${esc(q.n)}</span><b>${esc(q.t)}</b>${f.r?`<span class="tag r">必改</span>`:""}${f.o?`<span class="tag o">需確認</span>`:""}${cit?`<span class="tag cit">被開過 ${cit}</span>`:""}${chg?`<span class="tag" style="background:#fff3dc;color:#8a4b12;border-color:#e0a54f">已修改</span>`:""}</div>
+      ${flagRows.length?`<div class="tip">${flagRows.map(x=>`<b>${esc(x.k)}</b> ${x.cat==="r"?"沒填，姊妹船多數填":"跟姊妹船不同，多數填"}「${esc(x.top)}」`).join("<br>")}</div>`:""}${noteHtml(q.n)}
+      ${pdf?`<div class="hint" style="margin-top:4px">📄 SIRE 最新 PDF（${esc(fmtD(d.date))}）：${pdf}</div>`:""}
+      <div class="ctrls">${cs.map(c=>this.cHtml(q,c)).join("")}</div></div>`;},
+  cHtml(q,c){const r=this.cur(c.k)||{};const id=c.k;const lab=(c.label?`<label class="cl">${esc(c.label)}${c.unit?` <small>(${esc(c.unit)})</small>`:""}</label>`:(c.unit?`<label class="cl"><small>(${esc(c.unit)})</small></label>`:""));
+    const dis=c.ro?"disabled":"";const v=r.v==null?"":r.v;const chg=Object.prototype.hasOwnProperty.call(this.edits,id)?"chg":"";
+    const wrap=inner=>`<div class="ec ${chg}" data-ec="${id}">${lab}${inner}</div>`;
+    switch(c.type){
+      case "yesno":{const vv=String(v).toLowerCase();return wrap(`<span class="yn">${["yes","no"].map(x=>`<button type="button" class="${vv===x?"on":""}" ${dis} onclick="Ed.yn('${id}','${x}',this)">${x==="yes"?"Yes":"No"}</button>`).join("")}<button type="button" class="clr" ${dis} onclick="Ed.yn('${id}','',this)" title="清除">✕</button></span>`);}
+      case "lookup":{const L=this.ix.lk[c.lk]||[];const has=L.some(([k,l])=>l===v);return wrap(`<select ${dis} onchange="Ed.lk('${id}',this)"><option value=""></option>${!has&&v?`<option selected data-k="${esc(r.lk||"")}">${esc(v)}（原值）</option>`:""}${L.map(([k,l])=>`<option data-k="${esc(k)}" ${l===v?"selected":""}>${esc(l)}</option>`).join("")}</select>`);}
+      case "multiselect":{const L=this.ix.lk[c.lk]||[];const sel=String(v).split(/\s*,\s*/).filter(Boolean);return wrap(`<div class="ms">${L.map(([k,l])=>`<label><input type="checkbox" ${dis} ${sel.includes(l)?"checked":""} onchange="Ed.ms('${id}',this)" value="${esc(l)}"> ${esc(l)}</label>`).join("")}</div>`);}
+      case "memo":return wrap(`<textarea ${dis} rows="2" onchange="Ed.setScalar('${id}',this.value)">${esc(v)}</textarea>`);
+      case "date":return wrap(`<input type="date" ${dis} value="${esc(String(v).slice(0,10))}" onchange="Ed.setScalar('${id}',this.value)">`);
+      case "decimal":case "integer":return wrap(`<input type="text" inputmode="decimal" ${dis} value="${esc(v)}" onchange="Ed.num('${id}',this)" style="max-width:220px">`);
+      case "gridentry":case "multientry":return wrap(this.gridHtml(c));
+      default:return wrap(`<input type="text" ${dis} value="${esc(v)}" onchange="Ed.setScalar('${id}',this.value)">`);}},
+  yn(id,v,btn){this.setScalar(id,v);const sp=btn.closest(".yn");sp.querySelectorAll("button").forEach(b=>b.classList.toggle("on",b.textContent.toLowerCase()===v));},
+  lk(id,sel){const o=sel.selectedOptions[0];const v=sel.value?o.textContent.replace(/（原值）$/,""):"";this.setScalar(id,v,v?(o.dataset.k||""):"");},
+  ms(id,cb){const box=cb.closest(".ms");const v=[...box.querySelectorAll("input:checked")].map(x=>x.value).join(", ");this.setScalar(id,v);},
+  num(id,inp){let v=inp.value.trim();if(v&&!/^-?\d+(\.\d+)?$/.test(v)){toast("⚠ 請填數字",true);inp.focus();return;}if(v&&this.ix.c[id].type==="decimal"){v=Number(v).toFixed(2);inp.value=v;} /* 跟 OCIMF 原檔一樣存兩位小數 */this.setScalar(id,v);},
+  /* ── 表格題：有固定列（meta rows）照固定列；沒有的話依檔案裡現有的列，可新增／刪除 ── */
+  gridRows(c,cells){const m=this.ix.m[c.k]||{rows:[]};if(m.rows.length)return m.rows.map(r=>({id:r[0],label:r[1]}));const seen=[];cells.forEach(x=>{if(!seen.includes(x.row))seen.push(x.row);});return seen.map(id=>({id,label:""}));},
+  gridHtml(c){const m=this.ix.m[c.k]||{cols:[],rows:[]};const r=this.cur(c.k)||{cells:[]};const cells=r.cells||[];const rows=this.gridRows(c,cells);const fixed=m.rows.length>0;
+    const cell=(row,col)=>{const x=cells.find(y=>y.row===row&&y.col===col[0]);const v=x?x.v:"";const ty=col[1];const on=`onchange="Ed.cell('${c.k}','${row}','${col[0]}','${ty}',this)"`;
+      if(ty==="lookup"){const L=this.ix.lk[col[2]]||[];const has=L.some(([k,l])=>l===v);return `<select ${on}><option value=""></option>${!has&&v?`<option selected>${esc(v)}</option>`:""}${L.map(([k,l])=>`<option ${l===v?"selected":""}>${esc(l)}</option>`).join("")}</select>`;}
+      if(ty==="yesno")return `<select ${on}><option value=""></option><option value="yes" ${String(v).toLowerCase()==="yes"?"selected":""}>Yes</option><option value="no" ${String(v).toLowerCase()==="no"?"selected":""}>No</option></select>`;
+      if(ty==="date")return `<input type="date" value="${esc(String(v).slice(0,10))}" ${on}>`;
+      return `<input type="text" ${ty==="decimal"||ty==="integer"?'inputmode="decimal"':""} value="${esc(v)}" ${on}>`;};
+    return `<div class="gw"><table class="gt"><thead><tr>${fixed?"<th></th>":""}${m.cols.map(col=>`<th>${esc(col[3])}${col[4]?`<br><small>(${esc(col[4])})</small>`:""}</th>`).join("")}${fixed?"":"<th></th>"}</tr></thead><tbody>
+      ${rows.map(rw=>`<tr>${fixed?`<th>${esc(rw.label)}</th>`:""}${m.cols.map(col=>`<td>${cell(rw.id,col)}</td>`).join("")}${fixed?"":`<td><button type="button" class="btn sm" onclick="Ed.rowDel('${c.k}','${rw.id}')" title="刪除這一列">✕</button></td>`}</tr>`).join("")}</tbody></table></div>
+      ${fixed?"":`<button type="button" class="btn sm" style="margin-top:4px" onclick="Ed.rowAdd('${c.k}')">＋ 新增一列</button>`}<span class="hint" style="margin-left:6px">${rows.length} 列</span>`;},
+  gridGet(id){const r=this.cur(id);return {type:this.ix.c[id].type,cells:JSON.parse(JSON.stringify((r&&r.cells)||[]))};},
+  cell(id,row,col,ty,inp){let v=inp.value.trim();if((ty==="decimal"||ty==="integer")&&v&&!/^-?\d+(\.\d+)?$/.test(v)){toast("⚠ 請填數字",true);return;}
+    const g=this.gridGet(id);const i=g.cells.findIndex(x=>x.row===row&&x.col===col);if(v===""){if(i>=0)g.cells.splice(i,1);}else if(i>=0)g.cells[i].v=v;else g.cells.push({col,row,type:ty==="lookup"?"text":ty,v});
+    this.set(id,g);this.refreshQ(id);},
+  rowAdd(id){const g=this.gridGet(id);const m=this.ix.m[id]||{cols:[]};const row=this.guid();const col=m.cols[0];if(!col)return;g.cells.push({col:col[0],row,type:col[1]==="lookup"?"text":col[1],v:""});g._new=(g._new||[]).concat(row);
+    /* 新增的空白列先放一個空格子，填了內容才會寫進檔案（空白格匯出時會略過） */this.set(id,g);this.refreshQ(id);},
+  rowDel(id,row){if(!confirm("刪除這一列？"))return;const g=this.gridGet(id);g.cells=g.cells.filter(x=>x.row!==row);this.set(id,g);this.refreshQ(id);},
+  refreshQ(id){const c=this.ix.c[id];const q=this.ix.q[c.q];const el=document.querySelector(`[data-eq="${q.k}"]`);if(el)el.outerHTML=this.qHtml(q);},
+  guid(){const h=n=>[...crypto.getRandomValues(new Uint8Array(n))].map(b=>b.toString(16).padStart(2,"0")).join("").toUpperCase();const s=h(16);return `${s.slice(0,8)}-${s.slice(8,12)}-${s.slice(12,16)}-${s.slice(16,20)}-${s.slice(20,32)}`;},
+  undoAll(){if(!Object.keys(this.edits).length)return;if(!confirm("放棄這次所有修改？"))return;this.edits={};this.paint();},
+  /* ── 匯出 .ocimf：原檔照抄，只改有修改的欄位 ── */
+  build(){const d=this.xml.cloneNode(true);const root=d.documentElement;const byId={};[...root.children].forEach(el=>{if(el.nodeName==="Response")byId[el.getAttribute("id")]=el;});
+    Object.entries(this.edits).forEach(([id,val])=>{let el=byId[id];const c=this.ix.c[id];
+      const isGrid=val.cells!==undefined;const empty=isGrid?!val.cells.some(x=>String(x.v).trim()!==""):String(val.v)==="";
+      if(empty){if(el)el.parentNode.removeChild(el);return;}
+      if(!el){el=d.createElement("Response");el.setAttribute("id",id);el.setAttribute("type",c.type);root.appendChild(d.createTextNode("\n  "));root.appendChild(el);}
+      while(el.firstChild)el.removeChild(el.firstChild);
+      if(isGrid){val.cells.filter(x=>String(x.v).trim()!=="").forEach(x=>{const ce=d.createElement("CellResponse");ce.setAttribute("col",x.col);ce.setAttribute("row",x.row);ce.setAttribute("type",x.type||"text");ce.textContent=x.v;el.appendChild(ce);});}
+      else{if(c.type==="lookup"){if(val.lk)el.setAttribute("lookup",val.lk);else el.removeAttribute("lookup");}el.textContent=val.v;}});
+    const dc=root.querySelector("Header>Document");if(dc){const now=new Date();const p=n=>String(n).padStart(2,"0");dc.setAttribute("exported",`${now.getUTCFullYear()}-${p(now.getUTCMonth()+1)}-${p(now.getUTCDate())}T${p(now.getUTCHours())}:${p(now.getUTCMinutes())}:${p(now.getUTCSeconds())}`);}
+    return new XMLSerializer().serializeToString(d);},
+  fname(){const p=n=>String(n).padStart(2,"0"),t=new Date();return `${this.ship||this.doc.imo}-${this.doc.imo}-HVPQ-${t.getFullYear()}${p(t.getMonth()+1)}${p(t.getDate())}.ocimf`;},
+  exportFile(){if(!this.doc)return;const x=this.build();const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([x],{type:"application/xml"}));a.download=this.fname();a.click();setTimeout(()=>URL.revokeObjectURL(a.href),3000);
+    toast(`✓ 已匯出 ${this.fname()}（改了 ${Object.keys(this.edits).length} 個欄位）`);},
+  /* 這次改了哪些（給海技／督導確認，也可以複製給船上） */
+  list(){const L=Object.entries(this.edits).map(([id,val])=>{const c=this.ix.c[id],q=this.ix.q[c.q],o=this.resp[id];const show=v=>!v?"（空白）":v.cells?v.cells.filter(x=>x.v!=="").length+" 格":v.v;return {n:this.pdfKey(q,c),t:q.t+(c.label?"／"+c.label:""),o:show(o),v:show(val)};}).sort((a,b)=>a.n.localeCompare(b.n,undefined,{numeric:true}));
+    Side.open(`這次改了哪些（${L.length} 個欄位）`,`<table><thead><tr><th>題號</th><th>題目</th><th>原本</th><th>改成</th></tr></thead><tbody>${L.map(x=>`<tr><td class="qn">${esc(x.n)}</td><td>${esc(x.t)}</td><td style="color:var(--bad)">${esc(x.o)}</td><td style="color:var(--ok);font-weight:700">${esc(x.v)}</td></tr>`).join("")}</tbody></table>`);},
+  /* 存雲端：.ocimf 存到 Storage，記在 hvpq_index（下次可直接開雲端最新版接著改） */
+  async save(){if(!Auth.isAdmin()){toast("⚠ 存雲端限海技管理員",true);return;}if(!this.ship){toast("⚠ 找不到這個檔案是哪艘船",true);return;}
+    const x=this.build();busy(true,"存到雲端中…");
+    try{const buf=new TextEncoder().encode(x);const hb=await crypto.subtle.digest("SHA-256",buf);const hash=[...new Uint8Array(hb)].map(b=>b.toString(16).padStart(2,"0")).join("");const path=`hvpq/${hash.slice(0,2)}/${hash}.ocimf`;
+      const r=await fetch(`${CLOUD.url}/storage/v1/object/defect-photos/${path}`,{method:"POST",headers:{"apikey":CLOUD.key,"Authorization":"Bearer "+CLOUD.key,"Content-Type":"text/plain;charset=UTF-8","x-upsert":"false"},body:new Blob([buf],{type:"text/plain"})});
+      if(!r.ok){const t=await r.text().catch(()=>"");if(!(r.status===409||/exists|duplicate/i.test(t)))throw new Error("HTTP "+r.status+" "+t.slice(0,120));}
+      const url=`${CLOUD.url}/storage/v1/object/public/defect-photos/${path}`;
+      const ix=await getKey("hvpq_index")||{ships:{}};ix.ships=ix.ships||{};const cur=ix.ships[this.ship]=ix.ships[this.ship]||{};
+      const oh=(cur.ocimfHist||[]).slice();if(cur.ocimf)oh.unshift(cur.ocimf);
+      cur.ocimf={name:this.fname(),url,path,at:Date.now(),by:Auth.name(),changes:Object.keys(this.edits).length,from:this.fileName};cur.ocimfHist=oh.slice(0,20);
+      await setKey("hvpq_index",ix);S.index=ix;
+      this.resp=this.parse(x).resp;this.xml=this.parse(x).d;this.edits={};this.fileName=cur.ocimf.name;toast("✓ 已存到雲端，下次可以直接開「雲端最新版」接著改");this.paint();this.paintPick();
+    }catch(e){toast("⚠ 沒有存進雲端："+e.message+"（檔案還在畫面上，可以先「⬇ 匯出 .ocimf」存在電腦）",true);}finally{busy(false);}},
+  paintPick(){const sel=document.getElementById("edShip");if(!sel)return;const L=S.ships.filter(p=>p.vtype==="tanker");
+    sel.innerHTML=`<option value="">— 選船開雲端最新版 —</option>`+L.map(p=>{const o=((S.index.ships||{})[p.code]||{}).ocimf;return `<option value="${p.code}" ${o?"":"disabled"}>${p.code} ${esc(p.zh||"")}${o?"（"+fmtT(o.at)+"）":"（雲端還沒有）"}</option>`;}).join("");},
+  init(){this.paintPick();this.paint();}
+};
