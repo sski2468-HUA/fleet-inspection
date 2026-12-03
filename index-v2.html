@@ -29498,7 +29498,9 @@ const Air={
         photosBefore:Array.isArray(r.photosBefore)?r.photosBefore:[],photosAfter:Array.isArray(r.photosAfter)?r.photosAfter:[],
         followUp:r.followUp||{on:false,assignee:"",status:"open",log:[],closedAt:0},mergedCodes:Array.isArray(r.mergedCodes)?r.mergedCodes:undefined,
         /* 2026-12-02 合併缺失：mergedInto＝被併入到第幾條（原始序號）；mergeBak＝保留那條合併前的內容（取消合併用） */
-        mergedInto:r.mergedInto!=null?r.mergedInto:undefined,mergeBak:r.mergeBak&&Object.keys(r.mergeBak).length?r.mergeBak:undefined}));
+        mergedInto:r.mergedInto!=null?r.mergedInto:undefined,mergeBak:r.mergeBak&&Object.keys(r.mergeBak).length?r.mergeBak:undefined,
+        /* 2026-12-03 公司請船上重填這一條：{reason,fields,by,at} */
+        redo:r.redo&&r.redo.at?r.redo:undefined}));
   },
   saveForm(){
     if(this.editId==null){this.saveBasic();return;}
@@ -32312,9 +32314,12 @@ const AirQueue={
     let orig=(this.origMap||{})[p.revOf];
     if(!orig||!orig.payload){try{orig=(await Cloud.api(`${this.TABLE}?id=eq.${p.revOf}&select=id,status,imported_at,payload`)||[])[0];}catch(e){}}
     if(!orig){toast("⚠ 讀不到原送出 #"+p.revOf);return;}
-    const op=orig.payload||{},ob=op.basic||{},nb=p.basic||{};
     const isImp=orig.status==="imported";
     const T=isImp?await this.revTarget(orig):{rec:null,dOff:0,pOff:0,how:""};
+    /* 2026-12-03 船上是在「公司整理後的版本」上修改的（revBase=company）：改用船上當時看到的公司版本當比對基準，
+       只列出船上這次真的改的欄位；陣列位置跟填單記錄一致（合併掉的原樣保留） */
+    if(p.revBase==="company"&&Array.isArray(p.baseDefects)){orig=Object.assign({},orig,{payload:Object.assign({},orig.payload||{},{defects:p.baseDefects,basic:Object.assign({},(orig.payload||{}).basic||{},p.baseBasic||{})})});}
+    const op=orig.payload||{},ob=op.basic||{},nb=p.basic||{};
     if(isImp&&!T.rec){toast("⚠ 找不到原送出匯入後的填單記錄，請手動比對修改");}
     const rec=T.rec;
     const changes=[];
@@ -32399,6 +32404,9 @@ const AirQueue={
       rec.npos=rec.posComments.length;
     }
     rec.updatedAt=Date.now();
+    /* 2026-12-03 船上已依公司意見重送並套用 → 清掉「退回／請重填」標記 */
+    if(rec.returnReq)delete rec.returnReq;(rec.defects||[]).forEach(x=>{if(x&&x.redo)delete x.redo;});
+    try{if(Air.editId===rec.id&&Array.isArray(Air.defRows))Air.defRows.forEach(x=>{if(x&&x.redo)delete x.redo;});}catch(e){}
     rec.revisions=(rec.revisions||[]).concat([{queueId:R.row.id,revOf:R.orig.id,dOff:R.T.dOff,pOff:R.T.pOff,reason:(R.row.payload||{}).revReason||"",at:Date.now(),by:(typeof Audit!=="undefined"?Audit.user():""),fields:picked.length,added:addDefs?R.added.length:0}]);
     App.saveAll();if(App.refreshMeta)App.refreshMeta();
     try{await this.ensureUploaded(rec);}catch(e){}
@@ -50983,6 +50991,165 @@ body.tn #air-form-main.vrail #air-sub-view .av-nav{display:none!important}
         f.insertAdjacentHTML("beforeend",`<span>分類</span><div class="avc go" onclick="if(this.closest('.av-def.ipe'))Air.viewEditDef(${i})">${clsHtml(r)}</div><span>相關人員</span><div class="avc go" onclick="if(this.closest('.av-def.ipe'))Air.viewEditDef(${i})">${p?esc(p):`<span class="av-empty">（未填）</span>`}</div>`);
       });
     }catch(e){console.warn("defcls",e);}
+    return res;
+  };
+})();
+</script>
+
+<script>
+/* ════════ 2026-12-03 填單缺失「分類」版面比照線上填單 ④ 分類 ════════
+   設備／作業：大類下拉＋具體（點開才列出可勾選的項目，平常只顯示已選）；根因也是點開才列；
+   三要素自動帶出；缺失性質判定改成三個按鈕。資料、儲存邏輯完全沿用原本的 defSetMain／defToggleLeaf／defToggleRoot。 */
+(function(){
+  if(typeof Air==="undefined"||typeof Air.renderDefClassify!=="function")return;
+  const css=document.createElement("style");css.textContent=`
+  .air-def-shortrow.adx{display:grid;grid-template-columns:120px minmax(0,1fr);gap:10px 12px;align-items:start}
+  .air-def-shortrow.adx>.adf-item{max-width:none!important;min-width:0}
+  .air-def-shortrow.adx>.adx-l{font-size:13px;font-weight:800;color:#1d2a33;padding-top:8px}
+  .air-def-shortrow.adx>.adx-l i{color:#c0392b;font-style:normal}
+  .air-def-shortrow.adx .adx-pair{display:grid;grid-template-columns:minmax(150px,240px) minmax(0,1fr);gap:8px;align-items:start}
+  .air-def-shortrow.adx .adx-pair select{width:100%;padding:8px 10px;font-size:13.5px}
+  .adx-dd{position:relative}
+  .adx-dd>.adx-btn{width:100%;display:flex;align-items:center;gap:6px;text-align:left;min-height:38px;padding:6px 30px 6px 10px;border:1px solid var(--line,#dfe6eb);border-radius:7px;background:#f4f7fa;font-size:13px;color:#1d2a33;cursor:pointer;position:relative;flex-wrap:wrap}
+  .adx-dd>.adx-btn::after{content:"▾";position:absolute;right:10px;top:50%;transform:translateY(-50%);color:#6b7c88;font-size:11px}
+  .adx-dd>.adx-btn .ph{color:#6b7c88}
+  .adx-dd>.adx-btn b{font-weight:600;background:#e6eef6;color:#1a4c75;border-radius:10px;padding:1px 8px;font-size:12px}
+  .adx-dd.dis>.adx-btn{cursor:default;opacity:.75}
+  .adx-dd>.adx-pop{display:none!important;margin-top:4px;padding:8px;border:1px solid #c9d5e0;border-radius:8px;background:#fff;box-shadow:0 6px 18px rgba(20,40,60,.12);max-height:260px;overflow:auto}
+  .adx-dd.open>.adx-pop{display:flex!important}
+  .adx-dd.open>.adx-btn{border-color:#2f6690;background:#fff}
+  .air-def-shortrow.adx .adx-fac{font-size:12px;color:#6b7c88;margin-top:4px}
+  .adx-seg{display:inline-flex;border:1px solid #c9d5e0;border-radius:8px;overflow:hidden;flex-wrap:wrap}
+  .adx-seg button{border:0;border-right:1px solid #c9d5e0;background:#fff;padding:7px 16px;font-weight:700;font-size:13px;color:#1d2a33;cursor:pointer}
+  .adx-seg button:last-child{border-right:0}.adx-seg button.on{background:#1a4c75;color:#fff}
+  .air-def-shortrow.adx .adx-misc{display:flex!important;flex-direction:row!important;flex-wrap:wrap;gap:10px 18px;align-items:flex-end;justify-content:flex-start;height:auto!important;min-width:0}
+  .air-def-shortrow.adx .adx-misc>.adf-item{display:flex;flex-direction:column;gap:4px;flex:0 0 auto;height:auto!important}
+  .air-def-shortrow.adx .adx-misc>.adf-chk{justify-content:flex-end;padding-bottom:6px}
+  .air-def-shortrow.adx .adx-misc .adf-item{min-width:120px;max-width:200px}
+  .air-def-shortrow.adx .adf-val{display:none!important}
+  @media(max-width:640px){.air-def-shortrow.adx{grid-template-columns:1fr}.air-def-shortrow.adx>.adx-l{padding-top:4px}.air-def-shortrow.adx .adx-pair{grid-template-columns:1fr}}`;
+  document.head.appendChild(css);
+  const OPEN=new Set();
+  const esc2=s=>typeof esc==="function"?esc(s):String(s||"");
+  Air._adxTog=function(k){OPEN.has(k)?OPEN.delete(k):OPEN.add(k);const el=document.querySelector(`.adx-dd[data-k="${k}"]`);if(el)el.classList.toggle("open",OPEN.has(k));};
+  Air._adxOp=function(rid,v){const s=document.getElementById("air-def-opinion-"+rid);if(s){s.value=v;s.dispatchEvent(new Event("change"));}paintSeg(rid);};
+  function paintSeg(rid){const s=document.getElementById("air-def-opinion-"+rid),g=document.getElementById("adx-seg-"+rid);if(!s||!g)return;
+    g.innerHTML=[...s.options].map(o=>`<button type="button" class="${o.value===s.value?"on":""}" onclick="Air._adxOp(${rid},'${String(o.value).replace(/'/g,"\'")}')">${esc2(o.textContent)}</button>`).join("");}
+  function dd(box,key,ph,disabled){
+    if(!box)return;let w=box.closest(".adx-dd");
+    if(!w){w=document.createElement("div");w.className="adx-dd";w.dataset.k=key;box.parentNode.insertBefore(w,box);
+      const b=document.createElement("button");b.type="button";b.className="adx-btn";w.appendChild(b);w.appendChild(box);box.classList.add("adx-pop");}
+    const on=[...box.querySelectorAll(".dfe-chip.on")].map(x=>x.textContent.trim());
+    const b=w.querySelector(".adx-btn");b.innerHTML=on.length?on.map(t=>`<b>${esc2(t)}</b>`).join(""):`<span class="ph">${esc2(ph)}</span>`;
+    w.classList.toggle("dis",!!disabled);b.onclick=disabled?null:()=>Air._adxTog(key);
+    w.classList.toggle("open",!disabled&&OPEN.has(key));
+  }
+  function layout(rid){
+    const eqS=document.getElementById("air-def-eqmain-"+rid);if(!eqS)return;
+    const row=eqS.closest(".air-def-shortrow");if(!row)return;
+    if(!row.classList.contains("adx")){
+      const items=[...row.children];
+      const eqI=eqS.closest(".adf-item"),opI=document.getElementById("air-def-opmain-"+rid).closest(".adf-item"),rtI=document.getElementById("air-def-root-"+rid).closest(".adf-item"),opnI=document.getElementById("air-def-opinion-"+rid).closest(".adf-item");
+      const lab=(t,req)=>{const d=document.createElement("div");d.className="adx-l";d.innerHTML=t+(req?" <i>*</i>":"");return d;};
+      [eqI,opI].forEach(it=>{const l=it.querySelector(":scope>label");if(l)l.remove();const p=document.createElement("div");p.className="adx-pair";[...it.childNodes].forEach(n=>p.appendChild(n));it.appendChild(p);});
+      {const l=rtI.querySelector(":scope>label");if(l)l.remove();const h=rtI.querySelector(".hint");if(h)h.className="adx-fac";}
+      {const l=opnI.querySelector(":scope>label");if(l)l.remove();const s=opnI.querySelector("select");if(s)s.style.display="none";const g=document.createElement("div");g.className="adx-seg";g.id="adx-seg-"+rid;opnI.appendChild(g);}
+      const misc=document.createElement("div");misc.className="adx-misc";items.filter(x=>![eqI,opI,rtI,opnI].includes(x)).forEach(x=>misc.appendChild(x));
+      row.innerHTML="";row.classList.add("adx");
+      row.append(lab("設備大類／具體"),eqI,lab("作業大類／具體"),opI,lab("根因分類",true),rtI,lab("缺失性質判定"),opnI,lab("其他設定"),misc);
+    }
+    const eqM=document.getElementById("air-def-eqmain-"+rid).value,opM=document.getElementById("air-def-opmain-"+rid).value;
+    dd(document.getElementById("air-def-eqleaf-"+rid),"eq"+rid,eqM?"點此選具體項目（可多選）":"請先選大類",!eqM);
+    dd(document.getElementById("air-def-opleaf-"+rid),"op"+rid,opM?"點此選具體項目（可多選）":"請先選大類",!opM);
+    dd(document.getElementById("air-def-root-"+rid),"rt"+rid,"請選擇根因（可多選）",false);
+    paintSeg(rid);
+  }
+  const _rc=Air.renderDefClassify;
+  Air.renderDefClassify=function(rid){const r=_rc.apply(this,arguments);try{layout(rid);}catch(e){console.warn("adx",e);}return r;};
+})();
+</script>
+
+<script>
+/* ════════ 2026-12-03 退回船上重填（照 模擬_退回重填）════════
+   ・① 填單內容：每條缺失「↩ 請船上重填」（寫原因、可勾要重填的欄位）→ defects[i].redo
+   ・缺失明細標題列「↩ 整份退回船上修改」→ 填單記錄 returnReq
+   ・船上平台看到提示，用「公司整理後的版本」修改（只開放要重填的那條／欄位），重送後走原本的修訂版比對；套用後自動清掉標記
+   ・只適用從線上填單匯入的填單（importedFromQueueId） */
+(function(){
+  if(typeof Air==="undefined")return;
+  const canEd=()=>{try{return Role.isAdmin&&Role.isAdmin();}catch(e){return false;}};
+  const who=()=>{try{return (typeof Audit!=="undefined"&&Audit.user())||"";}catch(e){return "";}};
+  const rec=()=>(App.air||[]).find(x=>x.id===Air.editId);
+  const FL=[["detail","缺失詳情"],["actual","實際情況"],["immediateCause","直接原因"],["corrective","改善措施"],["rootCause","根本原因"],["preventive","預防措施"],["people","責任人員"],["photosBefore","矯正前照片"],["photosAfter","矯正後照片"]];
+  const FLM=Object.fromEntries(FL);
+  const fmt=t=>{try{return new Date(t).toLocaleString("zh-TW",{hour12:false,month:"numeric",day:"numeric",hour:"2-digit",minute:"2-digit"});}catch(e){return "";}};
+  const css=document.createElement("style");css.textContent=`
+  .rdo-ask{margin-top:6px;padding:7px 10px;border:1px dashed #e0a54f;border-radius:7px;background:#fff;font-size:13px;color:#8a4b12;line-height:1.6}
+  .av-def.rdo-on{border-left-color:#d97a2b!important;background:#fff8ef}
+  .rdo-btn{background:#fff3dc!important;border-color:#e0a54f!important;color:#8a4b12!important;font-weight:700}
+  .rdo-bar{margin:0 0 10px;padding:9px 12px;border:1.5px solid #e0a54f;border-radius:9px;background:#fff6e8;color:#8a4b12;font-size:13.5px;line-height:1.6}
+  #rdo-modal .opt{display:inline-flex;gap:6px;align-items:center;margin:3px 12px 3px 0;font-size:13.5px}`;
+  document.head.appendChild(css);
+  function save(){try{clearTimeout(Air._formSaveTimer);Air.autoSaveForm();}catch(e){}const d=rec();if(d){d.updatedAt=Date.now();}try{App.saveAll();}catch(e){}try{Cloud.flushNow();}catch(e){}}
+  function modal(title,body,okText,onOk){
+    let m=document.getElementById("rdo-modal");if(m)m.remove();
+    m=document.createElement("div");m.id="rdo-modal";m.style.cssText="position:fixed;inset:0;background:rgba(20,32,45,.45);z-index:10050;display:flex;align-items:center;justify-content:center;padding:16px";
+    m.innerHTML=`<div style="background:#fff;border-radius:12px;max-width:560px;width:100%;padding:18px 20px;box-shadow:0 12px 36px rgba(0,0,0,.25);max-height:90vh;overflow:auto">
+      <div style="font-size:16px;font-weight:800;color:#1a4c75;margin-bottom:8px">${title}</div>${body}
+      <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:14px;flex-wrap:wrap"><button class="btn" id="rdo-cancel">取消</button><button class="btn" id="rdo-ok" style="background:#d97a2b;border-color:#d97a2b;color:#fff;font-weight:700">${okText}</button></div></div>`;
+    document.body.appendChild(m);
+    m.querySelector("#rdo-cancel").onclick=()=>m.remove();m.onclick=e=>{if(e.target===m)m.remove();};
+    m.querySelector("#rdo-ok").onclick=()=>{if(onOk(m)!==false)m.remove();};
+    const t=m.querySelector("textarea");if(t)t.focus();
+  }
+  Air._rdoAsk=function(i){
+    const r=(this.defRows||[])[i];if(!r)return;
+    modal(`↩ 請船上重填 #${i+1}${r.code?"（"+esc(r.code)+"）":""}`,
+      `<label style="display:block;font-weight:700;font-size:13px;margin-bottom:4px">原因／要補的（船上會看到）</label>
+       <textarea id="rdo-reason" rows="3" style="width:100%" placeholder="例：根本原因太籠統，請具體說明並補上矯正後照片">${esc((r.redo||{}).reason||"")}</textarea>
+       <div style="font-size:13px;margin:10px 0 4px;font-weight:700">要船上重填哪些欄位？<span class="hint" style="font-weight:400">（不勾＝這一條全部可改）</span></div>
+       <div>${FL.map(([k,l])=>`<label class="opt"><input type="checkbox" value="${k}" ${((r.redo||{}).fields||[]).includes(k)?"checked":""}> ${l}</label>`).join("")}</div>
+       <div class="hint" style="margin-top:10px;line-height:1.6">船上平台首頁待辦、跑馬燈、線上填單紀錄會提示；船上用公司整理後的版本修改，其他條鎖住只能看。不受「收錄 30 天」限制。船上重送後在「線上填單審核佇列」比對、套用，標記會自動清掉。</div>`,
+      "送出給船上",m=>{const why=m.querySelector("#rdo-reason").value.trim();if(!why){toast("⚠ 請寫原因，船上才知道要改什麼");return false;}
+        r.redo={reason:why,fields:[...m.querySelectorAll("input[type=checkbox]:checked")].map(x=>x.value),by:who(),at:Date.now()};
+        save();try{Audit.log("退回重填","AIR",`#${Air.editId} 缺失 #${i+1}${r.code?" "+r.code:""}：${why}`);}catch(e){}
+        Air.renderView();toast("✓ 已請船上重填這一條（船上平台會提示）");});
+  };
+  Air._rdoCancel=function(i){const r=(this.defRows||[])[i];if(!r||!r.redo)return;if(!confirm("取消「請船上重填」這一條？船上平台的提示會拿掉。"))return;delete r.redo;save();Air.renderView();toast("✓ 已取消");};
+  Air._rdoWhole=function(){
+    const d=rec();if(!d)return;
+    modal(`↩ 整份退回 ${esc(shipFullLabel(d.ship))} ${esc(normDateSlash(d.date)||"")} ${esc(d.itype||"")}`,
+      `<label style="display:block;font-weight:700;font-size:13px;margin-bottom:4px">退回原因（船上會看到）</label>
+       <textarea id="rdo-reason" rows="3" style="width:100%" placeholder="例：多條缺失的根本原因與預防措施重複，請整份重新檢視後再送">${esc((d.returnReq||{}).reason||"")}</textarea>
+       <div class="hint" style="margin-top:10px;line-height:1.6">退回後船上看到的是<b>公司整理後的版本</b>（目前的條數、順序、合併後內容），全部欄位都能改。已轉入檢查紀錄／缺失紀錄的不會被刪；船上重送後在「線上填單審核佇列」只比對有改的欄位、勾選套用。</div>`,
+      "退回給船上",m=>{const why=m.querySelector("#rdo-reason").value.trim();if(!why){toast("⚠ 請寫退回原因");return false;}
+        d.returnReq={reason:why,by:who(),at:Date.now()};save();try{Audit.log("整份退回","AIR",`#${d.id} ${d.ship} ${d.date}：${why}`);}catch(e){}
+        Air.renderView();toast("✓ 已整份退回船上修改");});
+  };
+  Air._rdoWholeCancel=function(){const d=rec();if(!d||!d.returnReq)return;if(!confirm("取消整份退回？船上平台的提示會拿掉。"))return;delete d.returnReq;save();Air.renderView();toast("✓ 已取消退回");};
+  const _rv=Air.renderView;
+  Air.renderView=function(){
+    const res=_rv.apply(this,arguments);
+    try{
+      const d=rec();const box=document.getElementById("air-sub-view");if(!d||!box)return res;
+      const fromForm=d.importedFromQueueId!=null&&d.importedFromQueueId!=="";
+      const rows=this.defRows||[];const nRedo=rows.filter(r=>r&&r.redo&&r.mergedInto==null).length;
+      if(d.returnReq||nRedo){const bar=document.createElement("div");bar.className="rdo-bar";
+        bar.innerHTML=d.returnReq?`↩ <b>已整份退回船上修改</b>（${esc(d.returnReq.by||"")} ${fmt(d.returnReq.at)}）：${esc(d.returnReq.reason||"")}<br><span style="font-size:12.5px">等船上重送；重送後到「線上填單審核佇列」比對套用。</span>${canEd()?` <a href="#" onclick="event.preventDefault();Air._rdoWholeCancel()">取消退回</a>`:""}`
+          :`↩ <b>已請船上重填 ${nRedo} 條</b>，等船上重送；重送後到「線上填單審核佇列」比對套用。`;
+        box.prepend(bar);}
+      if(!canEd()||!fromForm)return res;
+      const h=[...box.querySelectorAll(".av-sec>h3")].find(x=>/缺失明細/.test(x.textContent));
+      if(h){const x=h.querySelector(".x");if(x&&!x.querySelector(".rdo-btn"))x.insertAdjacentHTML("afterbegin",d.returnReq?`<button class="btn sm rdo-btn" onclick="Air._rdoWholeCancel()">↩ 取消整份退回</button>`:`<button class="btn sm rdo-btn" onclick="Air._rdoWhole()" title="整份退回船上修改（船上看到公司整理後的版本，全部可改）">↩ 整份退回船上修改</button>`);}
+      rows.forEach((r,i)=>{
+        const el=document.getElementById("av-def-"+i);if(!el||!r||r.mergedInto!=null)return;
+        if(r.redo){el.classList.add("rdo-on");const dd=el.querySelector(".d");const n=document.createElement("div");n.className="rdo-ask";
+          n.innerHTML=`↩ <b>已請船上重填</b>（${esc(r.redo.by||"")} ${fmt(r.redo.at)}）：${esc(r.redo.reason||"")}${(r.redo.fields||[]).length?`<br>要重填：${esc(r.redo.fields.map(f=>FLM[f]||f).join("、"))}`:""} <a href="#" onclick="event.preventDefault();Air._rdoCancel(${i})">取消</a>`;
+          (dd&&dd.parentNode?dd.parentNode:el).insertBefore(n,dd?dd.nextSibling:null);}
+        const ops=el.querySelector(".ipops")||el.lastElementChild;
+        if(ops&&!ops.querySelector(".rdo-btn"))ops.insertAdjacentHTML("beforeend",r.redo?`<span class="tag" style="font-size:11.5px;font-weight:700;color:#9a5414;background:#fff0de;border:1px solid #f0d2b0;border-radius:10px;padding:0 8px;white-space:nowrap">等船上重填</span>`:`<button class="btn sm rdo-btn" onclick="Air._rdoAsk(${i})" title="只退這一條給船上重新填寫">↩ 請船上重填</button>`);
+      });
+    }catch(e){console.warn("rdo",e);}
     return res;
   };
 })();
