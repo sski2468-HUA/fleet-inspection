@@ -31694,6 +31694,10 @@ const Air={
 
   /* ── 對外回覆：中英文 Word 匯出（沿用與 AI 提示詞相同的 [標籤-中文]/[標籤-EN] 格式，
      所以匯出後可以直接用「⬆ 匯入 Word」原樣讀回，達成離線編輯→回填的完整迴圈）── */
+  /* 2026-12-03 對外回覆各種匯出照「公司調整後的最後版本」：照 d.viewOrder（拖拉排序）排、被合併掉的（mergedInto）不印。
+     回傳 [{df, i＝原始序號（對外回覆 items[i]、匯入回填標記都靠它）, no＝新編號}] */
+  expList(d){const a=d.defects||[],n=a.length,o=[];(Array.isArray(d.viewOrder)?d.viewOrder:[]).map(Number).forEach(i=>{if(i>=0&&i<n&&!o.includes(i))o.push(i);});for(let i=0;i<n;i++)if(!o.includes(i))o.push(i);
+    return o.filter(i=>a[i]&&a[i].mergedInto==null).map((i,k)=>({df:a[i],i,no:k+1}));},
   exportReplyBilingualDocx(id){
     const d=App.air.find(x=>x.id===id);
     if(!d){toast("⚠ 找不到資料");return;}
@@ -31712,9 +31716,9 @@ const Air={
         <p style="${F};font-size:12pt;font-weight:bold;margin-bottom:2px">[${label} - EN]</p>
         <p style="${F};font-size:12pt;margin-top:0">${p2(en)||"(To be filled)"}</p>`;
     };
-    d.defects.forEach((df,i)=>{
+    this.expList(d).forEach(({df,i,no})=>{
       const rp=d.reply.items[i]||{};
-      body+=`<p style="${F};font-size:14pt;font-weight:bold;background:#eef3f7;padding:5px 8px">===DEFICIENCY ${i+1}===　${df.code?"CODE "+esc(df.code):"（未填CODE）"}</p>
+      body+=`<p style="${F};font-size:14pt;font-weight:bold;background:#eef3f7;padding:5px 8px">===DEFICIENCY ${i+1}===　第 ${no} 條${no!==i+1?`（原 #${i+1}）`:""}　${df.code?"CODE "+esc(df.code):"（未填CODE）"}</p>
         <p style="${F};font-size:12pt;color:#555">${p2(df.detail)}</p>`;
       field("INITIAL OPERATOR COMMENT",rp.opCommentCn,rp.opCommentEn);
       field("IMMEDIATE CAUSE",rp.immediateCauseCn,rp.immediateCauseEn);
@@ -31999,11 +32003,11 @@ const Air={
         <tr><td width="15%"><b>船名</b></td><td width="35%">${esc(shipFullLabel(d.ship))}</td><td width="15%"><b>船型</b></td><td width="35%">${esc(d.vtype)}</td></tr>
         <tr><td><b>檢查來源</b></td><td>${esc(d.itype)}</td><td><b>檢查地點</b></td><td>${esc(d.place)}</td></tr>
         <tr><td><b>油公司/單位</b></td><td>${esc(d.oilco)}</td><td><b>檢查員</b></td><td>${esc(d.inspector)}</td></tr>
-        <tr><td><b>缺失數</b></td><td>${d.ndef??0}</td><td><b>正面評論數</b></td><td>${d.npos??0}</td></tr>
+        <tr><td><b>缺失數</b></td><td>${this.expList(d).length||(d.ndef??0)}</td><td><b>正面評論數</b></td><td>${d.npos??0}</td></tr>
       </table>`;
-    (d.defects||[]).forEach((df,i)=>{
+    this.expList(d).forEach(({df,i,no})=>{
       body+=`<div style="page-break-inside:avoid;border:1px solid #999;border-radius:6px;padding:10px;margin-bottom:12px">
-        <h3 style="margin:0 0 6px">缺失 #${i+1}${df.code?`　CODE ${esc(df.code)}`:""}</h3>
+        <h3 style="margin:0 0 6px">缺失 #${no}${no!==i+1?`<span style="font-size:11px;color:#888">（原 #${i+1}）</span>`:""}${df.code?`　CODE ${esc(df.code)}`:""}</h3>
         <p><b>缺失詳情：</b>${nl2br(df.detail)}</p>
         ${df.actual?`<p><b>實際情況：</b>${nl2br(df.actual)}</p>`:""}
         ${df.corrective?`<p><b>改善措施：</b>${nl2br(df.corrective)}</p>`:""}
@@ -32069,16 +32073,16 @@ const Air={
       const enPart=`${markerTag(tag+" - EN")}${en?`<div style="margin-top:4px">${nl2br(en)}</div>`:`<div style="margin-top:4px;color:#c0392b">（English not filled in yet）</div>`}${closeTag()}`;
       return `<td style="font-family:Calibri,Arial,sans-serif;font-size:12pt">${cnPart}${enPart}</td>`;
     };
-    let body="";
-    d.defects.forEach((df,i)=>{
+    let body="";const EL=this.expList(d);
+    EL.forEach(({df,i,no},k)=>{
       const rp=d.reply.items[i]||{};
-      if(i>0)body+='<br clear="all" style="page-break-before:always"/>';
+      if(k>0)body+='<br clear="all" style="page-break-before:always"/>';
       body+=`
         ${bilingual?`<p style="font-size:8pt;color:#bbb;margin:0">===DEFICIENCY ${i+1}===</p>`:""}
         <p style="font-family:Calibri,Arial,sans-serif;font-size:18pt;font-weight:bold;margin-bottom:2px">M.V."${esc(vesselName)}" -${esc(d.itype)}- Corrective Action Report (CAR)</p>
         <p style="font-family:Calibri,Arial,sans-serif;font-size:12pt;margin-top:0;margin-bottom:12px">Port: ${esc(d.place)}&nbsp;&nbsp;&nbsp;&nbsp;Inspection date: ${this.carDateFmt(d.date)}</p>
         <table border="1" cellspacing="0" cellpadding="6" style="border-collapse:collapse;width:100%">
-          <tr>${labelCell("Deficiency No.")}${valueCell(String(i+1))}</tr>
+          <tr>${labelCell("Deficiency No.")}${valueCell(String(no))}</tr>
           <tr>${labelCell("Description")}${bilingual?editableCell(df.detail,"DESCRIPTION"):valueCell(df.detail)}</tr>
           <tr>${labelCell("Code")}${bilingual?editableCell(df.code,"CODE"):valueCell(df.code)}</tr>
           <tr>${labelCell("Action Taken")}${bilingual?editableCell(df.psc,"ACTION TAKEN"):valueCell(df.psc)}</tr>
@@ -32100,8 +32104,8 @@ const Air={
       <body><div class="Section1">${body}</div></body></html>`;
     const blob=new Blob(["\ufeff",html],{type:"application/msword"});
     dl(blob,`CAR${bilingual?"雙語可回填":""}_${d.ship}_${(d.date||"").replace(/\//g,"-")}.doc`);
-    if(typeof Audit!=="undefined")Audit.log("匯出","AIR CAR",`#${d.id} ${d.ship} ${d.date}（${d.defects.length} 筆缺失，${bilingual?"中英雙語可回填":"純英文"}）`);
-    toast(bilingual?`✓ 已匯出中英文 CAR Word 檔（可用「⬆ 匯入 Word 回填」讀回，共 ${d.defects.length} 筆缺失）`:`✓ 已匯出 CAR Word 檔（純英文，橫向，共 ${d.defects.length} 筆缺失，每筆一頁）`);
+    if(typeof Audit!=="undefined")Audit.log("匯出","AIR CAR",`#${d.id} ${d.ship} ${d.date}（${EL.length} 筆缺失，${bilingual?"中英雙語可回填":"純英文"}）`);
+    toast(bilingual?`✓ 已匯出中英文 CAR Word 檔（可用「⬆ 匯入 Word 回填」讀回，共 ${EL.length} 筆缺失）`:`✓ 已匯出 CAR Word 檔（純英文，橫向，共 ${EL.length} 筆缺失，每筆一頁）`);
   },
   /* Word 中英文（給船上）：純閱讀版。每條缺失一頁：上半是缺失內容（Description／實際情況／Action taken），
      下半是公司對外回覆各欄位，中文在上、英文在下；沒有匯入用的隱藏標記，不能拿來「匯入 Word 回填」。 */
@@ -32117,12 +32121,12 @@ const Air={
     const lab=(zh,en)=>`<td width="120" style="background:#eef3f7;${F}"><b>${en}</b><br/><span style="color:#555">${zh}</span></td>`;
     const one=v=>`<td colspan="2" style="${F}">${v?nl2br(v):"<span style='color:#999'>—</span>"}</td>`;
     const two=(cn,en)=>`<td colspan="2" style="${F}"><p style="${F};margin:0 0 6px 0">${cn?nl2br(cn):"<span style='color:#999'>（中文尚未填寫）</span>"}</p><p style="${F};margin:0;padding-top:6px;border-top:1px dashed #9aa9b8">${en?nl2br(en):"<span style='color:#999'>（English not filled in yet）</span>"}</p></td>`;
-    let body="";
-    d.defects.forEach((df,i)=>{
+    let body="";const EL=this.expList(d);
+    EL.forEach(({df,i,no},k)=>{
       const rp=d.reply.items[i]||{};
-      if(i>0)body+='<br clear="all" style="page-break-before:always"/>';
+      if(k>0)body+='<br clear="all" style="page-break-before:always"/>';
       body+=`
-        <p style="${F};font-size:16pt;font-weight:bold;margin-bottom:2px">M.V."${esc(vesselName)}" -${esc(d.itype)}- 缺失 ${i+1}／${d.defects.length}　Deficiency ${i+1} of ${d.defects.length}</p>
+        <p style="${F};font-size:16pt;font-weight:bold;margin-bottom:2px">M.V."${esc(vesselName)}" -${esc(d.itype)}- 缺失 ${no}／${EL.length}　Deficiency ${no} of ${EL.length}</p>
         <p style="${F};margin-top:0;margin-bottom:10px">Port 港口: ${esc(d.place)}　　Inspection date 檢查日期: ${this.carDateFmt(d.date)}${df.code?`　　Code: ${esc(df.code)}`:""}</p>
         <table border="1" cellspacing="0" cellpadding="6" style="border-collapse:collapse;width:100%">
           <tr>${lab("缺失詳情","Description")}${one(df.detail)}</tr>
@@ -32142,8 +32146,8 @@ const Air={
       <style>@page Section1{size:29.7cm 21cm;mso-page-orientation:landscape;margin:1.8cm;}div.Section1{page:Section1;}</style></head>
       <body><div class="Section1">${body}</div></body></html>`;
     dl(new Blob(["\ufeff",html],{type:"application/msword"}),`對外回覆_中英文給船上_${d.ship}_${(d.date||"").replace(/\//g,"-")}.doc`);
-    if(typeof Audit!=="undefined")Audit.log("匯出","AIR 中英文Word(給船上)",`#${d.id} ${d.ship} ${d.date}（${d.defects.length} 筆缺失）`);
-    toast(`✓ 已匯出「中英文 Word（給船上）」共 ${d.defects.length} 筆缺失，每筆一頁（純閱讀版，不能匯入回填）`);
+    if(typeof Audit!=="undefined")Audit.log("匯出","AIR 中英文Word(給船上)",`#${d.id} ${d.ship} ${d.date}（${EL.length} 筆缺失）`);
+    toast(`✓ 已匯出「中英文 Word（給船上）」共 ${EL.length} 筆缺失，每筆一頁（純閱讀版，不能匯入回填）`);
   }
 };
 /* ══════════ AirQueue：外部線上填單網頁（submit-airform.html）送出的 air_submissions
@@ -51159,5 +51163,50 @@ body.tn #air-form-main.vrail #air-sub-view .av-nav{display:none!important}
     }catch(e){console.warn("rdo",e);}
     return res;
   };
+})();
+</script>
+
+<script>
+/* ════ 2026-12-03 編輯填單／對外回覆：真正的全螢幕（蓋滿整個系統畫面）════
+   原本的「⛶ 全螢幕」只是把左邊清單藏起來 → 改名「◧ 隱藏清單」；新增「⛶ 全螢幕」：上方標題列、選單都蓋掉，
+   只剩編輯畫面，按「↩ 返回系統」或 Esc 回來。z-index 95：在系統彈窗（.modal-bg 100）之下，AI 翻譯、貼主管回覆等彈窗照常蓋在上面。
+   字級放大（html zoom）時寬高用 100vh ÷ var(--fz) */
+(function(){
+  if(typeof AirSplit==="undefined")return;
+  const st=document.createElement("style");st.textContent=`
+body.air-max{overflow:hidden!important}
+body.air-max #tab-air.asp #air-list-page{display:none!important}
+body.air-max #tab-air.asp #air-form-page,body.air-max #tab-air.asp #air-side{position:fixed!important;left:0!important;top:0!important;right:auto!important;width:calc(100vw / var(--fz,1))!important;height:calc(100vh / var(--fz,1))!important;max-width:none!important;z-index:95;margin:0!important;border-radius:0!important;background:#fff;box-sizing:border-box;box-shadow:none!important}
+body.air-max #tab-air.asp #air-form-page{overflow:auto;padding:0 14px 12px!important}
+body.air-max #tab-air.asp #air-form-page>.asp-bar{margin:0 -14px 10px}
+body.air-max #mobBar,body.air-max #sidePeek,body.air-max #sidePeek2,body.air-max #sup-ms-bar{display:none!important}
+body.air-max .asp-bar .amx{background:var(--orange,#d97a2b);border-color:var(--orange,#d97a2b);color:#fff}
+#airToTop{z-index:900}`;document.head.appendChild(st);
+  const btnHtml=()=>`<button class="btn sm amx-b" type="button" onclick="AirMax.toggle()">⛶ 全螢幕</button>`;
+  const AirMax={on:false,
+    zoom(){try{return parseFloat(getComputedStyle(document.documentElement).zoom)||1;}catch(e){return 1;}},
+    addBtns(){document.querySelectorAll("#tab-air .asp-bar .x").forEach(x=>{if(!x.querySelector(".amx-b"))x.insertAdjacentHTML("afterbegin",btnHtml());});this.sync();},
+    sync(){document.querySelectorAll("#tab-air .amx-b").forEach(b=>{b.textContent=this.on?"↩ 返回系統":"⛶ 全螢幕";b.classList.toggle("amx",this.on);});
+      document.querySelectorAll('#tab-air [data-asp="full"]').forEach(b=>{b.style.display=this.on?"none":"";});},
+    toggle(){this.on?this.exit():this.enter();},
+    enter(){this.on=true;document.body.classList.add("air-max");this.sync();this.refit();},
+    exit(){if(!this.on)return;this.on=false;document.body.classList.remove("air-max");this.sync();this.refit();},
+    refit(){setTimeout(()=>{try{AirSplit.fit();}catch(e){}try{if(Air.fitReply2)Air.fitReply2();}catch(e){}},30);}
+  };
+  window.AirMax=AirMax;
+  /* 原本的全螢幕按鈕改名「◧ 隱藏清單」 */
+  const _sync=AirSplit.syncFullBtn.bind(AirSplit);
+  AirSplit.syncFullBtn=function(){_sync();const full=this.tab().classList.contains("full");document.querySelectorAll('#tab-air [data-asp="full"]').forEach(b=>b.textContent=full?"⇲ 回左右分割":"◧ 隱藏清單");AirMax.addBtns();};
+  /* 全螢幕時高度＝整個視窗 */
+  const _fit=AirSplit.fit.bind(AirSplit);
+  AirSplit.fit=function(){if(!AirMax.on)return _fit();const t=this.tab();if(!t||!t.classList.contains("asp"))return;
+    const h=Math.floor(innerHeight/AirMax.zoom());const fp=$("#air-form-page");if(fp)fp.style.maxHeight=h+"px";
+    const s=$("#air-side");if(s&&s.style.display!=="none"){const f=s.querySelector("iframe"),bar=s.querySelector(".asp-bar");s.style.height=h+"px";if(f)f.style.height=(h-(bar?bar.offsetHeight:40)-2)+"px";}};
+  /* 關閉編輯、回清單時一起離開全螢幕 */
+  const _clear=AirSplit.clear.bind(AirSplit);AirSplit.clear=function(){AirMax.exit();return _clear.apply(this,arguments);};
+  document.addEventListener("keydown",e=>{if(e.key==="Escape"&&AirMax.on&&!document.querySelector(".modal-bg.show")){e.stopImmediatePropagation();AirMax.exit();}},true);
+  /* 切到別的分頁也離開 */
+  if(typeof goToTab==="function"){const _g=goToTab;window.goToTab=function(){AirMax.exit();return _g.apply(this,arguments);};}
+  setTimeout(()=>AirMax.addBtns(),0);
 })();
 </script>

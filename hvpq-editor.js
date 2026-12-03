@@ -50,7 +50,7 @@ const Ed={
     box.innerHTML=`<div class="ed"><div class="toc" id="edToc"></div><div id="edQ"></div></div>`;this.paintToc();this.paintSec();this.status();},
   status(){const n=Object.keys(this.edits).length;const el=document.getElementById("edStat");if(!el)return;
     el.innerHTML=this.doc?`<b>${esc(this.ship||"?")}</b> ${esc(this.doc.name)}（IMO ${esc(this.doc.imo)}）・${esc(this.doc.variant)}・原檔匯出 ${esc((this.doc.exported||"").replace("T"," "))}・${n?`<b style="color:var(--or)">已修改 ${n} 個欄位</b>`:"尚未修改"}`:"尚未開啟檔案";
-    ["edUndo","edExport","edSave","edList"].forEach(id=>{const b=document.getElementById(id);if(b)b.disabled=!this.doc||(id!=="edExport"&&!n);});
+    ["edUndo","edExport","edSave","edList","edPdf"].forEach(id=>{const b=document.getElementById(id);if(b)b.disabled=!this.doc||(id!=="edExport"&&id!=="edPdf"&&!n);});
     const sv=document.getElementById("edSave");if(sv)sv.style.display=Auth.isAdmin()?"":"none";
     const ap=document.getElementById("edApply");if(ap){const nm=this.doc&&this.ship?Object.keys((S.chg||{})[this.ship]||{}).length:0;ap.disabled=!nm;ap.innerHTML=`✏️ 套用修改清單${nm?`（${nm}）`:""}`;}},
   qMatch(qk){const q=this.ix.q[qk];const s=this.q.toLowerCase();if(s&&!(q.n.includes(s)||q.t.toLowerCase().includes(s)))return false;if(this.onlyFlag){const f=this.flagsOf(q);if(!(f.r||f.o||citedOf(q.n)||(this.ix.cByQ[qk]||[]).some(c=>this.edits[c.k])))return false;}return true;},
@@ -68,14 +68,16 @@ const Ed={
     const chg=cs.some(c=>this.edits[c.k]);
     const pdf=d?cs.map(c=>{const k=this.pdfKey(q,c);const b=d.map[k];if(!b)return "";return `${cs.length>1?esc(c.label||k)+"：":""}${b.n>0?b.n+" 列（表格）":esc(b.a||"（空白）")}`;}).filter(Boolean).join("　｜　"):"";
     const flagRows=(R.byShip[this.ship]?R.byShip[this.ship].r.concat(R.byShip[this.ship].o):[]).filter(x=>{const k=baseQ(x.k);return k===q.n||k.startsWith(q.n+".");});
-    return `<div class="eq ${f.r?"fr":f.o?"fo":""} ${chg?"chg":""}" data-eq="${q.k}">
+    /* 2026-12-03 版面：題目在左、填寫欄位統一在右；只有一個欄位（非表格）的題目，題目和欄位放同一行 */
+    const one=cs.length===1&&!["gridentry","multientry"].includes(cs[0].type);
+    return `<div class="eq ${one?"one":""} ${f.r?"fr":f.o?"fo":""} ${chg?"chg":""}" data-eq="${q.k}"><div class="qL">
       <div class="h"><span class="qn">${esc(q.n)}</span><b>${esc(q.t)}</b>${f.r?`<span class="tag r">必改</span>`:""}${f.o?`<span class="tag o">需確認</span>`:""}${cit?`<span class="tag cit">被開過 ${cit}</span>`:""}${chg?`<span class="tag" style="background:#fff3dc;color:#8a4b12;border-color:#e0a54f">已修改</span>`:""}</div>
       ${flagRows.length?`<div class="tip">${flagRows.map(x=>`<b>${esc(x.k)}</b> ${x.cat==="r"?"沒填，姊妹船多數填":"跟姊妹船不同，多數填"}「${esc(x.top)}」`).join("<br>")}</div>`:""}${noteHtml(q.n)}
-      ${pdf?`<div class="hint" style="margin-top:4px">📄 SIRE 最新 PDF（${esc(fmtD(d.date))}）：${pdf}</div>`:""}
-      <div class="ctrls">${cs.map(c=>this.cHtml(q,c)).join("")}</div></div>`;},
-  cHtml(q,c){const r=this.cur(c.k)||{};const id=c.k;const lab=(c.label?`<label class="cl">${esc(c.label)}${c.unit?` <small>(${esc(c.unit)})</small>`:""}</label>`:(c.unit?`<label class="cl"><small>(${esc(c.unit)})</small></label>`:""));
+      ${pdf?`<div class="hint" style="margin-top:4px">📄 SIRE 最新 PDF（${esc(fmtD(d.date))}）：${pdf}</div>`:""}${one&&cs[0].label&&cs[0].label!==q.t?`<div class="hint">${esc(cs[0].label)}</div>`:""}</div>
+      <div class="ctrls">${cs.map(c=>this.cHtml(q,c,one)).join("")}</div></div>`;},
+  cHtml(q,c,noLab){const r=this.cur(c.k)||{};const id=c.k;const lab=noLab?(c.unit?`<label class="cl"><small>(${esc(c.unit)})</small></label>`:""):(c.label?`<label class="cl">${esc(c.label)}${c.unit?` <small>(${esc(c.unit)})</small>`:""}</label>`:(c.unit?`<label class="cl"><small>(${esc(c.unit)})</small></label>`:""));
     const dis=c.ro?"disabled":"";const v=r.v==null?"":r.v;const chg=Object.prototype.hasOwnProperty.call(this.edits,id)?"chg":"";
-    const wrap=inner=>`<div class="ec ${chg}" data-ec="${id}">${lab}${inner}</div>`;
+    const wrap=inner=>`<div class="ec ${chg} ${c.type==="gridentry"||c.type==="multientry"?"g":""}" data-ec="${id}">${lab}${inner}</div>`;
     switch(c.type){
       case "yesno":{const vv=String(v).toLowerCase();return wrap(`<span class="yn">${["yes","no"].map(x=>`<button type="button" class="${vv===x?"on":""}" ${dis} onclick="Ed.yn('${id}','${x}',this)">${x==="yes"?"Yes":"No"}</button>`).join("")}<button type="button" class="clr" ${dis} onclick="Ed.yn('${id}','',this)" title="清除">✕</button></span>`);}
       case "lookup":{const L=this.ix.lk[c.lk]||[];const has=L.some(([k,l])=>l===v);return wrap(`<select ${dis} onchange="Ed.lk('${id}',this)"><option value=""></option>${!has&&v?`<option selected data-k="${esc(r.lk||"")}">${esc(v)}（原值）</option>`:""}${L.map(([k,l])=>`<option data-k="${esc(k)}" ${l===v?"selected":""}>${esc(l)}</option>`).join("")}</select>`);}
@@ -188,5 +190,63 @@ const Ed={
     if(this.doc&&this.ship===s){this.applyChg();return;}
     const o=((S.index.ships||{})[s]||{}).ocimf;if(o&&o.url){this._pend=s;await this.openCloud(s);return;}
     this._pend=s;this.paint();toast(`雲端還沒有 ${s} 的 .ocimf：請按「📂 開啟 .ocimf」選 ${s} 的檔案，開啟後會自動套用修改清單`);},
+  /* ── 🖨 下載 PDF（2026-12-03）：照 OCIMF HVPQ PDF 的版面（題號｜題目｜答案，章節藍色標題，子項目縮排），內容＝編輯器目前的答案（含這次修改，黃底標示）。
+     用瀏覽器列印另存 PDF；封面不放 OCIMF 標誌，註明是公司線上編輯器產生、非 OCIMF 正式版。
+     只印這艘船最新 PDF 裡有的節（HVPQ6 題庫含其他船型的節）；沒有 PDF 資料時全部印 */
+  fmtVal(c,r){if(!r)return "";if(r.cells)return "";let v=String(r.v==null?"":r.v);if(v==="")return "";
+    const MON=["January","February","March","April","May","June","July","August","September","October","November","December"];
+    if(c.type==="yesno")return /^y/i.test(v)?"Yes":/^n/i.test(v)?"No":v;
+    if(c.type==="date"){const m=v.match(/^(\d{4})-(\d{2})-(\d{2})/);return m?`${m[3]} ${MON[+m[2]-1]} ${m[1]}`:v;}
+    if(c.type==="diagrameditor")return "（圖表，請見 OCIMF 編輯器）";
+    if((c.type==="decimal"||c.type==="integer")&&c.unit)return v+" "+c.unit;return v;},
+  printPdf(){if(!this.doc){toast("⚠ 請先開啟 .ocimf",true);return;}const ix=this.ix,P=this.doc;const d=S.docs[this.ship];
+    const secOk=d?new Set(d.order.map(k=>baseQ(k).split(".").slice(0,2).join("."))):null;
+    const e=s=>String(s==null?"":s).replace(/[&<>"]/g,m=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"})[m]).replace(/\n/g,"<br>");
+    const isChg=id=>Object.prototype.hasOwnProperty.call(this.edits,id);let nChg=0;
+    const grid=c=>{const m=ix.m[c.k]||{cols:[],rows:[]};const r=this.cur(c.k)||{cells:[]};const cells=r.cells||[];const rows=this.gridRows(c,cells);if(!m.cols.length)return "";
+      const fixed=m.rows.length>0;const fv=(row,col)=>{const x=cells.find(y=>y.row===row&&y.col===col[0]);if(!x||x.v==="")return "";let v=x.v;if(col[1]==="date"){const mm=String(v).match(/^(\d{4})-(\d{2})-(\d{2})/);if(mm)v=this.fmtVal({type:"date"},{v});}if(col[1]==="yesno")v=this.fmtVal({type:"yesno"},{v});return e(v);};
+      const used=rows.filter(rw=>fixed||m.cols.some(col=>fv(rw.id,col)!==""));if(!used.length&&!fixed)return "";
+      return `<table class="g ${isChg(c.k)?"chg":""}"><thead><tr>${fixed?"<th></th>":""}${m.cols.map(col=>`<th>${e(col[3])}${col[4]?` (${e(col[4])})`:""}</th>`).join("")}</tr></thead><tbody>${used.map(rw=>`<tr>${fixed?`<th>${e(rw.label)}</th>`:""}${m.cols.map(col=>`<td>${fv(rw.id,col)}</td>`).join("")}</tr>`).join("")}</tbody></table>`;};
+    let body="",lastCh="";
+    ix.seOrder.forEach(sk=>{const se=ix.se[sk],ch=ix.ch[se.ch];if(secOk&&!secOk.has(se.full))return;const qs=ix.qBySe[sk]||[];if(!qs.length)return;
+      if(se.ch!==lastCh){lastCh=se.ch;body+=`<tr class="chap"><td colspan="3">${e(ch?ch.n:"")}　${e(ch?ch.nm:"")}</td></tr>`;}
+      body+=`<tr class="sec"><td colspan="3">${e(se.n)}　${e(se.nm)}</td></tr>`;
+      qs.forEach(qk=>{const q=ix.q[qk],cs=ix.cByQ[qk]||[];
+        if(cs.length===1&&!["gridentry","multientry"].includes(cs[0].type)){const c=cs[0],ch2=isChg(c.k);if(ch2)nChg++;body+=`<tr class="q"><td class="n">${e(q.n)}</td><td>${e(q.t)}</td><td class="a ${ch2?"chg":""}">${e(this.fmtVal(c,this.cur(c.k)))}</td></tr>`;return;}
+        body+=`<tr class="q"><td class="n">${e(q.n)}</td><td colspan="2">${e(q.t)}</td></tr>`;
+        cs.forEach(c=>{const ch2=isChg(c.k);if(ch2)nChg++;
+          if(c.type==="gridentry"||c.type==="multientry"){const g=grid(c);body+=`<tr class="sub"><td></td><td colspan="2">${c.label?`<div>${e(c.label)}</div>`:""}${g||'<span class="emp">（空白）</span>'}</td></tr>`;return;}
+          body+=`<tr class="sub"><td class="n2">${cs.length>1?e(c.n):""}</td><td>${e(c.label||"")}</td><td class="a ${ch2?"chg":""}">${e(this.fmtVal(c,this.cur(c.k)))}</td></tr>`;});});});
+    const today=new Date();const MON=["January","February","March","April","May","June","July","August","September","October","November","December"];
+    const html=`<!doctype html><html><head><meta charset="utf-8"><title>${e(this.ship||P.imo)}-${e(P.imo)}-HVPQ</title><style>
+      @page{size:A4;margin:14mm 12mm 14mm}
+      body{font:9.5pt/1.35 Calibri,"Segoe UI",Arial,"Microsoft JhengHei",sans-serif;color:#1d2a33;margin:0}
+      .cover{height:250mm;display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center;page-break-after:always;color:#1f4e8c}
+      .cover h1{font-size:22pt;margin:0 0 6px}.cover h2{font-size:16pt;margin:0 0 30px;font-weight:600}.cover .v{color:#1d2a33;font-size:11pt;line-height:1.8}
+      .cover .warn{margin-top:40px;color:#8a4b12;border:1px solid #e0a54f;background:#fff6e8;border-radius:6px;padding:8px 14px;font-size:9.5pt;max-width:130mm}
+      table.doc{width:100%;border-collapse:collapse}
+      table.doc thead td{border-bottom:1px solid #1f4e8c;color:#1f4e8c;font-size:8.5pt;padding:0 0 3px}
+      table.doc thead .r{text-align:right}
+      tr.chap td{font-size:15pt;font-weight:700;color:#1f4e8c;padding:14px 0 4px}
+      tr.sec td{font-size:11.5pt;color:#2f6aa8;padding:8px 0 3px;border-bottom:1px solid #c9d8ea}
+      tr.q td,tr.sub td{padding:3px 4px;vertical-align:top;border-bottom:1px solid #eef1f4}
+      td.n{width:17mm;white-space:nowrap;color:#1d2a33}td.n2{text-align:right;color:#5b6a75;padding-right:8px!important}
+      tr.sub td:nth-child(2){padding-left:6mm}
+      td.a{width:68mm;word-break:break-word}
+      .chg{background:#fff3c4}
+      .emp{color:#8195a0}
+      table.g{border-collapse:collapse;margin:2px 0 4px;font-size:8pt;width:100%}table.g th,table.g td{border:1px solid #c9d5e0;padding:2px 4px;text-align:left;vertical-align:top}table.g thead th{background:#eef3f8}
+      tr{page-break-inside:avoid}
+      .leg{font-size:8.5pt;color:#5b6a75;margin:4px 0 0}
+    </style></head><body>
+      <div class="cover"><h1>Harmonised Vessel Particulars Questionnaire v6</h1><h2>HVPQ</h2>
+        <div class="v"><b>${e(P.name||"")}</b><br>IMO Number ${e(P.imo)}<br>${e(P.variant||"")}<br><br>${today.getDate()} ${MON[today.getMonth()]} ${today.getFullYear()}</div>
+        <div class="warn">本檔由公司 HVPQ 線上編輯器依 .ocimf 內容產生，供公司及船上參考核對，<b>不是 OCIMF 正式報告</b>。<br>原檔：${e(this.fileName||"")}（匯出 ${e((P.exported||"").replace("T"," "))}）${nChg?`<br>黃底＝這次在線上編輯器修改、尚未上傳 OCIMF 的欄位（${nChg} 個）`:""}</div></div>
+      <table class="doc"><thead><tr><td colspan="2">Vessel Particulars Questionnaire for ${e(P.name||"")}</td><td class="r">IMO: ${e(P.imo)}</td></tr></thead><tbody>${body}</tbody></table>
+    </body></html>`;
+    let fr=document.getElementById("edPrintFrame");if(fr)fr.remove();fr=document.createElement("iframe");fr.id="edPrintFrame";fr.style.cssText="position:fixed;right:0;bottom:0;width:0;height:0;border:0;visibility:hidden";document.body.appendChild(fr);
+    const w=fr.contentWindow;w.document.open();w.document.write(html);w.document.close();
+    setTimeout(()=>{try{w.focus();w.print();}catch(err){toast("⚠ 無法開啟列印："+err.message,true);}},300);
+    toast("✓ 已開啟列印視窗，請選「另存為 PDF」"+(nChg?`（黃底＝這次修改的 ${nChg} 個欄位）`:""));},
   init(){this.paintPick();this.paint();}
 };
