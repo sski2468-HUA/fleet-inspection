@@ -282,7 +282,7 @@ const Auth={
   async sha(s){try{const b=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(String(s)));return [...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,"0")).join("");}catch(e){return "plain:"+s;}},
   async hash(){try{const p=await getKey("site_pass");if(p&&p.hash){try{localStorage.setItem(this.HKEY,p.hash);}catch(e){}return p.hash;}if(p&&p.pass)return await this.sha(p.pass);}catch(e){}let h="";try{h=localStorage.getItem(this.HKEY)||"";}catch(e){}return h||await this.sha(this.DEFAULT);},
   ensure(){return new Promise(res=>{if(this.siteOk())return res();this._res=res;$("#gate").style.display="flex";setTimeout(()=>$("#gatePass").focus(),50);});},
-  async submit(){const v=($("#gatePass").value||"").trim();if(v&&(await this.sha(v))===(await this.hash())){try{localStorage.setItem(this.SITE_OK_KEY,JSON.stringify({exp:Date.now()+this.TTL}));}catch(e){}$("#gate").style.display="none";const r=this._res;this._res=null;r&&r();}else $("#gateErr").textContent="❌ 密碼錯誤，請重新輸入";},
+  async submit(){const v=($("#gatePass").value||"").trim();if(v&&(await this.sha(v))===(await this.hash())){try{localStorage.setItem(this.SITE_OK_KEY,JSON.stringify({exp:Math.max(Date.now()+this.TTL,new Date().setHours(18,0,0,0))/* 2026-12-03 至少到當天 18:00 才要重新登入（原本登入後 8 小時，早上登入下午 4 點就過期） */}));}catch(e){}$("#gate").style.display="none";const r=this._res;this._res=null;r&&r();}else $("#gateErr").textContent="❌ 密碼錯誤，請重新輸入";},
   renderWho(){const s=this.ident();$("#who").textContent=s?`👤 ${s.name}${this.isAdmin()?"（管理員）":""}`:"👤 未選登入人員（只能瀏覽；要確認／上傳請先在主系統登入）";}
 };
 

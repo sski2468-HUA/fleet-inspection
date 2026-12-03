@@ -38689,7 +38689,7 @@ const Role={
     return this.cur;
   },
   set(obj){
-    obj.exp=Date.now()+this.TTL;
+    obj.exp=Math.max(Date.now()+this.TTL,new Date().setHours(18,0,0,0))/* 2026-12-03 至少到當天 18:00 才要重新登入（原本登入後 8 小時，早上登入下午 4 點就過期） */;
     const wasMgr=!!(this.cur&&this.cur.mgr);
     this.cur=obj;
     if(wasMgr!==!!obj.mgr&&typeof MgrView!=="undefined"){try{MgrView.resplit();}catch(e){console.warn("MgrView.resplit",e);}}
@@ -38993,7 +38993,7 @@ const GateSite={
     }catch(e){}
     return false;
   },
-  markSiteOk(){localStorage.setItem(this.SITE_OK_KEY,JSON.stringify({exp:Date.now()+this.TTL}));},
+  markSiteOk(){localStorage.setItem(this.SITE_OK_KEY,JSON.stringify({exp:Math.max(Date.now()+this.TTL,new Date().setHours(18,0,0,0))/* 2026-12-03 至少到當天 18:00 才要重新登入（原本登入後 8 小時，早上登入下午 4 點就過期） */}));},
   async init(){
     document.body.classList.add("locked");
     await this.pullCloudPass(); // 先確認密碼是否已被其他人更新過，再評估是否需要顯示密碼輸入畫面
@@ -51108,7 +51108,9 @@ body.tn #air-form-main.vrail #air-sub-view .av-nav{display:none!important}
   }
   Air._rdoAsk=function(i){
     const r=(this.defRows||[])[i];if(!r)return;
-    modal(`↩ 請船上重填 #${i+1}${r.code?"（"+esc(r.code)+"）":""}`,
+    /* 2026-12-03 標題用畫面上的編號（公司調整順序、合併後），原始編號放括號 */
+    const no=(()=>{const d=rec(),R=this.defRows||[],n=R.length,o=[];((d&&Array.isArray(d.viewOrder))?d.viewOrder:[]).map(Number).forEach(k=>{if(k>=0&&k<n&&!o.includes(k))o.push(k);});for(let k=0;k<n;k++)if(!o.includes(k))o.push(k);const vis=o.filter(k=>R[k]&&R[k].mergedInto==null);const p=vis.indexOf(i);return p<0?i+1:p+1;})();
+    modal(`↩ 請船上重填 #${no}${no!==i+1?`（原#${i+1}）`:""}${r.code?"　CODE "+esc(r.code):""}`,
       `<label style="display:block;font-weight:700;font-size:13px;margin-bottom:4px">原因／要補的（船上會看到）</label>
        <textarea id="rdo-reason" rows="3" style="width:100%" placeholder="例：根本原因太籠統，請具體說明並補上矯正後照片">${esc((r.redo||{}).reason||"")}</textarea>
        <div style="font-size:13px;margin:10px 0 4px;font-weight:700">要船上重填哪些欄位？<span class="hint" style="font-weight:400">（不勾＝這一條全部可改）</span></div>
@@ -51173,5 +51175,20 @@ body.tn #air-form-main.vrail #air-sub-view .av-nav{display:none!important}
       rp._replyStage=r.stage;rp._confirmCount=r.confirm_count||0;rp._confirmedBy=r.confirmed_by||"";rp._confirmedAt=r.confirmed_at||"";});};
   ["exportRecordPdf","exportCarDocx","exportShipDocx","exportReplyBilingualDocx"].forEach(fn=>{const o=Air[fn];if(typeof o!=="function")return;
     Air[fn]=async function(id){try{toast("⏳ 讀取最新對外回覆中…");await Air.freshReply(id);}catch(e){console.warn("freshReply",e);}return o.apply(this,arguments);};});
+})();
+</script>
+
+<script>
+/* ════ 2026-12-03 「缺失明細」上方的跳轉標籤照公司順序 ════
+   卡片已經照 d.viewOrder 排、合併掉的藏起來，但上方 .av-nav 標籤還是原始 #1～#5 → 依畫面上實際看得到的卡片順序重新產生：
+   #新編號（原#n）· CODE，顏色跟卡片左邊框一樣，點了跳到那張卡片 */
+(function(){if(typeof Air==="undefined"||typeof Air.renderView!=="function")return;
+  function fixNav(){const nav=document.querySelector(".av-nav");if(!nav)return;const sec=nav.closest(".av-sec")||document;
+    const cards=[...sec.querySelectorAll('[id^="av-def-"]')].filter(el=>getComputedStyle(el).display!=="none");
+    if(cards.length<2){nav.style.display="none";return;}nav.style.display="";
+    nav.innerHTML=cards.map((el,k)=>{const i=+el.id.replace("av-def-",""),r=(Air.defRows||[])[i]||((((App.air||[]).find(x=>x.id===Air.editId)||{}).defects||[])[i])||{};
+      const c=el.style.borderLeftColor||"#1a4c75";const no=k+1;
+      return `<button type="button" style="border-color:${c};color:${c}" onclick="Air.viewJump(${i})">#${no}${no!==i+1?`（原#${i+1}）`:""}${r.code?" · CODE "+esc(r.code):""}</button>`;}).join("");}
+  const _rv=Air.renderView;Air.renderView=function(){const out=_rv.apply(this,arguments);try{fixNav();}catch(e){}setTimeout(()=>{try{fixNav();}catch(e){}},60);setTimeout(()=>{try{fixNav();}catch(e){}},400);return out;};
 })();
 </script>
