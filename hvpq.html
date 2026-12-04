@@ -296,7 +296,7 @@ nav .nv-sp{flex:1}nav .nv-div{flex:0 0 auto;width:2px;align-self:stretch;margin:
 <script src="hvpq-guide.js?v=20261204b"></script>
 <script src="hvpq-editor.js?v=20261204v"></script>
 <script src="hvpq6-fields.js?v=20261203"></script>
-<script src="hvpq-cmp.js?v=20261204f"></script>
+<script src="hvpq-cmp.js?v=20261204g"></script>
 <script src="hvpq-live.js?v=20261204f"></script>
 <script src="hvpq-memo.js?v=20261204c"></script>
 <script>
@@ -473,7 +473,7 @@ const Prep={
     $("#prepKp").innerHTML=`<div class="r"><b>${b.r.length}</b>需確認（空白）</div><div class="o"><b>${b.o.length}</b>需確認（不一樣）</div><div class="c"><b>${own.length}</b>本船以前被開過的題</div><div class="g"><b>${nw.length}</b>船上提交待確認</div>`;
     const li=(x,n,sh)=>`<li><a href="#" class="qn" onclick="event.preventDefault();Top.show('${esc(x.k)}',this,'${sh||""}','',true)">${esc(x.k)}</a><span>${esc(String(this.qt(x.k)).slice(0,46))}</span>${n}${this.st(s,x.k)}</li>`;
     $("#prepBox").innerHTML=`<div class="card"><h2>📕 本船以前被開過 <span class="pill r">${own.length}</span></h2>${own.length?`<ul class="prep-l">${own.slice(0,8).map(x=>li(x,`<span class="hint">${esc(x.L.map(h=>h.date).join("、"))}</span>`,s)).join("")}</ul>${own.length>8?`<div class="hint">另 ${own.length-8} 題</div>`:""}`:'<div class="hint">本船沒有 HVPQ 相關缺失紀錄 👍</div>'}<div class="hint" style="margin-top:6px">點題號看缺失原文；右邊是本船現在跟姊妹船比的結果。</div></div>
-      <div class="card"><h2>⚠ 同型船常被開 <span class="hint" style="font-weight:400">${esc(g.label)}・近 1 年</span></h2>${grp.length?`<ul class="prep-l">${grp.map(x=>li(x,`<span class="n">×${x.L.length}</span><span class="hint">${esc([...new Set(x.L.map(h=>h.ship))].join("、"))}</span>`,"")).join("")}</ul>`:'<div class="hint">同型船近 1 年沒有 HVPQ 相關缺失</div>'}<div class="hint" style="margin-top:6px">這幾題檢查官近期常開，送檢前請特別確認本船的填答。<a href="#" onclick="event.preventDefault();Top.set({ty:TYPE_L[g.id]||'',per:'12',view:'q'});go('top')">看更多 ▸</a></div></div>
+      <div class="card"><h2>⚠ 同型船常被開 <span class="hint" style="font-weight:400">${esc(g.label)}・近 1 年</span></h2>${grp.length?`<ul class="prep-l">${grp.map(x=>li(x,`<span class="n">×${x.L.length}</span><span class="hint">${esc([...new Set(x.L.map(h=>h.ship))].join("、"))}</span>`,"")).join("")}</ul>`:'<div class="hint">同型船近 1 年沒有 HVPQ 相關缺失</div>'}<div class="hint" style="margin-top:6px">這幾題檢查官近期常開，送檢前請特別確認本船的填答。<a href="#" onclick="event.preventDefault();Top.set({ty:'${TYPE_L[g.id]||""}',per:'12',view:'q'});go('top')">看更多 ▸</a></div></div>
       <div class="card"><h2>📥 船上提交</h2>${nw.length?`<div>待確認 <b>${nw.length}</b> 版（最新 ${esc(HL.VL(s,nw[0]))}，${esc(HL.t(nw[0].at))}）</div>`:`<div class="hint">${subs.length?`沒有待確認的版本（最近一次 ${esc(HL.VL(s,subs[0]))} ${esc(HL.ST(subs[0]).replace(/<[^>]+>/g,""))}）`:"船上還沒有從平台送出過"}</div>`}
         <div class="hint" style="margin-top:4px">督導建議事項：待處理 ${adv.length} 則</div>
         <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px"><button class="btn ${nw.length?"p":""}" onclick="Live.view='ship';Live.ship='${s}';go('live')">📥 ${nw.length?"去確認":"看送出紀錄"}</button><button class="btn" onclick="HL.open('${s}','','adv')">📌 寫建議</button></div></div>`;}
@@ -482,7 +482,8 @@ const Mx={gid:"VLCC",me:"",
   /* 2026-12-04 從受檢準備開：切到那艘船的船型，那艘船的欄位放第一欄並標出來 */
   openFor(s){const g=groupOf(s);if(!g){go("mx");return;}this.gid=g.id;this.me=s;try{Cmp.gid=g.id;}catch(e){}this.paint();go("mx");},
   /* 2026-12-03 改成逐章比對（hvpq-cmp.js，跟船上平台共用）：左邊章節目錄、同型船一欄一欄並排；公司可點格子標註「建議改成」 */
-  paint(){Cmp.mount($("#cmpRoot"),{groups:GROUPS.filter(g=>g.ships.some(s=>S.docs[s])),gid:this.gid,docs:S.docs,me:this.me||"",meLabel:"（受檢準備）",chg:S.chg,src:"co",top:document.documentElement.classList.contains("emb")?48:50,skip:SKIPQ,fmtD,
+  paint(){/* 2026-12-04 跨船型比較：另加「油化全部」「全船隊」兩組（再用「比較的船」勾要比哪幾艘） */const XG=GROUPS.concat([{id:"OCALL",label:"油化全部（F27～F36）",ships:GROUPS.filter(g=>g.id==="OCA"||g.id==="OCB").flatMap(g=>g.ships)},{id:"ALL",label:"全船隊",ships:GROUPS.flatMap(g=>g.ships)}]);
+    Cmp.mount($("#cmpRoot"),{groups:XG.filter(g=>g.ships.some(s=>S.docs[s])),gid:this.gid,docs:S.docs,me:this.me||"",meLabel:"（受檢準備）",chg:S.chg,src:"co",top:document.documentElement.classList.contains("emb")?48:50,skip:SKIPQ,fmtD,
     hint:"點格子可以標註「建議船上改成」，船上平台會看到",
     canMark:s=>Auth.canReview(),cited:k=>citedOf(k),
     note:k=>{const n=S.notes[citedKeyOf(k)]||S.notes[baseQ(k)];return n&&n.text?n.text:"";},
@@ -495,7 +496,7 @@ const Mx={gid:"VLCC",me:"",
     /* 標註視窗裡顯示：這題以前被開過的缺失（本船優先、再依日期），附改善措施 */
     hits:(k,s)=>{const ck=citedKeyOf(k);const A=S.citedHits[ck]||[];if(!A.length)return "";const L=A.slice().sort((a,b)=>((b.ship===s)-(a.ship===s))||(pDate(b.date)-pDate(a.date))).slice(0,4);const re=new RegExp("("+ck.replace(/\./g,"\\.")+"(?:\\.\\d+)*)","g");
       return L.map(h=>`<div class="hit"><b>${esc(h.ship)}</b> ${esc(h.date)}：${esc(String(h.text).slice(0,260)).replace(re,"<mark>$1</mark>")}${h.cor?`<div class="hint">改善（${esc(h.cor.src)}）：${esc(h.cor.t.slice(0,140))}</div>`:""}</div>`).join("")+(A.length>4?`<div class="hint">共 ${A.length} 筆，其餘在「⚠ 常開缺失」</div>`:"");},
-    onTable:(k,s,el)=>Tbl.show(Cmp.gid,k,s,el),side:(t,h)=>Side.open(t,h),
+    onTable:(k,s,el)=>Tbl.show(Cmp.gid,k,s,el,Cmp.ships()),side:(t,h)=>Side.open(t,h),
     sumExtra:L=>{const ships=[...new Set(L.filter(x=>!x.done).map(x=>x.s))];return Auth.canReview()?ships.map(s=>`<button class="btn p" onclick="Side.close();Ed.fromChg('${s}')">🛠 ${s} 套用到編輯器、產生 .ocimf</button>`).join(""):"";}});this.gid=Cmp.gid;
     const sb=document.querySelector('#cmpRoot [data-x="sum"]');if(sb&&!$("#mxFullBtn")){const b=document.createElement("button");b.id="mxFullBtn";b.className="btn";b.title="比對表放大蓋滿整個系統畫面";b.onclick=()=>EdFull.toggle("mx");sb.parentNode.insertBefore(b,sb);EdFull.btn();}}
 };
@@ -572,7 +573,7 @@ const Tbl={cache:{},
   async load(ships){const need=ships.filter(s=>!(s in this.cache));if(need.length){try{const rows=await api(`app_db?select=k,payload&k=in.(${need.map(s=>"hvpq_rows_"+s).join(",")})`)||[];need.forEach(s=>this.cache[s]=null);rows.forEach(r=>{this.cache[r.k.replace("hvpq_rows_","")]=r.payload||null;});}catch(e){toast("⚠ 讀不到表格內容："+e.message,true);}}},
   /* 列的識別：取第一欄，去掉 WBT／COT／TANK／NO. 這類前後綴，讓「WBT 1P」跟「1P」、「No.1 P」算同一個 */
   idOf(row){let s=String(row).split(" | ")[0].toLowerCase();s=s.replace(/\b(w\.?b\.?t|c\.?o\.?t|s\.?l\.?o\.?p?|tanks?|tk|no|nos|ballast|water|cargo)\b\.?/g," ");return NZ(s)||NZ(String(row).split(" | ")[0]);},
-  async show(gid,k,focus,el){const G=R.groups[gid];const ships=G?G.ships:[focus];busy(true,"讀取表格內容中…");await this.load(ships);busy(false);
+  async show(gid,k,focus,el,sh){const G=R.groups[gid];const ships=sh&&sh.length?sh:G?G.ships:[focus];busy(true,"讀取表格內容中…");await this.load(ships);busy(false);
     const doc=s=>this.cache[s]&&this.cache[s].rows?(this.cache[s].rows[k]||[]):null;
     const any=ships.some(s=>doc(s)!==null);const q=((ships.map(s=>S.docs[s]&&S.docs[s].map[k]).find(Boolean))||{}).q||"";
     if(!any){Side.open(`${k} ${q}`,`<div class="tip">這題是表格，目前雲端只存了「列數」，還沒有表格內容。<br>請到「📁 HVPQ 檔案」把這幾艘船的 HVPQ PDF <b>重新上傳一次</b>，之後就能看到每一列的內容和差異。</div>`,el&&el.closest("tr"));return;}
