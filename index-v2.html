@@ -51244,3 +51244,77 @@ body.air-max .asp-bar .amx{background:var(--orange,#d97a2b);border-color:var(--o
   const _rv=Air.renderView;Air.renderView=function(){const out=_rv.apply(this,arguments);try{fixNav();}catch(e){}setTimeout(()=>{try{fixNav();}catch(e){}},60);setTimeout(()=>{try{fixNav();}catch(e){}},400);return out;};
 })();
 </script>
+
+<script>
+/* ════ 2026-12-03 缺失紀錄總表「③ 內控」分頁（督導管控用）════
+   抓出內控缺失：勾「需內控」(internalControl) 或內部檢查登錄結案方式＝內控 (intAuditCloseMode)。
+   照目前上方篩選（船名、期間、關鍵字…）再過濾；未結案排前面、越久沒結的越上面；可只看我督導的船／未結案／已結案。
+   狀態：內部檢查登錄審核結案＝已結案（intAuditStatus），其他＝未結案。點一列右邊看完整內容（同 ①②）。
+   原本 ③ 對外回覆、④ 自訂列表 改成 ④、⑤（功能不變）。 */
+(function(){if(typeof DefsX==="undefined"||typeof Defs==="undefined")return;
+  const isIC=d=>d&&(d.internalControl===true||d.internalControl==="true"||d.needControl===true||d.intAuditCloseMode==="內控");
+  const closed=d=>d.intAuditStatus==="已結案";
+  const ship=c=>(typeof SHIPINFO!=="undefined"?SHIPINFO.find(x=>x.code===c):null)||{};
+  const sups=c=>{const s=ship(c);return [s.deckSup,s.engineSup].filter(Boolean).join("、");};
+  const me=()=>{try{return String((Role.personName&&Role.personName())||(Role.cur&&Role.cur.name)||"").trim();}catch(e){return "";}};
+  const mine=c=>{const m=me();if(!m)return false;const s=ship(c);return [s.deckSup,s.engineSup,s.deckSupAlt,s.engineSupAlt].some(v=>String(v||"").split(/[、,，\/\s]+/).includes(m));};
+  const days=d=>{const t=dateSortVal(d.date);return t?Math.max(0,Math.floor((Date.now()-t)/86400000)):null;};
+  /* 2026-12-04 矯正措施：船上填的 corrective（沒有就用公司回覆版 correctiveReply）＋矯正完成日／矯正後照片張數；沒填顯示「尚未填寫」 */
+  const corrTxt=d=>String(d.corrective||d.correctiveReply||"").trim();
+  const corrCell=d=>{const t=corrTxt(d);if(!t)return `<span class="ic-none">尚未填寫</span>`;
+    const dt=d.intAuditCorrectedDate?normDateSlash(d.intAuditCorrectedDate):"",np=(d.photosAfter||[]).length;
+    const m=[dt?`矯正完成 ${esc(dt)}`:"",np?`📷 矯正後 ${np} 張`:""].filter(Boolean).join("　");
+    return `<span class="ic-cor">${esc(t)}</span>${m?`<span class="ic-cor-m">${m}</span>`:""}`;};
+  const F={st:"open",mine:false};try{const s=JSON.parse(localStorage.getItem("vsm_dfx_ic")||"{}");if(s.st)F.st=s.st;F.mine=!!s.mine;}catch(e){}
+  const saveF=()=>{try{localStorage.setItem("vsm_dfx_ic",JSON.stringify(F));}catch(e){}};
+  const st=document.createElement("style");st.textContent=`
+#defs-page-reply .ic-bar{display:flex;gap:8px 14px;align-items:center;flex-wrap:wrap;padding:10px 12px;border-bottom:1px solid var(--line,#dfe6eb);background:#faf7fd}
+#defs-page-reply .ic-bar .ic-k{display:flex;gap:6px;align-items:baseline;font-size:13px;color:#5b6a75}#defs-page-reply .ic-bar .ic-k b{font-size:20px;color:#6a3b8f;font-variant-numeric:tabular-nums}
+#defs-page-reply .ic-seg{display:inline-flex;border:1px solid #d9c3ef;border-radius:8px;overflow:hidden}#defs-page-reply .ic-seg button{border:0;border-right:1px solid #d9c3ef;background:#fff;padding:5px 12px;font:inherit;font-size:13px;font-weight:700;cursor:pointer;color:#6a3b8f}#defs-page-reply .ic-seg button:last-child{border-right:0}#defs-page-reply .ic-seg button.on{background:#6a3b8f;color:#fff}
+#defs-page-reply .ic-t{width:100%;border-collapse:collapse;font-size:13px}#defs-page-reply .ic-t th{background:#f5f8fb;color:#5b6a75;text-align:left;padding:7px 8px;white-space:nowrap;position:sticky;top:0;z-index:1}#defs-page-reply .ic-t td{padding:8px;border-bottom:1px solid #eef1f4;vertical-align:top}
+#defs-page-reply .ic-t tr.cl-r{cursor:pointer}#defs-page-reply .ic-t tr.cl-r:hover td{background:#f7f3fb}
+#defs-page-reply .ic-st{display:inline-block;font-size:12px;font-weight:800;border-radius:10px;padding:1px 9px;white-space:nowrap}#defs-page-reply .ic-st.o{background:#fde8e8;color:#c0392b}#defs-page-reply .ic-st.c{background:#e6f4ea;color:#2e7d4f}
+#defs-page-reply .ic-d{display:block;font-size:11.5px;color:#8195a0;margin-top:2px;white-space:nowrap}#defs-page-reply .ic-d.late{color:#c0392b;font-weight:700}
+#defs-page-reply .ic-det{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;max-width:520px}
+#defs-page-reply .ic-cor{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;max-width:420px;white-space:pre-line}#defs-page-reply .ic-cor-m{display:block;font-size:11.5px;color:#8195a0;margin-top:2px;white-space:nowrap}#defs-page-reply .ic-none{display:inline-block;font-size:12px;font-weight:700;color:#d97a2b;background:#fdf1e6;border-radius:10px;padding:1px 9px;white-space:nowrap}
+#defs-page-reply .ic-sup{font-size:12px;color:#5b6a75;white-space:nowrap}
+@media(max-width:760px){#defs-page-reply .ic-t .hm{display:none}#defs-page-reply .ic-det{max-width:240px}#defs-page-reply .ic-cor{max-width:220px;-webkit-line-clamp:2}#defs-page-reply .ic-cor-m{white-space:normal}}`;document.head.appendChild(st);
+  /* 分頁按鈕：② 後面插入 ③ 內控，後面兩個改編號 */
+  function addTab(){const tb=document.querySelector("#tab-defs .dfx-tabs");if(!tb||tb.querySelector('[data-p="xic"]'))return !!tb;
+    const x2=tb.querySelector('.dfx-t[data-p="x2"]');if(!x2)return false;
+    const b=document.createElement("button");b.className="btn sm df-tabbtn dfx-t";b.dataset.p="xic";b.innerHTML=`③ 內控<small>INTERNAL CONTROL</small>`;b.onclick=()=>DefsX.go("xic");x2.after(b);
+    const x3=tb.querySelector('.dfx-t[data-p="x3"]'),x4=tb.querySelector('.dfx-t[data-p="x4"]');
+    if(x3)x3.innerHTML=x3.innerHTML.replace("③ 對外回覆","④ 對外回覆");if(x4)x4.innerHTML=x4.innerHTML.replace("④ 自訂列表","⑤ 自訂列表");
+    if(DefsX.cur==="xic")b.classList.add("active");return true;}
+  let tries=0;(function wait(){if(addTab()||tries++>60)return;setTimeout(wait,500);})();
+  function render(){const box=$("#defs-page-reply");if(!box)return;
+    const all=Defs.filtered().filter(isIC);const scope=F.mine?all.filter(d=>mine(d.ship)):all;
+    const nO=scope.filter(d=>!closed(d)).length,nC=scope.length-nO,nShip=new Set(scope.filter(d=>!closed(d)).map(d=>d.ship)).size,nNoCor=scope.filter(d=>!closed(d)&&!corrTxt(d)).length;
+    let rows=F.st==="open"?scope.filter(d=>!closed(d)):F.st==="closed"?scope.filter(closed):scope;
+    rows=rows.slice().sort((a,b)=>(closed(a)-closed(b))||(closed(a)?dateSortVal(b.date)-dateSortVal(a.date):dateSortVal(a.date)-dateSortVal(b.date)));
+    const show=DefsX.pg(rows);DefsX._rows=show;const hasMe=!!me();
+    box.innerHTML=`<div class="card" style="padding:0;overflow:hidden">
+      <div class="ic-bar"><span class="ic-k"><b>${nO}</b>未結案</span><span class="ic-k"><b style="color:#2e7d4f">${nC}</b>已結案</span><span class="ic-k">未結案分布在 <b style="font-size:16px">${nShip}</b> 艘船</span><span class="ic-k">未結案中尚未填矯正措施 <b style="font-size:16px;color:#d97a2b">${nNoCor}</b> 筆</span>
+        <span class="ic-seg">${[["open","未結案"],["closed","已結案"],["all","全部"]].map(([k,l])=>`<button type="button" data-st="${k}" class="${F.st===k?"on":""}">${l}</button>`).join("")}</span>
+        ${hasMe?`<label style="font-size:13px;display:flex;gap:5px;align-items:center;cursor:pointer"><input type="checkbox" id="ic-mine" ${F.mine?"checked":""}> 只看我督導的船</label>`:""}
+        <span style="flex:1"></span><span style="font-size:12px;color:#8195a0">內控＝勾「需內控」或內部檢查結案方式選「內控」；照上方篩選；點一列看完整內容</span></div>
+      <div style="overflow:auto;max-height:70vh"><table class="ic-t"><thead><tr><th>狀態</th><th>船名</th><th class="hm">經管督導</th><th>檢查日期</th><th class="hm">來源</th><th>CODE</th><th>缺失內容</th><th>矯正措施</th><th class="hm">風險</th></tr></thead><tbody>
+      ${show.map((d,i)=>{const c=closed(d),n=days(d);return `<tr class="cl-r" data-i="${i}"><td><span class="ic-st ${c?"c":"o"}">${c?"已結案":"未結案"}</span>${!c&&n!=null?`<span class="ic-d ${n>90?"late":""}">已 ${n} 天</span>`:""}</td>
+        <td style="white-space:nowrap"><b>${esc(shipFullLabel(d.ship))}</b></td><td class="hm ic-sup">${esc(sups(d.ship))||"—"}</td><td style="white-space:nowrap;font-family:var(--mono)">${esc(normDateSlash(d.date)||"")}</td>
+        <td class="hm" style="white-space:nowrap">${esc(d.itype||"")}</td><td style="white-space:nowrap">${esc(d.code||"")}</td><td><span class="ic-det">${esc(d.detail||"")}</span></td><td>${corrCell(d)}</td>
+        <td class="hm" style="white-space:nowrap">${({"3":"🔴 高","2":"🟠 中","1":"🟢 低"})[String(d.risk)]||"—"}</td></tr>`;}).join("")||`<tr><td colspan="9" style="text-align:center;color:#8195a0;padding:24px">${F.st==="open"?"目前條件下沒有未結案的內控缺失 👍":"沒有符合的內控缺失"}</td></tr>`}
+      </tbody></table></div>${DefsX.pgBar(rows.length)}</div>`;
+    box.querySelectorAll("[data-st]").forEach(b=>b.onclick=()=>{F.st=b.dataset.st;saveF();DefsX.page=1;render();});
+    const mc=box.querySelector("#ic-mine");if(mc)mc.onchange=()=>{F.mine=mc.checked;saveF();DefsX.page=1;render();};
+    box.querySelectorAll("tr.cl-r").forEach(tr=>tr.onclick=()=>DefsX.peek(DefsX._rows[+tr.dataset.i],tr));}
+  DefsX.renderIC=render;
+  const _go=DefsX.go.bind(DefsX);
+  DefsX.go=function(k){if(k!=="xic")return _go(k);
+    this.cur="xic";Defs._preset=null;Defs.setSubTab("list",true);$("#defs-page-list").style.display="none";const rp=$("#defs-page-reply");if(rp)rp.style.display="";this.page=1;
+    document.querySelectorAll("#tab-defs .df-tabbtn").forEach(b=>b.classList.toggle("active",b.dataset.p==="xic"));try{localStorage.setItem("vsm_dfx_tab","xic");}catch(e){}render();};
+  const _rc=DefsX.renderClean;DefsX.renderClean=function(k){if(k==="xic"||(k==null&&DefsX.cur==="xic"))return render();return _rc.apply(this,arguments);};
+  const _rd=Defs.render;Defs.render=function(){const r=_rd.apply(this,arguments);if(DefsX.cur==="xic")try{render();}catch(e){console.warn("dfx ic",e);}return r;};
+  const _st=Defs.setSubTab;Defs.setSubTab=function(tab){const r=_st.apply(this,arguments);if(DefsX.cur==="xic"&&tab==="list")document.querySelectorAll("#tab-defs .df-tabbtn").forEach(b=>b.classList.toggle("active",b.dataset.p==="xic"));return r;};
+  if(typeof I18N!=="undefined"&&I18N&&typeof I18N==="object"){try{const m=I18N.zh2en||I18N.map||null;if(m){m["③ 內控"]="③ Internal control";m["④ 對外回覆"]="④ Operator response";m["⑤ 自訂列表"]="⑤ Custom list";}}catch(e){}}
+})();
+</script>

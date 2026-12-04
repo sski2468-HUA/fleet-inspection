@@ -53,7 +53,7 @@ const Ed={
     ["edUndo","edExport","edSave","edList","edPdf"].forEach(id=>{const b=document.getElementById(id);if(b)b.disabled=!this.doc||(id!=="edExport"&&id!=="edPdf"&&!n);});
     const sv=document.getElementById("edSave");if(sv)sv.style.display=Auth.isAdmin()?"":"none";
     const ap=document.getElementById("edApply");if(ap){const nm=this.doc&&this.ship?Object.keys((S.chg||{})[this.ship]||{}).length:0;ap.disabled=!nm;ap.innerHTML=`✏️ 套用修改清單${nm?`（${nm}）`:""}`;}},
-  qMatch(qk){const q=this.ix.q[qk];const s=this.q.toLowerCase();if(s&&!(q.n.includes(s)||q.t.toLowerCase().includes(s)))return false;if(this.onlyFlag){const f=this.flagsOf(q);if(!(f.r||f.o||citedOf(q.n)||(this.ix.cByQ[qk]||[]).some(c=>this.edits[c.k])))return false;}return true;},
+  qMatch(qk){const q=this.ix.q[qk];const s=this.q.toLowerCase();if(s&&!(q.n.includes(s)||q.t.toLowerCase().includes(s)||(window.HvpqGuide&&HvpqGuide.get(q.n).toLowerCase().includes(s))))return false;if(this.onlyFlag){const f=this.flagsOf(q);if(!(f.r||f.o||citedOf(q.n)||(this.ix.cByQ[qk]||[]).some(c=>this.edits[c.k])))return false;}return true;},
   paintToc(){const el=document.getElementById("edToc");if(!el)return;const ix=this.ix;let h="";let lastCh="";
     ix.seOrder.forEach(sk=>{const se=ix.se[sk],ch=ix.ch[se.ch];const qs=(ix.qBySe[sk]||[]).filter(k=>this.qMatch(k));if(!qs.length)return;
       if(se.ch!==lastCh){lastCh=se.ch;h+=`<div class="ch">${esc(ch?ch.n+" "+ch.nm:"")}</div>`;}
@@ -71,7 +71,7 @@ const Ed={
     /* 2026-12-03 版面：題目在左、填寫欄位統一在右；只有一個欄位（非表格）的題目，題目和欄位放同一行 */
     const one=cs.length===1&&!["gridentry","multientry"].includes(cs[0].type);
     return `<div class="eq ${one?"one":""} ${f.r?"fr":f.o?"fo":""} ${chg?"chg":""}" data-eq="${q.k}"><div class="qL">
-      <div class="h"><span class="qn">${esc(q.n)}</span><b>${esc(q.t)}</b>${f.r?`<span class="tag r">必改</span>`:""}${f.o?`<span class="tag o">需確認</span>`:""}${cit?`<span class="tag cit">被開過 ${cit}</span>`:""}${chg?`<span class="tag" style="background:#fff3dc;color:#8a4b12;border-color:#e0a54f">已修改</span>`:""}</div>
+      <div class="h"><span class="qn">${esc(q.n)}</span><b>${esc(q.t)}</b>${f.r?`<span class="tag r">必改</span>`:""}${f.o?`<span class="tag o">需確認</span>`:""}${cit?`<span class="tag cit">被開過 ${cit}</span>`:""}${chg?`<span class="tag" style="background:#fff3dc;color:#8a4b12;border-color:#e0a54f">已修改</span>`:""}</div>${window.HvpqGuide?HvpqGuide.html(q.n,q.t):""}
       ${flagRows.length?`<div class="tip">${flagRows.map(x=>`<b>${esc(x.k)}</b> ${x.cat==="r"?"沒填，姊妹船多數填":"跟姊妹船不同，多數填"}「${esc(x.top)}」`).join("<br>")}</div>`:""}${noteHtml(q.n)}
       ${pdf?`<div class="hint" style="margin-top:4px">📄 SIRE 最新 PDF（${esc(fmtD(d.date))}）：${pdf}</div>`:""}${one&&cs[0].label&&cs[0].label!==q.t?`<div class="hint">${esc(cs[0].label)}</div>`:""}</div>
       <div class="ctrls">${cs.map(c=>this.cHtml(q,c,one)).join("")}</div></div>`;},

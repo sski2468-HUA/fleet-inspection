@@ -158,6 +158,7 @@ html.pgfull #cmpRoot .cmp-tw{flex:1;min-height:0;max-height:none!important}
   <button data-p="mx">🔍 同船型對照</button>
   <button data-p="top">⚠ 常開缺失</button>
   <button data-p="edit">✏️ 線上編輯器</button>
+  <button data-p="guide">📝 填寫說明</button>
   <button data-p="files">📁 HVPQ 檔案</button>
   <button data-p="tool">🧰 PDF 比對工具</button>
 </nav>
@@ -223,12 +224,22 @@ html.pgfull #cmpRoot .cmp-tw{flex:1;min-height:0;max-height:none!important}
     <div class="hint" id="edStat" style="margin-bottom:8px"></div>
     <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-bottom:8px">
       <label class="hint"><input type="checkbox" id="edOnly" onchange="Ed.onlyFlag=this.checked;Ed.paintToc();Ed.paintSec()"> 只看有標記的題目（必改／需確認／被開過／已修改）</label>
-      <input class="in" id="edSearch" placeholder="搜尋題號／題目" style="width:170px" oninput="Ed.q=this.value.trim();Ed.paintToc();Ed.paintSec()">
+      <input class="in" id="edSearch" placeholder="搜尋題號／題目／說明" style="width:170px" oninput="Ed.q=this.value.trim();Ed.paintToc();Ed.paintSec()">
+      <label class="hint"><input type="checkbox" id="edGuide" onchange="HvpqGuide.setShown(this.checked);Ed.paintSec()"> 顯示填寫說明</label>
       <span style="flex:1"></span>
       <button class="btn" id="edApply" onclick="Ed.applyChg()" disabled>✏️ 套用修改清單</button><button class="btn" id="edList" onclick="Ed.list()">📋 這次改了哪些</button><button class="btn" id="edUndo" onclick="Ed.undoAll()">↩ 全部復原</button><button class="btn" id="edPdf" onclick="Ed.printPdf()" disabled title="照 HVPQ PDF 版面列印／另存 PDF（含這次修改，黃底標示）">🖨 下載 PDF</button><button class="btn o" id="edExport" onclick="Ed.exportFile()">⬇ 匯出 .ocimf</button><button class="btn p" id="edSave" onclick="Ed.save()">☁ 存雲端</button>
     </div>
     <div class="hint edhint" style="margin-bottom:8px">題目、題型、選項、單位都來自 OCIMF 編輯器內建的 HVPQ6 題庫（852 題）。沒改的內容（含圖表）原封不動保留，只有改過的欄位會寫回。匯出的 .ocimf 能不能直接上傳 SIRE 2.0，請先用一艘船試一次。</div>
     <div id="edBody"></div>
+  </div>
+</section>
+
+<section class="pg" id="pg-guide">
+  <div class="card"><h2>📝 HVPQ 各題填寫說明 <span class="hint" id="gdSum" style="font-weight:400"></span></h2>
+    <div class="hint" style="margin-bottom:8px">每一題都有填寫說明（系統先依經驗寫的初稿），會顯示在線上編輯器每題下方、同船型對照與船上平台的「i」小圖示。按「✏️ 修改」直接改；改過的題目標「公司已修改」，可隨時恢復預設。</div>
+    <div class="gd-bar"><span class="seg" id="gdCh"></span></div>
+    <div class="gd-bar"><input class="in" id="gdQ" placeholder="搜尋題號／題目／說明" style="width:220px"><label class="hint"><input type="checkbox" id="gdEd"> 只看公司已修改</label><label class="hint"><input type="checkbox" id="gdEmpty"> 只看沒有說明</label></div>
+    <div id="gdList"><div class="hint">讀取中…</div></div>
   </div>
 </section>
 
@@ -245,9 +256,11 @@ html.pgfull #cmpRoot .cmp-tw{flex:1;min-height:0;max-height:none!important}
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
 <script src="hvpq-core.js?v=20261203"></script>
 <script src="photo-cloud.js"></script>
-<script src="hvpq-editor.js?v=20261203"></script>
+<script src="hvpq6-guide.js?v=20261204"></script>
+<script src="hvpq-guide.js?v=20261204"></script>
+<script src="hvpq-editor.js?v=20261204"></script>
 <script src="hvpq6-fields.js?v=20261203"></script>
-<script src="hvpq-cmp.js?v=20261203"></script>
+<script src="hvpq-cmp.js?v=20261204"></script>
 <script>
 /* ════════ HVPQ 分析（2026-12-03）════════
    資料：雲端 app_db
@@ -316,6 +329,10 @@ async function loadAll(){
   S.rev={};(revs||[]).forEach(r=>{S.rev[r.k.replace("hvpq_rev_","")]=r.payload||{};});
   S.ignore=ign||{};S.notes=notes||{};S.chg={};(chgs||[]).forEach(r=>{S.chg[r.k.replace("hvpq_chg_","")]=r.payload||{};});
   S.defs=defs||[];buildCited();
+  /* 2026-12-04 同型船比對「本輪獨有」註記 hvpq_own_<船> */
+  S.ownNote={};try{(await api("app_db?select=k,payload&k=like.hvpq_own_*&limit=100")||[]).forEach(r=>{S.ownNote[r.k.replace("hvpq_own_","")]=r.payload||{};});}catch(e){console.warn("own",e);}
+  /* 2026-12-04 各題填寫說明（預設 hvpq6-guide.js＋雲端 app_db hvpq_guide 公司修改）；海技（非訪客）可修改 */
+  try{HvpqGuide.init({url:CLOUD.url,key:CLOUD.key,who:()=>Auth.name(),canEdit:()=>Auth.canReview(),onChange:()=>{try{if($("#pg-guide").classList.contains("on"))GuideP.paintList();if($("#pg-mx").classList.contains("on"))Mx.paint();}catch(e){}}});await HvpqGuide.load();const g=$("#edGuide");if(g)g.checked=HvpqGuide.shown();}catch(e){console.warn("guide",e);}
   busy(false);
 }
 /* 缺失系統：抓出內容裡的題號（例 7.1.3、9.15.3.4），每筆缺失每題算一次 */
@@ -401,6 +418,10 @@ const Mx={gid:"VLCC",
     note:k=>{const n=S.notes[citedKeyOf(k)]||S.notes[baseQ(k)];return n&&n.text?n.text:"";},
     by:()=>{const n=Auth.name();if(!n){toast("⚠ 請先登入",true);return null;}return n;},
     save:async(s,k,rec)=>{const cur=await getKey("hvpq_chg_"+s)||{};if(rec)cur[k]=rec;else delete cur[k];await setKey("hvpq_chg_"+s,cur);S.chg[s]=cur;Cmp.o.chg=S.chg;},
+    /* 2026-12-04 本輪獨有註記 hvpq_own_<船>（先抓雲端最新再改這一格） */
+    /* 2026-12-04 表格題直接顯示內容（hvpq_rows_<船>） */
+    rows:(s,k)=>{if(!(s in Tbl.cache))return undefined;const c=Tbl.cache[s];return c&&c.rows?(c.rows[k]||null):null;},loadRows:ships=>Tbl.load(ships),
+    own:S.ownNote,saveOwn:async(s,k,rec)=>{const cur=await getKey("hvpq_own_"+s)||{};if(rec)cur[k]=rec;else delete cur[k];await setKey("hvpq_own_"+s,cur);S.ownNote[s]=cur;Cmp.o.own=S.ownNote;},
     /* 標註視窗裡顯示：這題以前被開過的缺失（本船優先、再依日期），附改善措施 */
     hits:(k,s)=>{const ck=citedKeyOf(k);const A=S.citedHits[ck]||[];if(!A.length)return "";const L=A.slice().sort((a,b)=>((b.ship===s)-(a.ship===s))||(pDate(b.date)-pDate(a.date))).slice(0,4);const re=new RegExp("("+ck.replace(/\./g,"\\.")+"(?:\\.\\d+)*)","g");
       return L.map(h=>`<div class="hit"><b>${esc(h.ship)}</b> ${esc(h.date)}：${esc(String(h.text).slice(0,260)).replace(re,"<mark>$1</mark>")}${h.cor?`<div class="hint">改善（${esc(h.cor.src)}）：${esc(h.cor.t.slice(0,140))}</div>`:""}</div>`).join("")+(A.length>4?`<div class="hint">共 ${A.length} 筆，其餘在「⚠ 常開缺失」</div>`:"");},
@@ -568,6 +589,10 @@ const Sum={
     const repShips=Object.keys(S.reply||{}).filter(s=>Object.keys(S.reply[s]).some(k=>k!=="_files"));const fileShips=Object.keys(S.reply||{}).filter(s=>(S.reply[s]._files||[]).length);
     const diff=defs1.length-defs0.length;
     const L=[];
+    /* 2026-12-04 新進缺失：缺失系統每匯入一筆提到 HVPQ 的缺失，下次開這頁就自動出現在第一行（近 30 天，新的在前） */
+    {const since=Date.now()-30*86400000;const nw=S.defs.filter(d=>pDate(d.date)>=since).sort((a,b)=>pDate(b.date)-pDate(a.date));
+      const qn=d=>[...new Set(((d.detail||"")+" "+(d.actual||"")).match(/\b\d{1,2}\.\d{1,2}(?:\.\d{1,2}){1,2}\b/g)||[])].filter(n=>+n.split(".")[0]>=1&&+n.split(".")[0]<=13).map(n=>n.split(".").slice(0,3).join("."));
+      L.push(nw.length?`<b style="color:var(--or)">🆕 近 30 天新進 ${nw.length} 筆</b>：${nw.slice(0,6).map(d=>{const ks=[...new Set(qn(d))];return `<b>${esc(d.ship||"")}</b> ${esc(d.date||"")} ${esc(d.itype||"")}${ks.length?`（${ks.map(k=>`<a onclick="Top.show('${k}')">${k}</a>`).join("、")}）`:""}`;}).join("；")}${nw.length>6?`；…另 ${nw.length-6} 筆`:""}。`:`🆕 近 30 天沒有新的 HVPQ 缺失。`);}
     L.push(`近 12 個月 HVPQ 被檢查官開了 <b>${defs1.length} 次</b>（${ships1.size} 艘船）${defs0.length?`，比前 12 個月${diff>0?`<b style="color:var(--bad)">多 ${diff} 次</b>`:diff<0?`<b style="color:var(--ok)">少 ${-diff} 次</b>`:"一樣"}`:""}。`);
     if(top1.length)L.push(`近 12 個月最常被開：${top1.slice(0,3).map(x=>`<a onclick="Top.show('${x.k}')"><b>${x.k}</b> ${esc(qTextOf(x.k))}</a>（${x.n} 次）`).join("、")}。`);
     if(lastHit.length)L.push(`最近一次被開：${lastHit.map(x=>`<b>${x.ship}</b> ${x.k}（${agoTxt(x.t)}）`).join("、")}。`);
@@ -593,7 +618,7 @@ const Sum={
       return `填「<b>${esc(String(v).slice(0,30))}</b>」，姊妹船多填「${esc(String(t).slice(0,30))}」→ 請確認，相同就改成「${esc(String(t).slice(0,30))}」`;};
     const todo=shipRank.filter(x=>x.r+x.o).slice(0,12).map(x=>{const b=R.byShip[x.s];const L=rank(b.r.concat(b.o).filter(y=>!isDone(x.s,y.k))).slice(0,3);
       return `<div class="st1"><div class="sh1"><a onclick="Ship.open('${x.s}')"><b>${x.s}</b></a> <span class="hint">${esc(x.g)}</span> <span class="pill r">${x.r}</span> <span class="pill o">${x.o}</span></div><ul>${L.map(y=>`<li><span class="qn">${esc(y.k)}</span> ${esc(y.q).slice(0,50)}${y.c?` <span class="citn">被開 ${y.c}</span>`:""}<br><span class="say">${say(y)}</span></li>`).join("")}</ul></div>`;}).join("")||'<div class="hint">✓ 目前沒有要改的</div>';
-    el.innerHTML=`<div class="card sumtxt"><h2>📊 一眼看懂</h2><ul>${L.map(t=>`<li>${t}</li>`).join("")}</ul><div class="hint">藍字可以點，直接看細節。資料：缺失系統 ${S.defs.length} 筆 HVPQ 相關缺失、${Object.keys(S.docs).length} 艘船的最新 HVPQ。</div></div>
+    el.innerHTML=`<div class="card sumtxt"><h2>📊 近期檢查 HVPQ 缺失彙總</h2><ul>${L.map(t=>`<li>${t}</li>`).join("")}</ul><div class="hint">藍字可以點，直接看細節。資料：缺失系統 ${S.defs.length} 筆 HVPQ 相關缺失、${Object.keys(S.docs).length} 艘船的最新 HVPQ。每次開這頁都會重新從缺失系統抓：新匯入的缺失只要內容提到 HVPQ，就會自動算進來（題號從缺失內容自動找）。</div></div>
       <div class="sumg"><div class="card"><h2>近 12 個月最常被開的題目 <span class="hint" style="font-weight:400">深色＝近 12 個月、淺色＝歷年；右邊是最近一次被開</span></h2>${bar1}</div>
       <div class="card"><h2>HVPQ 缺失件數（每季）</h2>${bar2}<div class="hint" style="margin-top:6px">船上換人後最容易又填回舊資料，件數下降後也要持續留意。</div></div></div>
       <div class="card"><h2>🚢 各船要改什麼 <span class="hint" style="font-weight:400">每艘船最重要的前 3 項（以前被開過的優先）；點船名看全部、複製給船上</span></h2><div class="todoG">${todo}</div></div>
@@ -632,6 +657,7 @@ function modal(title,html,onOk,okText){const m=document.createElement("div");m.c
   document.body.appendChild(m);m.querySelectorAll("[data-x]").forEach(b=>b.onclick=()=>m.remove());m.onclick=e=>{if(e.target===m)m.remove();};const ok=m.querySelector("[data-ok]");if(ok)ok.onclick=async()=>{ok.disabled=true;const r=await onOk();if(r===false){ok.disabled=false;return;}m.remove();};}
 function go(p){if(typeof EdFull!=="undefined"&&EdFull.on&&p!==EdFull.pg)EdFull.exit();document.querySelectorAll("#nv button").forEach(x=>x.classList.toggle("on",x.dataset.p===p));document.querySelectorAll(".pg").forEach(x=>x.classList.toggle("on",x.id==="pg-"+p));
   if(p==="tool"){const f=$("#toolFrame");if(!f.src)f.src=f.dataset.src;}
+  if(p==="guide"&&typeof GuideP!=="undefined")GuideP.open();
   if(p==="edit"&&typeof Ed!=="undefined"){Ed.loadT().then(()=>Ed.init()).catch(e=>toast("⚠ 題庫讀取失敗："+e.message,true));}window.scrollTo(0,0);try{history.replaceState(null,"","#"+p);}catch(e){}}
 document.querySelectorAll("#nv button").forEach(b=>b.onclick=()=>{if(b.dataset.p==="ship"&&Ship.cur)Ship.open(Ship.cur);else go(b.dataset.p);});
 $("#mine").onchange=()=>{try{localStorage.setItem("hvpq_mine",$("#mine").checked?"1":"");}catch(e){}paintTodo();};
@@ -645,5 +671,49 @@ function renderAll(){compute();const ships=Object.keys(R.byShip).sort((a,b)=>GRO
   await loadAll();renderAll();ShipSync.publish();
   const h=(location.hash||"").slice(1);if(h&&document.getElementById("pg-"+h))go(h);
 })();
+</script>
+<style>
+/* 2026-12-04 📝 填寫說明 分頁 */
+.gd-bar{display:flex;gap:8px 12px;align-items:center;flex-wrap:wrap;margin-bottom:8px}
+#gdCh button small{font-weight:400;opacity:.8;margin-left:3px}
+.gd-t td.n{white-space:nowrap;font-family:var(--mono,ui-monospace,monospace);font-weight:700;color:var(--navy)}
+.gd-t td.q{min-width:200px;max-width:340px}
+.gd-t td.g{white-space:pre-line;line-height:1.6;color:#33495c}
+.gd-t td.g.none{color:#8195a0;font-style:italic}
+.gd-t tr.sec td{background:#eef3f8;font-weight:800;color:var(--navy);font-size:12.5px}
+.gd-t .hg-m{display:inline-block;margin-left:4px;font-size:11px;font-weight:700;color:#8a4b12;background:#fff3dc;border:1px solid #e0a54f;border-radius:8px;padding:0 6px;font-style:normal;white-space:nowrap}
+.gd-pg{display:flex;gap:6px;align-items:center;flex-wrap:wrap;justify-content:center;margin-top:10px;font-size:13px}
+@media(max-width:700px){.gd-t thead{display:none}.gd-t,.gd-t tbody,.gd-t tr,.gd-t td{display:block;width:100%;box-sizing:border-box}.gd-t tr{border:1px solid var(--line);border-radius:10px;padding:6px 8px;margin-bottom:8px}.gd-t tr.sec{border:0;padding:0}.gd-t td{border:0;padding:3px 2px}.gd-t td.q{max-width:none}#gdQ{width:100%!important}}
+</style>
+<script>
+/* ════ 2026-12-04 📝 HVPQ 各題填寫說明 管理頁 ════
+   題目來自 HVPQ6 題庫（Ed.loadT），說明來自 HvpqGuide（預設＋雲端 hvpq_guide 公司修改）。依章篩選、搜尋、只看已修改／沒有說明；真分頁。 */
+const GuideP={ch:"1",page:1,per:30,_all:null,
+  async open(){try{await Ed.loadT();}catch(e){toast("⚠ 題庫讀取失敗："+e.message,true);return;}
+    if(!this._all){const ix=Ed.ix;this._all=[];ix.seOrder.forEach(sk=>{const se=ix.se[sk],ch=ix.ch[se.ch];(ix.qBySe[sk]||[]).forEach(k=>{const q=ix.q[k];this._all.push({n:q.n,t:q.t,ch:ch?ch.n:"",se:se.full,sen:se.nm});});});
+      try{const s=JSON.parse(localStorage.getItem("hvpq_gd")||"{}");if(s.ch!=null)this.ch=s.ch;if(s.per)this.per=s.per;}catch(e){}
+      $("#gdQ").oninput=()=>{this.page=1;this.paintList();};$("#gdEd").onchange=()=>{this.page=1;this.paintList();};$("#gdEmpty").onchange=()=>{this.page=1;this.paintList();};}
+    this.paintCh();this.paintList();},
+  save(){try{localStorage.setItem("hvpq_gd",JSON.stringify({ch:this.ch,per:this.per}));}catch(e){}},
+  paintCh(){const chs=[["","全部"]].concat(Object.keys(CHN).map(k=>[k,k+" "+CHN[k]]));
+    $("#gdCh").innerHTML=chs.map(([k,l])=>`<button type="button" class="${this.ch===k?"on":""}" data-c="${k}">${esc(l)}<small>${this._all.filter(x=>!k||x.ch===k).length}</small></button>`).join("");
+    $("#gdCh").querySelectorAll("button").forEach(b=>b.onclick=()=>{this.ch=b.dataset.c;this.page=1;this.save();this.paintCh();this.paintList();});},
+  rows(){const s=($("#gdQ").value||"").trim().toLowerCase(),oe=$("#gdEd").checked,om=$("#gdEmpty").checked;
+    return this._all.filter(x=>{if(this.ch&&!s&&x.ch!==this.ch)return false;const g=HvpqGuide.get(x.n);if(oe&&!HvpqGuide.edited(x.n))return false;if(om&&g)return false;
+      if(s&&!(x.n.includes(s)||x.t.toLowerCase().includes(s)||g.toLowerCase().includes(s)))return false;return true;});},
+  paintList(){if(!this._all)return;const L=this.rows(),n=HvpqGuide.count(),ce=HvpqGuide.canEdit();
+    const filled=this._all.filter(x=>HvpqGuide.get(x.n)).length;
+    $("#gdSum").textContent=`共 ${this._all.length} 題｜有說明 ${filled} 題｜公司已修改 ${n.ov} 題${ce?"":"（只能瀏覽；海技登入後可修改）"}`;
+    const pages=Math.max(1,Math.ceil(L.length/this.per));if(this.page>pages)this.page=pages;const show=L.slice((this.page-1)*this.per,this.page*this.per);
+    let body="",last="";show.forEach(x=>{if(x.se!==last){last=x.se;body+=`<tr class="sec"><td colspan="4">${esc(x.se)}　${esc(x.sen)}</td></tr>`;}
+      const g=HvpqGuide.get(x.n),ed=HvpqGuide.edited(x.n);
+      body+=`<tr><td class="n">${esc(x.n)}</td><td class="q">${esc(x.t)}</td><td class="g ${g?"":"none"}">${g?esc(g):"（還沒有說明）"}${ed?`<span class="hg-m" title="${esc((HvpqGuide.ov[HvpqGuide.key(x.n)]||{}).by||"")}">公司已修改</span>`:""}</td><td style="white-space:nowrap"><button class="btn" data-n="${esc(x.n)}">${ce?"✏️ 修改":"👁 看"}</button></td></tr>`;});
+    const pg=`<div class="gd-pg"><button class="btn" data-pg="1" ${this.page<=1?"disabled":""}>« 首頁</button><button class="btn" data-pg="${this.page-1}" ${this.page<=1?"disabled":""}>‹ 上頁</button><span>第 ${this.page} / ${pages} 頁 · 共 ${L.length} 題</span><button class="btn" data-pg="${this.page+1}" ${this.page>=pages?"disabled":""}>下頁 ›</button><button class="btn" data-pg="${pages}" ${this.page>=pages?"disabled":""}>末頁 »</button>
+      <select class="in" id="gdPer">${[20,30,50,100].map(v=>`<option value="${v}" ${v===this.per?"selected":""}>每頁 ${v} 題</option>`).join("")}</select></div>`;
+    $("#gdList").innerHTML=L.length?`<div style="overflow-x:auto"><table class="gd-t"><thead><tr><th>題號</th><th>題目</th><th>填寫說明</th><th></th></tr></thead><tbody>${body}</tbody></table></div>${pg}`:`<div class="hint" style="padding:16px;text-align:center">沒有符合的題目</div>`;
+    $("#gdList").querySelectorAll("[data-n]").forEach(b=>b.onclick=()=>{const x=this._all.find(y=>y.n===b.dataset.n);HvpqGuide.edit(HvpqGuide.key(b.dataset.n)||b.dataset.n,x?x.t:"");});
+    $("#gdList").querySelectorAll("[data-pg]").forEach(b=>b.onclick=()=>{this.page=+b.dataset.pg;this.paintList();$("#pg-guide").scrollIntoView({block:"start"});});
+    const ps=$("#gdPer");if(ps)ps.onchange=()=>{this.per=+ps.value;this.page=1;this.save();this.paintList();};}
+};
 </script>
 </body></html>
