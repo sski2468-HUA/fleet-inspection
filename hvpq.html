@@ -296,7 +296,7 @@ nav .nv-sp{flex:1}nav .nv-div{flex:0 0 auto;width:2px;align-self:stretch;margin:
 <script src="hvpq-guide.js?v=20261204b"></script>
 <script src="hvpq-editor.js?v=20261204v"></script>
 <script src="hvpq6-fields.js?v=20261203"></script>
-<script src="hvpq-cmp.js?v=20261204g"></script>
+<script src="hvpq-cmp.js?v=20261204h"></script>
 <script src="hvpq-live.js?v=20261204f"></script>
 <script src="hvpq-memo.js?v=20261204c"></script>
 <script>
@@ -480,9 +480,9 @@ const Prep={
 };
 const Mx={gid:"VLCC",me:"",
   /* 2026-12-04 從受檢準備開：切到那艘船的船型，那艘船的欄位放第一欄並標出來 */
-  openFor(s){const g=groupOf(s);if(!g){go("mx");return;}this.gid=g.id;this.me=s;try{Cmp.gid=g.id;}catch(e){}this.paint();go("mx");},
+  openFor(s){const g=groupOf(s);if(!g){go("mx");return;}const id=g.id==="OCA"||g.id==="OCB"?"OCALL":g.id;this.gid=id;this.me=s;try{Cmp.gid=id;}catch(e){}this.paint();go("mx");},
   /* 2026-12-03 改成逐章比對（hvpq-cmp.js，跟船上平台共用）：左邊章節目錄、同型船一欄一欄並排；公司可點格子標註「建議改成」 */
-  paint(){/* 2026-12-04 跨船型比較：另加「油化全部」「全船隊」兩組（再用「比較的船」勾要比哪幾艘） */const XG=GROUPS.concat([{id:"OCALL",label:"油化全部（F27～F36）",ships:GROUPS.filter(g=>g.id==="OCA"||g.id==="OCB").flatMap(g=>g.ships)},{id:"ALL",label:"全船隊",ships:GROUPS.flatMap(g=>g.ships)}]);
+  paint(){/* 2026-12-04 比對的船組：VLCC、油化（F27～F36 合併）、國輪、（MR、LR 有資料才出現），最後「全船隊（自訂）」再用「比較的船」勾要比哪幾艘 */const OC=GROUPS.filter(g=>g.id==="OCA"||g.id==="OCB").flatMap(g=>g.ships);const XG=GROUPS.filter(g=>g.id!=="OCA"&&g.id!=="OCB");XG.splice(1,0,{id:"OCALL",label:"油化（F27～F36）",ships:OC});XG.push({id:"ALL",label:"全船隊（自訂）",ships:GROUPS.flatMap(g=>g.ships)});if(this.gid==="OCA"||this.gid==="OCB")this.gid="OCALL";
     Cmp.mount($("#cmpRoot"),{groups:XG.filter(g=>g.ships.some(s=>S.docs[s])),gid:this.gid,docs:S.docs,me:this.me||"",meLabel:"（受檢準備）",chg:S.chg,src:"co",top:document.documentElement.classList.contains("emb")?48:50,skip:SKIPQ,fmtD,
     hint:"點格子可以標註「建議船上改成」，船上平台會看到",
     canMark:s=>Auth.canReview(),cited:k=>citedOf(k),
@@ -562,7 +562,7 @@ const Top={ty:"",per:"all",from:"",to:"",view:"q",
     if(/ 列$/.test(v))return `${s} HVPQ ${x.k}（${x.q}）目前只列 ${parseInt(v)} 列，同型船：${HL.sisTxt(x)}，請確認是否每一項都已列入，漏列請補上。${tail}`;
     return `${s} HVPQ ${x.k}（${x.q}）目前填「${v}」，同型船：${HL.sisTxt(x)}。請確認船上實際設備：如與同型船相同請更正；如確實不同，請回覆原因以便公司留存。${tail}`;},
   copyAsk(b){const t=b.dataset.t;try{navigator.clipboard.writeText(t);toast("✓ 已複製");}catch(e){toast("請手動選取複製",true);}},
-  toMx(gid,k){go("mx");Cmp.goto(gid,k);},
+  toMx(gid,k){if(gid==="OCA"||gid==="OCB")gid="OCALL";go("mx");Cmp.goto(gid,k);},
   edit(k){if(!Auth.isAdmin())return;const cur=(S.notes[k]||{}).text||"";
     modal(`公司說明：${k}`,`<div class="hint" style="margin-bottom:6px">寫給船上看的填寫說明（例：只填壓載艙；洗艙淡水櫃不要列入…）。會顯示在單船檢查清單、全船隊共同問題、複製給船上的文字。</div><textarea id="noteTxt" style="width:100%;height:120px;font:inherit;border:1px solid #c9d5e0;border-radius:8px;padding:8px">${esc(cur)}</textarea>`,
       async()=>{const v=$("#noteTxt").value.trim();try{const n=await getKey("hvpq_notes")||{};if(v)n[k]={text:v,by:Auth.name(),at:Date.now()};else delete n[k];await setKey("hvpq_notes",n);S.notes=n;toast("✓ 已儲存");renderAll();}catch(e){toast("⚠ 沒有存進雲端："+e.message,true);return false;}},"儲存");}
