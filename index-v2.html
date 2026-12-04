@@ -1133,6 +1133,13 @@ body.dg-on td.dg-empty{background:rgba(232,132,44,.10)}   /* 未填：更明顯�
 .dh-shell{display:flex;gap:16px;align-items:flex-start}
 .dh-sidebar{width:340px;flex:none;max-height:calc(100vh - 160px);overflow-y:auto;border:1px solid var(--line);border-radius:8px;background:#fff}
 .dh-detail{flex:1;min-width:0;max-height:calc(100vh - 160px);overflow-y:auto;border:1px solid var(--line);border-radius:8px;background:#fff;padding:18px}
+/* 2026-12-04 手機／平板：原本左清單固定 340px，手機上右邊內容被擠到幾乎看不到 → 平板縮窄清單、手機改上下排 */
+@media (max-width:1000px){.dh-sidebar{width:260px}}
+@media (max-width:760px){
+  .dh-shell{flex-direction:column;gap:10px}
+  .dh-sidebar{width:100%;max-height:38vh}
+  .dh-detail{width:100%;box-sizing:border-box;max-height:none;padding:12px}
+}
 .dh-empty{color:var(--ink-3);font-size:13px;text-align:center;padding:60px 20px}
 .dh-sideitem{display:flex;align-items:center;gap:10px;width:100%;text-align:left;background:none;
   border:none;border-bottom:1px solid var(--line);padding:10px 12px;cursor:pointer}
@@ -3458,8 +3465,10 @@ https://github.com/nodeca/pako/blob/main/LICENSE
           <style>
             /* 2026-11-04 完整編輯＋排程合併：左＝基本資料／到期日／負責人，右＝排程（同一個儲存） */
             #icEditModal .ice-2col{display:flex;gap:18px;align-items:flex-start}
-            #icEditModal .ice-2col>.fgrid{flex:1.55;min-width:0}
-            #icEditModal .ice-right{flex:1;min-width:280px;background:#f3f8f6;border:1px solid #cfe7da;border-radius:10px;padding:10px 14px;position:sticky;top:0;display:flex;flex-direction:column;gap:10px}
+            /* 2026-12-04 左右各一半；左邊紀錄改成一欄由上往下填（原本三欄左右左右，又和右邊排程擠在一起重疊） */
+            #icEditModal .ice-2col>.fgrid{flex:1 1 0;min-width:0;grid-template-columns:1fr;gap:10px}
+            #icEditModal .ice-2col input,#icEditModal .ice-2col select,#icEditModal .ice-2col textarea{max-width:100%;box-sizing:border-box}
+            #icEditModal .ice-right{flex:1 1 0;min-width:0;box-sizing:border-box;background:#f3f8f6;border:1px solid #cfe7da;border-radius:10px;padding:10px 14px;position:sticky;top:0;display:flex;flex-direction:column;gap:10px}
             #icEditModal .ice-right label{display:flex;flex-direction:column;gap:4px;font-size:12.5px;font-weight:600}
             #icEditModal .ice-right .ice-sec{margin:0}
             #icEditModal .ice-warn{font-size:12px;color:#b3261e;font-weight:700}
@@ -4862,6 +4871,7 @@ https://github.com/nodeca/pako/blob/main/LICENSE
               <input type="text" id="ad-auditor-newval" placeholder="輸入新稽核員姓名／單位" style="flex:1">
               <button class="btn sm primary" onclick="AuditDash.addAuditor()">＋ 新增</button>
             </div>
+            <p class="hint" style="margin:0 0 8px;line-height:1.6">📌 這份名單跟 系統管理「內部檢查／稽核 檢查人 Auditor 名單」是同一份（intaudit.html 檢查人下拉也用這份）。</p>
             <div id="ad-auditor-list" style="max-height:340px;overflow:auto"></div>
           </div>
         </div>
@@ -6037,7 +6047,8 @@ https://github.com/nodeca/pako/blob/main/LICENSE
             </div>
           </div>
           <div class="card">
-            <h3>正面評價/優秀案例</h3>
+            <h3>正面評價/優秀案例 <span style="font-size:11.5px;font-weight:700;color:#a85a1a;background:#fdf1e6;border:1px solid #f0c9a4;border-radius:999px;padding:1px 8px;vertical-align:middle" title="2026-11-30 起暫停，資料保留">「船上優良作法」分享暫停中</span></h3>
+            <p class="hint" style="margin:-4px 0 8px;color:var(--ink-3)">正面評價本身照常使用；只有「船上優良作法」分享給船隊的功能暫停（資料保留，之後重新規劃）。</p>
             <p class="hint" style="margin-bottom:10px;line-height:1.7">目前 <b id="dm-sirepn">0</b> 筆。欄位：船名、日期、CODE、評論項目、檢查員正向評論內容、職稱、名字。匯入時可選「覆蓋」（取代全部）或「新增」（附加於後）。</p>
             <div class="toolbar">
               <button class="btn" onclick="SirePos.exportXlsxAll()">⬇ 匯出 Excel</button>
@@ -6061,9 +6072,29 @@ https://github.com/nodeca/pako/blob/main/LICENSE
             <div class="toolbar" style="margin-top:8px">
               <button class="btn dark" id="roster-toggle-btn" onclick="RosterMgr.toggle()">📂 顯示／管理人員名單</button>
               <button class="btn" onclick="RosterMgr.setManagerPass()" title="Manager 帳號（Owner 分身，給外部檢查展示用）登入時要輸入的密碼">🔑 設定 Manager 密碼</button>
+              <span id="roster-miss-badge" class="rm-miss-badge" style="display:none" onclick="if(!RosterMgr.open)RosterMgr.toggle();setTimeout(()=>{const b=document.getElementById('roster-missing');if(b)b.scrollIntoView({behavior:'smooth',block:'center'});},300)" title="點一下打開名單看是哪些人"></span>
             </div>
+            <style>
+              .rm-miss-badge{display:inline-flex;align-items:center;padding:5px 11px;border-radius:14px;background:#fdf1e6;border:1px solid #f0c9a4;color:#a85a1a;font-size:12.5px;font-weight:600;cursor:pointer}
+              .rm-miss{border:1px solid #f0c9a4;background:#fffaf5;border-radius:10px;padding:10px 12px;margin-bottom:10px}
+              .rm-miss.ok{border-color:#cfe3d6;background:#f4faf6;color:#2e6b45;font-size:13px}
+              .rm-miss-h{font-size:13.5px;color:#a85a1a;margin-bottom:6px;line-height:1.6}
+              .rm-miss-r{display:flex;gap:8px;align-items:center;padding:6px 0;border-top:1px dashed #f0dcc8;flex-wrap:wrap}
+              .rm-miss-n{flex:1 1 180px;min-width:150px;font-size:13.5px;color:#1a4c75}
+              .rm-miss-n small{color:#7a8a96;font-weight:400}
+              .rm-miss-r input{width:110px}
+              .rm-miss-r select{max-width:170px}
+              .rm-add-row{display:flex;gap:8px;align-items:center;margin-bottom:8px;flex-wrap:wrap}
+              @media (max-width:700px){
+                .rm-miss-r input,.rm-miss-r select{flex:1 1 40%;width:auto;max-width:none}
+                .rm-miss-r .btn{flex:1 1 100%}
+                .rm-add-row input,.rm-add-row select{flex:1 1 45%;width:auto!important}
+                .rm-add-row .btn{flex:1 1 100%}
+              }
+            </style>
             <div id="roster-body" style="display:none;margin-top:10px">
-              <div style="display:flex;gap:8px;align-items:center;margin-bottom:8px">
+              <div id="roster-missing"></div>
+              <div class="rm-add-row">
                 <input type="text" id="rm-new-dept" placeholder="部門" style="width:120px">
                 <input type="text" id="rm-new-name" placeholder="姓名" style="flex:1;min-width:120px">
                 <select id="rm-new-tier">
@@ -6126,12 +6157,31 @@ https://github.com/nodeca/pako/blob/main/LICENSE
               <button class="btn primary" onclick="IntAuditInspectors.addPerson()">＋ 加入</button>
               <button class="btn" onclick="IntAuditInspectors.addDept()" title="把目前選的部門裡所有人一次加進名單">＋ 加入整個部門</button>
             </div>
+            <div class="toolbar" style="margin-top:6px">
+              <input type="text" id="iai-free" placeholder="或直接輸入姓名／單位（例：船籍國）" style="max-width:240px" onkeydown="if(event.key==='Enter')IntAuditInspectors.addFree()">
+              <button class="btn" onclick="IntAuditInspectors.addFree()">＋ 加入</button>
+            </div>
+            <p class="hint" style="margin-top:8px;line-height:1.6">📌 這份跟「內稽動態表 → 👤 稽核員名單管理」是<b>不同的兩份</b>：這份是內部檢查改善單的檢查人（含督導）；內稽動態表只放有資格的稽核員。</p>
             <div id="iai-chips" style="display:flex;flex-wrap:wrap;gap:6px;margin-top:10px"></div>
             <input type="hidden" id="iai-input">
             <div class="toolbar" style="margin-top:10px">
               <button class="btn primary" onclick="IntAuditInspectors.save()">💾 儲存</button>
             </div>
             <p class="hint" id="iai-cur" style="margin-top:8px"></p>
+          </div>
+          <div class="card" id="setjump-card">
+            <h3>🧭 其他頁面的設定（捷徑）</h3>
+            <p class="hint" style="margin-bottom:10px;line-height:1.7">平台改版後，有些設定是直接做在功能頁上，系統管理裡沒有。這裡列出來，點一下直接跳過去改。</p>
+            <style>
+              .sj-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:8px}
+              .sj-it{display:flex;flex-direction:column;align-items:flex-start;gap:3px;text-align:left;padding:10px 12px;border:1px solid #d6e0e8;border-radius:10px;background:#fff;cursor:pointer;font:inherit;color:#1a4c75;min-height:64px}
+              .sj-it:hover,.sj-it:focus-visible{border-color:#1a4c75;background:#f1f4f7;outline:none}
+              .sj-it b{font-size:14px}
+              .sj-it small{font-size:12px;color:#6b7c88;line-height:1.5}
+              .sj-it .sj-own{font-size:11px;color:#d97a2b;font-weight:600}
+              @media (max-width:600px){.sj-grid{grid-template-columns:1fr}.sj-it{min-height:56px}}
+            </style>
+            <div class="sj-grid" id="sj-grid"></div>
           </div>
           <div class="card">
             <h3>📅 內稽動態／年度計畫暨執行情形 — 編輯權限（Owner）</h3>
@@ -6392,15 +6442,23 @@ https://github.com/nodeca/pako/blob/main/LICENSE
         </div>
       </div>
 
-      <!-- ═══ 側邊欄項目管理 ═══ -->
+      <!-- ═══ 選單項目顯示／隱藏（原「側邊欄項目管理」；2026-12-04 上方選單順序與名稱固定，只留顯示／隱藏） ═══ -->
       <div class="card" style="margin-bottom:14px;border-left:4px solid var(--navy-3)">
-        <h3>🧭 側邊欄項目管理</h3>
+        <h3>🧭 選單項目顯示／隱藏</h3>
         <p class="hint" style="margin-bottom:10px;line-height:1.7">
-          調整左側導覽選單各分類內的<b>順序</b>、<b>顯示名稱</b>與<b>是否對操作者顯示</b>，也可以把項目<b>搬到別的分類</b>、
-          <b>新增或刪除分類</b>（分類要先清空才能刪除）。設定僅 Owner／管理員可調整，儲存後會同步給<b>所有人</b>，一般使用者無法自行拖曳調整。
+          勾選或取消「對操作者顯示」，決定上方選單的項目要不要給一般操作者看到。設定僅 Owner／管理員可調整，儲存後同步給<b>所有人</b>。<br>
+          <span style="color:var(--ink-3)">上方選單的順序和名稱是固定的，這裡不再提供排序、改名、搬分類。</span>
         </p>
+        <style>
+          #navcfg-body th:nth-child(1),#navcfg-body td:nth-child(1),
+          #navcfg-body th:nth-child(3),#navcfg-body td:nth-child(3),
+          #navcfg-body th:nth-child(4),#navcfg-body td:nth-child(4),
+          #navcfg-body .btn.danger,#navcfg-body #navcfg-newgroup,#navcfg-body button[onclick*="addGroup"]{display:none!important}
+          #navcfg-body .navcfg-grouplabel{pointer-events:none;border:0;background:transparent;padding-left:0}
+          #navcfg-body .tbl{width:auto;min-width:320px}
+        </style>
         <div class="toolbar">
-          <button class="btn dark" id="navcfg-toggle-btn" onclick="NavConfig.toggleAdmin()">📂 顯示／編輯側邊欄設定</button>
+          <button class="btn dark" id="navcfg-toggle-btn" onclick="NavConfig.toggleAdmin()">📂 顯示／編輯選單項目</button>
         </div>
         <div id="navcfg-body" style="display:none;margin-top:10px"></div>
         <div id="navcfg-actions" class="toolbar" style="display:none;margin-top:10px">
@@ -8611,7 +8669,9 @@ const DataHub={
     {id:"rule",  icon:"🌳", name:"缺失分類與代碼",
      cards:["缺失分類階層管理","缺失根因分類","缺失代碼對照表","外部/內部檢查、檢查類型對應定義"]},
     {id:"cfg",   icon:"⚙️", name:"畫面與清單",
-     cards:["側邊欄項目管理","篩選清單管理","各頁面篩選欄位顯示設定"]},
+     cards:["選單項目顯示／隱藏","篩選清單管理","各頁面篩選欄位顯示設定"]},
+    {id:"jump",  icon:"🧭", name:"其他頁面的設定",
+     cards:["其他頁面的設定（捷徑）"]},
     {id:"ship",  icon:"🚢", name:"船舶檢查填報平台",
      cards:["船舶檢查填報平台入口密碼","船舶平台預覽","船舶平台跑馬燈訊息","船舶平台使用情形"]},
     {id:"air",   icon:"📝", name:"外部檢查線上填單",
@@ -8628,7 +8688,7 @@ const DataHub={
   /* 2026-10-22 第二版：先選「平台／功能」（上排頁籤），再選該平台底下的設定類別（下排，只有一類時不顯示），
      主系統、船舶平台、線上填單、改善單／自查、系統維護完全分開，不再十幾個按鈕擠在一起 */
   AREAS:[
-    {id:"main",icon:"🖥",name:"主系統",groups:["perm","data","rule","cfg"]},
+    {id:"main",icon:"🖥",name:"主系統",groups:["perm","data","rule","cfg","jump"]},
     {id:"ship",icon:"🚢",name:"船舶檢查填報平台",groups:["ship"]},
     {id:"air", icon:"📝",name:"外部檢查線上填單",groups:["air"]},
     {id:"ia",  icon:"🛠",name:"內部檢查改善單",groups:["ia"]},
@@ -12346,7 +12406,7 @@ const NavConfig={
     return map;
   },
   /* ── 分類（類別／區塊）系統 ──
-     分類清單與每個項目所屬的分類都可由 Owner／管理員在「側邊欄項目管理」調整。
+     分類清單與每個項目所屬的分類都可由 Owner／管理員在「選單項目顯示／隱藏」調整。
      未經任何調整前，套用系統預設：4 個原有分類＋獨立的「船員管理」分類（放 Crew Matrix）。
      _native 記錄每個項目「原始寫在 HTML 裡」的分類，只在第一次套用時擷取一次，
      之後即使項目被搬到別的分類，也不會誤把 _native 洗掉，作為「還原預設」時的依據。 */
@@ -12502,7 +12562,7 @@ const NavConfig={
     const body=$("#navcfg-body"),actions=$("#navcfg-actions"),btn=$("#navcfg-toggle-btn");
     if(body)body.style.display=this.open?"":"none";
     if(actions)actions.style.display=this.open?"":"none";
-    if(btn)btn.textContent=this.open?"📂 隱藏設定":"📂 顯示／編輯側邊欄設定";
+    if(btn)btn.textContent=this.open?"📂 隱藏設定":"📂 顯示／編輯選單項目";
     if(this.open)this.renderAdmin();
   },
   renderAdmin(){
@@ -39083,6 +39143,37 @@ const GateIdentity={
   saveRoster(arr){this.ROSTER=arr;localStorage.setItem("vsm_roster_v1",JSON.stringify(arr));this.pushCloud();},
   /* 從雲端載入後寫回本機快取，但不再推回雲端（避免無意義的來回推送） */
   saveRosterFromCloud(arr){this.ROSTER=arr;localStorage.setItem("vsm_roster_v1",JSON.stringify(arr));},
+  /* 2026-12-04：人員名單改成「先抓雲端最新名單 → 只改這一筆 → 再寫回」。
+     原本每打一個字就把「這台裝置的整份名單」推上雲端，裝置上的名單如果是舊的，就會把別台剛加的人蓋掉。
+     fn(list) 直接改 list；回傳 false＝不用存；丟出 Error＝取消（訊息給使用者看）。
+     讀不到雲端時一律不存（寧可請使用者再試一次，也不要用舊名單蓋掉）。多筆修改依序排隊執行。 */
+  _mq:null,
+  mutateRoster(fn){
+    const run=async()=>{
+      const cloudOn=typeof Cloud!=="undefined"&&Cloud.enabled();
+      let base=null;
+      if(cloudOn){
+        let rows;
+        try{rows=await Cloud.api("app_db?select=payload&k=eq."+this.CLOUD_KEY);}
+        catch(e){throw new Error("讀不到雲端最新名單（"+e.message+"），為了不蓋掉別人的修改，這次沒有存檔，請稍後再試");}
+        const p=rows&&rows[0]&&rows[0].payload;
+        if(Array.isArray(p)&&p.length)base=JSON.parse(JSON.stringify(p));
+      }
+      if(!base)base=JSON.parse(JSON.stringify(this.loadRoster()||[]));
+      let res;try{res=fn(base);}catch(e){this.saveRosterFromCloud(base);throw e;}   // 取消時也把畫面換成雲端最新名單
+      if(res===false){this.saveRosterFromCloud(base);return false;}
+      this.saveRosterFromCloud(base);
+      if(cloudOn){
+        const usr=(typeof Audit!=="undefined")?Audit.user():"";
+        try{await Cloud.api("app_db?on_conflict=k",{method:"POST",headers:Object.assign(Cloud.hdr(),{"Prefer":"resolution=merge-duplicates,return=minimal"}),body:JSON.stringify([{k:this.CLOUD_KEY,updated:Date.now(),by:usr,payload:base}])});}
+        catch(e){throw new Error("已改在這台電腦，但同步雲端失敗（"+e.message+"），其他裝置暫時看不到，請稍後再改一次");}
+      }
+      return true;
+    };
+    const p=(this._mq||Promise.resolve()).then(run,run);
+    this._mq=p.catch(()=>{});
+    return p;
+  },
   async pushCloud(){
     if(typeof Cloud==="undefined"||!Cloud.enabled())return;
     try{
@@ -39207,7 +39298,7 @@ const RosterMgr={
   TEMPLATE_HDR:["部門名稱","姓名","系統管理階級"],
   TIER_LABEL:{owner:"Owner",manager:"Manager",admin:"管理員",op1:"操作者1-督導",op2:"操作者2-船舶",op3:"操作者3-其他部門"},
   open:false,
-  refreshCount(){const el=$("#dm-rostern");if(el)el.textContent=GateIdentity.loadRoster().length;},
+  refreshCount(){const el=$("#dm-rostern");if(el)el.textContent=GateIdentity.loadRoster().length;if(typeof Role!=="undefined"&&Role.isAdmin&&Role.isAdmin())this.updateMissBadge();},
   /* Manager 密碼：只有真正的 Owner 能設定（Manager 自己不能改） */
   async setManagerPass(){
     if(!Role.isOwner()||Role.isManager()){toast("⚠ 只有 Owner 能設定 Manager 密碼",true);return;}
@@ -39230,7 +39321,11 @@ const RosterMgr={
     const body=$("#roster-body"),btn=$("#roster-toggle-btn");
     if(body)body.style.display=this.open?"":"none";
     if(btn)btn.textContent=this.open?"📂 隱藏人員名單":"📂 顯示／管理人員名單";
-    if(this.open)this.render();
+    if(this.open){
+      this.render();this.renderMissing();
+      // 打開時先抓一次雲端最新名單，避免畫面上是這台裝置的舊名單
+      GateIdentity.pullCloud().then(()=>{if(this.open){this.render();this.refreshCount();this.renderMissing();}});
+    }
   },
   /* 唯一必須保護的不變量：系統至少要留一個 Owner，否則沒有人能再管理系統。
      原本的作法是鎖住陣列的「第一筆」（視為系統保留帳號），但那會隨名單順序
@@ -39248,8 +39343,8 @@ const RosterMgr={
       const lockTip="系統最後一位 Owner，不可刪除或降級（否則將無人可管理系統）";
       const ro=locked?`readonly style="width:100%;background:#eef1f2;color:#8a949b;cursor:not-allowed" title="${lockTip}"`:'style="width:100%"';
       return `<tr>
-      <td><input type="text" value="${esc(p.dept)}" ${locked?"":`oninput="RosterMgr.setField(${i},'dept',this.value)"`} ${ro}></td>
-      <td><input type="text" value="${esc(p.name)}" ${locked?"":`oninput="RosterMgr.setField(${i},'name',this.value)"`} ${ro}></td>
+      <td><input type="text" value="${esc(p.dept)}" ${locked?"":`onchange="RosterMgr.setField(${i},'dept',this.value)"`} ${ro}></td>
+      <td><input type="text" value="${esc(p.name)}" ${locked?"":`onchange="RosterMgr.setField(${i},'name',this.value)"`} ${ro}></td>
       <td><select ${locked?`disabled style="background:#eef1f2;color:#8a949b;cursor:not-allowed" title="${lockTip}"`:`onchange="RosterMgr.setField(${i},'tier',this.value)"`}>
         ${Object.keys(this.TIER_LABEL).map(t=>`<option value="${t}" ${p.tier===t?"selected":""}>${this.TIER_LABEL[t]}</option>`).join("")}
       </select></td>
@@ -39257,43 +39352,132 @@ const RosterMgr={
     </tr>`;
     }).join("");
   },
-  setField(i,k,v){
-    if(!Role.isAdmin()){toast("⚠ 僅限 Owner／管理員操作");this.render();return;}
-    const list=GateIdentity.loadRoster();
-    if(!list[i])return;
-    if(this.isLastOwner(list,i)&&k==="tier"&&v!=="owner"){
-      toast("⚠ 這是系統最後一位 Owner，不可降級（否則將無人可管理系統）");this.render();return;
-    }
-    list[i][k]=v;
-    GateIdentity.saveRoster(list);
+  /* 2026-12-04：改一格（離開欄位才存，不再每打一個字就存）→ 經 GateIdentity.mutateRoster 讀雲端最新名單、
+     用「原本的部門＋姓名」找到同一個人、只改這一欄再寫回，不會用這台的舊名單蓋掉別人的修改。 */
+  findIdx(list,key){return list.findIndex(x=>x&&x.dept===key.dept&&x.name===key.name);},
+  _afterSave(expect){
+    // 雲端名單跟這台畫面上的一樣就不重畫（避免使用者按 Tab 到下一格時游標被重畫洗掉）；不一樣代表別台有改，重畫
+    const now=JSON.stringify(GateIdentity.loadRoster());
+    if(expect==null||now!==expect)this.render();
     this.refreshCount();
-    if(typeof Audit!=="undefined")Audit.log("編輯","人員名單",`#${i+1} ${list[i].dept}／${list[i].name}／${this.TIER_LABEL[list[i].tier]||list[i].tier}`);
   },
-  addPerson(){
+  async setField(i,k,v){
+    if(!Role.isAdmin()){toast("⚠ 僅限 Owner／管理員操作");this.render();return;}
+    const cur=GateIdentity.loadRoster()[i];if(!cur)return;
+    v=String(v==null?"":v).trim();
+    if(k!=="tier"&&!v){toast("⚠ 部門／姓名不可空白",true);this.render();return;}
+    const key={dept:cur.dept,name:cur.name};
+    const exp=JSON.parse(JSON.stringify(GateIdentity.loadRoster()));if(exp[i])exp[i][k]=v;
+    let after=null;
+    try{
+      const ok=await GateIdentity.mutateRoster(list=>{
+        const j=this.findIdx(list,key);
+        if(j<0)throw new Error(`雲端名單裡找不到「${key.dept}／${key.name}」，可能別台裝置剛改過，已重新載入名單，請再改一次`);
+        if(k==="tier"&&v!=="owner"&&this.isLastOwner(list,j))throw new Error("這是系統最後一位 Owner，不可降級（否則將無人可管理系統）");
+        if(k!=="tier"&&list.some((x,n)=>n!==j&&x.dept===(k==="dept"?v:list[j].dept)&&x.name===(k==="name"?v:list[j].name)))throw new Error("名單裡已經有同部門、同姓名的人了");
+        if(list[j][k]===v)return false;
+        list[j][k]=v;after=Object.assign({},list[j]);
+      });
+      if(ok&&after){
+        if(typeof Audit!=="undefined")Audit.log("編輯","人員名單",`${key.dept}／${key.name} → ${after.dept}／${after.name}／${this.TIER_LABEL[after.tier]||after.tier}`);
+        toast("✓ 已儲存");
+      }
+      this._afterSave(JSON.stringify(exp));
+    }catch(e){toast("⚠ "+e.message,true);this.render();this.refreshCount();}
+    this.renderMissing();
+  },
+  async addPerson(){
     if(!Role.isAdmin()){toast("⚠ 僅限 Owner／管理員操作");return;}
     const dept=($("#rm-new-dept")?$("#rm-new-dept").value:"").trim();
     const name=($("#rm-new-name")?$("#rm-new-name").value:"").trim();
     const tier=$("#rm-new-tier")?$("#rm-new-tier").value:"op3";
     if(!dept||!name){toast("⚠ 請輸入部門與姓名");return;}
-    const list=GateIdentity.loadRoster();
-    list.push({dept,name,tier});
-    GateIdentity.saveRoster(list);
-    this.refreshCount();this.render();
-    $("#rm-new-dept").value="";$("#rm-new-name").value="";
-    if(typeof Audit!=="undefined")Audit.log("新增","人員名單",`${dept}／${name}／${this.TIER_LABEL[tier]||tier}`);
-    toast("✓ 已新增人員");
+    if(await this.addOne(dept,name,tier)){$("#rm-new-dept").value="";$("#rm-new-name").value="";}
   },
-  delPerson(i){
+  async addOne(dept,name,tier,zh){
+    try{
+      await GateIdentity.mutateRoster(list=>{
+        if(list.some(x=>x.dept===dept&&x.name===name))throw new Error(`「${dept}／${name}」已經在名單裡了`);
+        if(zh){const ex=list.find(x=>String(x.name||"").trim().startsWith(zh));if(ex)throw new Error(`雲端最新名單裡已經有「${ex.dept}／${ex.name}」了（可能剛剛別台裝置加過），已重新整理`);}
+        list.push({dept,name,tier});
+      });
+      if(typeof Audit!=="undefined")Audit.log("新增","人員名單",`${dept}／${name}／${this.TIER_LABEL[tier]||tier}`);
+      toast(`✓ 已新增「${dept}／${name}」`);
+      this.refreshCount();this.render();this.renderMissing();
+      return true;
+    }catch(e){toast("⚠ "+e.message,true);this.refreshCount();this.render();this.renderMissing();return false;}
+  },
+  async delPerson(i){
     if(!Role.isAdmin()){toast("⚠ 僅限 Owner／管理員操作");return;}
-    const list=GateIdentity.loadRoster();
-    if(this.isLastOwner(list,i)){toast("⚠ 這是系統最後一位 Owner，不可刪除（否則將無人可管理系統）");return;}
-    const p=list[i];if(!p)return;
+    const list0=GateIdentity.loadRoster();
+    if(this.isLastOwner(list0,i)){toast("⚠ 這是系統最後一位 Owner，不可刪除（否則將無人可管理系統）");return;}
+    const p=list0[i];if(!p)return;
     if(!confirm(`確定刪除「${p.dept} ${p.name}」？`))return;
-    list.splice(i,1);
-    GateIdentity.saveRoster(list);
-    this.refreshCount();this.render();
-    if(typeof Audit!=="undefined")Audit.log("刪除","人員名單",`${p.dept}／${p.name}`);
-    toast("已刪除");
+    const key={dept:p.dept,name:p.name};
+    try{
+      await GateIdentity.mutateRoster(list=>{
+        const j=this.findIdx(list,key);
+        if(j<0)return false;   // 雲端已經沒有這個人（別台刪過了），視同完成
+        if(this.isLastOwner(list,j))throw new Error("這是系統最後一位 Owner，不可刪除（否則將無人可管理系統）");
+        list.splice(j,1);
+      });
+      if(typeof Audit!=="undefined")Audit.log("刪除","人員名單",`${p.dept}／${p.name}`);
+      toast("已刪除");
+    }catch(e){toast("⚠ "+e.message,true);}
+    this.refreshCount();this.render();this.renderMissing();
+  },
+  /* 2026-12-04：「通訊錄有、名單沒有」提醒（肖紅林事件：通訊錄、船舶督導都有他，但登入名單沒有 → 無法登入）。
+     比對「公司人員通訊錄」裡啟用中的人 vs 登入名單姓名（名單姓名可能帶職稱，例「肖紅林處長」，用開頭比對）。
+     停用的人不提醒，只顯示有幾位。按「＋ 加入名單」才會寫入（一樣走讀最新→只加這一筆）。 */
+  DEPT_MAP:{"船舶工程處":"船工處","安全衛生處":"安衛處","航運管理處":"航運處"},
+  guessDept(p){
+    if(/督導/.test(p.titleZh||""))return "督導";
+    const d=String(p.dept||"").trim();
+    const m=d.match(/處(.+組)$/);if(m)return m[1];
+    return this.DEPT_MAP[d]||d;
+  },
+  async missingStaff(){
+    if(typeof StaffDir==="undefined")return null;
+    try{await StaffDir.load();}catch(e){return null;}
+    const people=StaffDir.people();if(!people.length)return null;
+    const names=GateIdentity.loadRoster().map(x=>String(x.name||"").trim()).filter(Boolean);
+    const inRoster=zh=>names.some(n=>n===zh||n.startsWith(zh));
+    const miss=people.filter(p=>p&&p.zh&&!inRoster(String(p.zh).trim()));
+    return {active:miss.filter(p=>p.active!==false),inactive:miss.filter(p=>p.active===false)};
+  },
+  async updateMissBadge(){
+    const b=$("#roster-miss-badge");if(!b)return;
+    const r=await this.missingStaff();
+    const n=r?r.active.length:0;
+    b.style.display=n?"":"none";
+    b.textContent=`⚠ 通訊錄有、名單沒有 ${n} 人`;
+  },
+  async renderMissing(){
+    this.updateMissBadge();
+    const box=$("#roster-missing");if(!box)return;
+    const r=await this.missingStaff();
+    if(!r){box.innerHTML="";return;}
+    const depts=[...new Set(GateIdentity.loadRoster().map(x=>x.dept).filter(Boolean))];
+    const tierOpts=t=>["op1","op3","admin"].map(k=>`<option value="${k}" ${k===t?"selected":""}>${this.TIER_LABEL[k]}</option>`).join("");
+    const hid=r.inactive.length?`<span class="hint">（另有 ${r.inactive.length} 位在通訊錄標「停用」，不提醒：${r.inactive.map(p=>esc(p.zh)).join("、")}）</span>`:"";
+    if(!r.active.length){box.innerHTML=`<div class="rm-miss ok">✓ 公司人員通訊錄裡啟用中的人，都已經在登入名單裡 ${hid}</div>`;return;}
+    this._miss=r.active;
+    box.innerHTML=`<div class="rm-miss">
+      <div class="rm-miss-h">⚠ 通訊錄有、名單沒有：<b>${r.active.length}</b> 人 <span class="hint">這些人在「公司人員通訊錄」裡，但登入名單沒有 → 他們登入時選不到自己。確認要開帳號的再按「＋ 加入名單」。${hid}</span></div>
+      <datalist id="rm-dept-dl">${depts.map(d=>`<option value="${esc(d)}">`).join("")}</datalist>
+      ${r.active.map((p,i)=>{const dep=this.guessDept(p),t=dep==="督導"?"op1":"op3";return `<div class="rm-miss-r">
+        <span class="rm-miss-n"><b>${esc(p.zh)}</b> <small>${esc([p.dept,p.titleZh].filter(Boolean).join("／"))}</small></span>
+        <input type="text" id="rm-mi-d${i}" list="rm-dept-dl" value="${esc(dep)}" placeholder="部門" title="登入名單上的部門（可改）">
+        <input type="text" id="rm-mi-n${i}" value="${esc(p.zh)}" placeholder="姓名" title="登入時顯示的姓名（可加職稱）">
+        <select id="rm-mi-t${i}">${tierOpts(t)}</select>
+        <button class="btn sm primary" onclick="RosterMgr.addMissing(${i})">＋ 加入名單</button></div>`;}).join("")}
+    </div>`;
+  },
+  async addMissing(i){
+    if(!Role.isAdmin()){toast("⚠ 僅限 Owner／管理員操作");return;}
+    const d=($("#rm-mi-d"+i)||{}).value,n=($("#rm-mi-n"+i)||{}).value,t=($("#rm-mi-t"+i)||{}).value||"op3";
+    if(!String(d||"").trim()||!String(n||"").trim()){toast("⚠ 請填部門與姓名",true);return;}
+    await this.addOne(String(d).trim(),String(n).trim(),t,this._miss&&this._miss[i]&&String(this._miss[i].zh).trim());
   },
   importFile(){
     if(!Role.isAdmin()){toast("⚠ 僅限 Owner／管理員操作");return;}
@@ -41398,6 +41582,45 @@ const IntAuditInspectors={
       }catch(e){toast("⚠ 已儲存本機，但同步雲端失敗："+e.message);}
     }else toast("✓ 已更新名單（單機模式，僅本機）");
   }
+};
+
+/* ════ 2026-12-04 系統管理「🧭 其他頁面的設定（捷徑）」════ */
+const SetJump={
+  ITEMS:[
+    {k:"staff",t:"👥 公司人員通訊錄",d:"船舶資料 → 👥 公司人員通訊錄（緊急通報名單的人員來源）",go:()=>goToTab("sp",()=>ShipGroup.setPage("staff"))},
+    {k:"notify",t:"📇 緊急通報名單（Notification List）",d:"船舶資料 → 📇 緊急通報名單 → ⚙ 設定與預覽",go:()=>goToTab("sp",()=>ShipGroup.setPage("notify"))},
+    {k:"events",t:"🕓 船舶異動紀錄（賣船、接船…）",d:"船舶資料 → 🕓 船舶異動紀錄",own:1,go:()=>goToTab("sp",()=>ShipGroup.setPage("events"))},
+    {k:"circ",t:"📄 船隊通報",d:"通報單／其他資訊 → 📄 船隊通報（船上平台看得到）",go:()=>goToTab("refdocs2",()=>RefDl.setSub("circ"))},
+    {k:"refship",t:"📚 參考文件",d:"通報單／其他資訊 → 📚 參考文件（船上平台看得到）",go:()=>goToTab("refdocs2",()=>RefDl.setSub("ship"))},
+    {k:"risk",t:"⚠ 船隊風險清單",d:"檢查紀錄 → ⚠ 船隊風險清單（船上平台首頁 HRS 提醒）",go:()=>goToTab("ov",()=>Ov.setSubTab("risk"))},
+    {k:"kpi",t:"🎯 KPI 目標值",d:"統計分析 → 缺失趨勢比較 → ⚙ 設定 KPI 目標（Dash Board KPI 成績單用）",go:()=>goToTab("trend",()=>Trend.kpiEdit())},
+    {k:"fm01",t:"📄 CAEM-FM01 表單設定",d:"檢查計劃 → CAEM-FM01 年度計畫表（Rev./Ed.、上次日期）",go:()=>goToTab("inspctrl",()=>CaemFm01.open())},
+    {k:"viewf",t:"⚙ 缺失紀錄 查看模式欄位",d:"缺失紀錄 → ⚙ 顯示欄位設定（全公司統一）",go:()=>goToTab("defs",()=>Defs.openViewFieldPicker())},
+    {k:"hvpq",t:"📑 HVPQ 各題填寫說明",d:"HVPQ 分析 → 📝 填寫說明（另開視窗）",go:()=>window.open(officeFolder()+"hvpq.html#guide","_blank")}
+  ],
+  render(){
+    const g=$("#sj-grid");if(!g)return;
+    const items=this.ITEMS.filter(it=>{
+      if(it.k==="hvpq")return !!document.querySelector('#sidebar .nav-item[data-external="__hvpq__"]');
+      return true;
+    });
+    g.innerHTML=items.map(it=>`<button type="button" class="sj-it" onclick="SetJump.go('${it.k}')"><b>${it.t}</b><small>${esc(it.d)}</small>${it.own?`<span class="sj-own">只有 Owner 看得到</span>`:""}</button>`).join("");
+  },
+  go(k){
+    const it=this.ITEMS.find(x=>x.k===k);if(!it)return;
+    if(it.own&&!(typeof Role!=="undefined"&&Role.isOwner())){toast("⚠ 這個設定只有 Owner 可以改",true);return;}
+    try{it.go();}catch(e){toast("⚠ 跳轉失敗："+e.message,true);}
+  }
+};
+setTimeout(()=>SetJump.render(),0);
+IntAuditInspectors.addFree=function(){
+  const el=$("#iai-free");const v=(el&&el.value||"").trim();
+  if(!v){toast("⚠ 請輸入姓名或單位");return;}
+  const list=App.intAuditInspectors||[];
+  if(list.includes(v)){toast("⚠ 已在名單中");return;}
+  list.push(v);App.intAuditInspectors=list;
+  const inp=$("#iai-input");if(inp)inp.value=list.join("、");
+  el.value="";this.renderChips();toast("已加入，記得按 💾 儲存");
 };
 
 const SelfCheck={
