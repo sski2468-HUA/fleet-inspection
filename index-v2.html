@@ -1868,6 +1868,11 @@ table.tbl tbody tr.attn-row.sel:hover>td{background:#fbe8d4}
 .msel .panel .chip:hover{border-color:var(--signal);color:var(--ink)}
 .msel .panel .chip.on{background:var(--signal);border-color:var(--signal);color:#fff;font-weight:700}
 .msel .panel .chip.op{background:var(--navy-3);border-color:var(--navy-3);color:#fff;font-weight:600;font-family:var(--sans)}
+/* 2026-12-08 分組下拉（根因依人員／系統／設備）：組別標題佔一整列，點標題＝整組勾選／取消 */
+.msel .panel .ms-grp{flex:1 1 100%;grid-column:1/-1;display:flex;align-items:center;gap:6px;margin-top:6px;padding:5px 9px;border-radius:6px;background:#eef3f8;color:#1a4c75;font-size:12.5px;font-weight:800;cursor:pointer;user-select:none;font-family:var(--sans)}
+.msel .panel .ms-grp small{color:#7a8a99;font-weight:600}
+.msel .panel .ms-grp .gall{margin-left:auto;font-size:11.5px;font-weight:700;color:#d97a2b}
+.msel .panel .ms-grp:hover{background:#e2ebf3}
 /* ── 篩選器：面板浮在被點的按鈕正下方，不把後面的內容往下推 ── */
 .msel.open .panel{border-color:var(--signal);background:#fbfdfe}
 .msel.open>button{border-color:var(--signal);background:var(--teal-l);color:var(--navy);font-weight:700}
@@ -4079,6 +4084,7 @@ https://github.com/nodeca/pako/blob/main/LICENSE
             <div class="msel" id="ms-f-ncprob"></div>
             <div class="msel" id="ms-f-ncmain"></div>
             <div class="msel" id="ms-f-ncleaf"></div>
+            <div class="msel" id="ms-f-ncelem" title="三要素：依根因自動分類（人員／系統／設備）"></div>
             <div class="msel" id="ms-f-ncfactor"></div>
             <div class="msel" id="ms-f-ncimp"></div>
             <div class="msel" id="ms-f-ncfocus"></div>
@@ -12226,7 +12232,7 @@ function bindDatePicker(elOrId){
   inp.addEventListener("focus",openBox);
 }
 
-function MSel(elId,label,getOptions,onChange,getLabel){
+function MSel(elId,label,getOptions,onChange,getLabel,cfg){
   const root=document.getElementById(elId);
   const lbl=o=>getLabel?getLabel(o):o;
   const st={sel:new Set(),q:"",composing:false};
@@ -12240,6 +12246,15 @@ function MSel(elId,label,getOptions,onChange,getLabel){
       set(arr){st.sel=new Set(arr);},refresh(){},label,fmt:lbl,opts:()=>{try{return getOptions();}catch(e){return [];}}};
   }
   function btnHtml(){return `<button type="button">${label}${st.sel.size?` <span class="cnt">${st.sel.size}</span>`:""} <span class="car">▼</span></button><div class="panel"></div>`;}
+  // 2026-12-08 cfg.group(o)→組別、cfg.groups＝組別順序、cfg.groupLabel(g)：有給就分組顯示（例：根因依人員／系統／設備）
+  function chipHtml(o){return `<span class="chip ${st.sel.has(o)?"on":""}" data-v="${esc(o)}">${esc(lbl(o))||"(空白)"}</span>`;}
+  function chipsHtml(opts){
+    if(!cfg||typeof cfg.group!=="function")return opts.map(chipHtml).join("");
+    const by=new Map();opts.forEach(o=>{const g=cfg.group(o)||"其他";if(!by.has(g))by.set(g,[]);by.get(g).push(o);});
+    const order=[...(cfg.groups||[]),...[...by.keys()].filter(g=>!(cfg.groups||[]).includes(g))];
+    return order.filter(g=>by.has(g)).map(g=>{const list=by.get(g),all=list.every(o=>st.sel.has(o));
+      return `<span class="ms-grp" data-g="${esc(g)}" title="點一下＝整組${all?"取消":"勾選"}">${esc(cfg.groupLabel?cfg.groupLabel(g):g)} <small>${list.length}</small><span class="gall">${all?"整組取消":"整組勾選"}</span></span>`+list.map(chipHtml).join("");}).join("");
+  }
   function renderPanel(){
     const opts=getOptions().filter(o=>!st.q||String(o).toLowerCase().includes(st.q)||String(lbl(o)).toLowerCase().includes(st.q));
     const p=root.querySelector(".panel");
@@ -12247,7 +12262,7 @@ function MSel(elId,label,getOptions,onChange,getLabel){
       <div class="chips">
         <span class="chip op" data-op="all">✓ 一鍵全選${st.q?"(顯示中)":""}</span>
         <span class="chip op" data-op="none">✕ 清除</span>
-        ${opts.map(o=>`<span class="chip ${st.sel.has(o)?"on":""}" data-v="${esc(o)}">${esc(lbl(o))||"(空白)"}</span>`).join("")}
+        ${chipsHtml(opts)}
       </div>`;
     const srch=p.querySelector(".srch");
     // 中文（或日韓）輸入法在組字（尚未選字確定）過程中會持續觸發 input 事件；
@@ -12264,7 +12279,8 @@ function MSel(elId,label,getOptions,onChange,getLabel){
       const inp=p.querySelector(".srch");if(inp){inp.focus();inp.setSelectionRange(inp.value.length,inp.value.length);}
     };
     srch.onclick=e=>e.stopPropagation();
-    p.querySelectorAll(".chip[data-v]").forEach(ch=>ch.onclick=e=>{e.stopPropagation();const v=ch.getAttribute("data-v");st.sel.has(v)?st.sel.delete(v):st.sel.add(v);ch.classList.toggle("on");refreshBtn();onChange();});
+    p.querySelectorAll(".chip[data-v]").forEach(ch=>ch.onclick=e=>{e.stopPropagation();const v=ch.getAttribute("data-v");st.sel.has(v)?st.sel.delete(v):st.sel.add(v);ch.classList.toggle("on");refreshBtn();onChange();if(cfg&&cfg.group)renderPanel();});
+    p.querySelectorAll(".ms-grp[data-g]").forEach(h=>h.onclick=e=>{e.stopPropagation();const g=h.getAttribute("data-g"),list=opts.filter(o=>(cfg.group(o)||"其他")===g),all=list.every(o=>st.sel.has(o));list.forEach(o=>all?st.sel.delete(o):st.sel.add(o));renderPanel();refreshBtn();onChange();});
     p.querySelector('[data-op=all]').onclick=e=>{e.stopPropagation();opts.forEach(o=>st.sel.add(o));renderPanel();refreshBtn();onChange();};
     p.querySelector('[data-op=none]').onclick=e=>{e.stopPropagation();st.sel.clear();st.q="";renderPanel();refreshBtn();onChange();};
   }
@@ -15625,16 +15641,23 @@ const Home={
     const L={ok:"✅ 達標",near:"⚠ 接近",bad:"❌ 未達標",na:"— 無資料"};
     const fmt=(d,v)=>isFinite(v)?(+v).toFixed(d.dp)+(d.unit||""):"—";
     const cmp=(d,v,p)=>{if(!isFinite(v)||!isFinite(p)||d.snapshot)return "";const df=v-p;if(Math.abs(df)<1e-9)return `<span class="hint">與${R.pl}持平</span>`;const better=d.low?df<0:df>0;return `<span style="color:${better?"var(--ok)":"var(--bad)"}">${df>0?"▲":"▼"} ${Math.abs(df).toFixed(d.dp)} 比${R.pl}${better?"改善":"變差"}</span>`;};
-    const one=(d,vt)=>{const v=val(d,R.from,R.to,vt),p=d.snapshot?NaN:val(d,R.pf,R.pt,vt),t=Trend.kpiCfg(d.id,vt).tgt;return {d,vt,v,p,t,s:st(d,v,t)};};
+    const one=(d,vt)=>{const v=val(d,R.from,R.to,vt),p=d.snapshot?NaN:val(d,R.pf,R.pt,vt),c=Trend.kpiCfg(d.id,vt),t=c.tgt,lo=c.lo;const s=st(d,v,t);return {d,vt,v,p,t,lo,s,best:s==="ok"&&lo!=null&&v<lo};};
+    // 2026-12-08 區間目標：低於下限顯示「優於目標」，目標寫成「4.00–5.00」
+    const lab=o=>o.s==="ok"&&o.lo!=null?(o.best?"✅ 優於目標":"✅ 達標"):L[o.s];
+    const tgtTxt=o=>o.lo!=null?`${fmt(o.d,o.lo)}–${fmt(o.d,o.t)}`:`${o.d.low?"≤":"≥"} ${fmt(o.d,o.t)}`;
     const gauge=o=>{const d=o.d,v=isFinite(o.v)?o.v:0,t=isFinite(o.t)?o.t:0;const W=200,H=118,cx=100,cy=104,R0=80,sw=18;let max,z;
       if(d.unit==="%"&&!d.low){max=100;z=[[0,t*0.9,"#d9473b"],[t*0.9,t,"#e89a3c"],[t,100,"#2e8b57"]];}
       else{const nr=t>0?t*1.1:0.5;max=Math.max(t*2,v*1.25,nr*2,d.unit==="%"?20:1);if(d.id==="psc_det"||d.id==="int_overdue")max=Math.max(3,v+1);z=[[0,t>0?t:0.25,"#2e8b57"],[t>0?t:0.25,t>0?nr:0.75,"#e89a3c"],[t>0?nr:0.75,max,"#d9473b"]];}
+      const lo=o.lo,rng=lo!=null&&d.low&&t>lo; // 2026-12-08 區間目標：綠＝低於下限、橘＝區間內、紅＝高於上限
+      if(rng){max=Math.max(t*1.6,v*1.25,lo+1);if(d.unit==="%")max=Math.max(max,20);z=[[0,lo,"#2e8b57"],[lo,t,"#e89a3c"],[t,max,"#d9473b"]];}
       const ang=x=>Math.PI*(1-Math.min(Math.max(x,0),max)/max),pt=(x,r)=>[cx+r*Math.cos(ang(x)),cy-r*Math.sin(ang(x))];
       const arc=(a,b,c)=>{const[x1,y1]=pt(a,R0),[x2,y2]=pt(b,R0);return `<path d="M${x1.toFixed(1)} ${y1.toFixed(1)} A${R0} ${R0} 0 0 1 ${x2.toFixed(1)} ${y2.toFixed(1)}" stroke="${c}" stroke-width="${sw}" fill="none"/>`;};
       const[nx,ny]=pt(v,R0-14),[a1,b1]=pt(t,R0-sw/2-3),[a2,b2]=pt(t,R0+sw/2+3);
+      const tk=x=>{const[p1,q1]=pt(x,R0-sw/2-3),[p2,q2]=pt(x,R0+sw/2+3),[tx,ty]=pt(x,R0+sw/2+11);return `<line x1="${p1.toFixed(1)}" y1="${q1.toFixed(1)}" x2="${p2.toFixed(1)}" y2="${q2.toFixed(1)}" stroke="#1d2a33" stroke-width="3"/><text x="${tx.toFixed(1)}" y="${(ty+3).toFixed(1)}" font-size="9.5" font-weight="700" fill="#1d2a33" text-anchor="middle">${(+x).toFixed(d.dp)}</text>`;};
+      const band=rng?tk(lo)+tk(t):"";
       const mx=d.unit==="%"&&!d.low?"100":(+max).toFixed(d.dp);
-      return `<svg viewBox="0 0 ${W} ${H}" class="hm-gauge" role="img" aria-label="${this.esc(d.name)} ${fmt(d,o.v)}，目標 ${fmt(d,o.t)}">${z.filter(q=>q[1]>q[0]).map(q=>arc(q[0],q[1],q[2])).join("")}<line x1="${a1.toFixed(1)}" y1="${b1.toFixed(1)}" x2="${a2.toFixed(1)}" y2="${b2.toFixed(1)}" stroke="#1d2a33" stroke-width="3"><title>目標 ${fmt(d,o.t)}</title></line>${isFinite(o.v)?`<line x1="${cx}" y1="${cy}" x2="${nx.toFixed(1)}" y2="${ny.toFixed(1)}" stroke="#1d2a33" stroke-width="3.5" stroke-linecap="round"/>`:""}<circle cx="${cx}" cy="${cy}" r="7" fill="#1d2a33"/><text x="${cx-R0}" y="${cy+13}" font-size="10" fill="#6f7f8f" text-anchor="middle">0</text><text x="${cx+R0}" y="${cy+13}" font-size="10" fill="#6f7f8f" text-anchor="middle">${mx}</text></svg>`;};
-    const card=o=>`<div class="hm-kg ${o.s}"><div class="hm-kgh">${this.esc(o.d.name)}</div>${gauge(o)}<div class="hm-kgv"><b>${fmt(o.d,o.v)}</b> <span class="hm-kst ${o.s}">${L[o.s]}</span></div><div class="hint">目標 ${o.d.low?"≤":"≥"} ${fmt(o.d,o.t)}　${cmp(o.d,o.v,o.p)}</div></div>`;
+      return `<svg viewBox="0 0 ${W} ${H}" class="hm-gauge" role="img" aria-label="${this.esc(d.name)} ${fmt(d,o.v)}，目標 ${fmt(d,o.t)}">${z.filter(q=>q[1]>q[0]).map(q=>arc(q[0],q[1],q[2])).join("")}${band}<line x1="${a1.toFixed(1)}" y1="${b1.toFixed(1)}" x2="${a2.toFixed(1)}" y2="${b2.toFixed(1)}" stroke="#1d2a33" stroke-width="3"><title>目標 ${fmt(d,o.t)}</title></line>${isFinite(o.v)?`<line x1="${cx}" y1="${cy}" x2="${nx.toFixed(1)}" y2="${ny.toFixed(1)}" stroke="#1d2a33" stroke-width="3.5" stroke-linecap="round"/>`:""}<circle cx="${cx}" cy="${cy}" r="7" fill="#1d2a33"/><text x="${cx-R0}" y="${cy+13}" font-size="10" fill="#6f7f8f" text-anchor="middle">0</text><text x="${cx+R0}" y="${cy+13}" font-size="10" fill="#6f7f8f" text-anchor="middle">${mx}</text></svg>`;};
+    const card=o=>`<div class="hm-kg ${o.s}"><div class="hm-kgh">${this.esc(o.d.name)}</div>${gauge(o)}<div class="hm-kgv"><b>${fmt(o.d,o.v)}</b> <span class="hm-kst ${o.s}">${lab(o)}</span></div><div class="hint">目標 ${tgtTxt(o)}　${cmp(o.d,o.v,o.p)}</div></div>`;
     const ships=vt=>this.active().filter(s=>String(s.vtype||"").toLowerCase()===vt).length;
     let nOk=0,nAll=0;
     const main=defs.filter(d=>Trend.kpiCfg(d.id).main),rest=defs.filter(d=>!Trend.kpiCfg(d.id).main);
@@ -15644,7 +15667,7 @@ const Home={
       const ok=os.filter(o=>o.s==="ok").length,has=os.filter(o=>o.s!=="na").length;
       return `<div class="hm-ktype ${k}"><div class="hm-kth"><b>${lbl}</b><span class="hint">${ships(k)} 艘</span><span class="hm-kpill">${ok}／${has} 達標</span></div><div class="hm-kgs">${os.map(card).join("")}</div></div>`;};
     const cell=(d,k)=>{if(!Trend.kpiApplies(d.id,k))return `<td class="hint">不適用</td>`;const o=get(d,k);
-      return `<td><b>${fmt(d,o.v)}</b> <span class="hm-kst ${o.s}">${L[o.s]}</span><div class="hint">目標 ${d.low?"≤":"≥"} ${fmt(d,o.t)}　${cmp(d,o.v,o.p)}</div></td>`;};
+      return `<td><b>${fmt(d,o.v)}</b> <span class="hm-kst ${o.s}">${lab(o)}</span><div class="hint">目標 ${tgtTxt(o)}　${cmp(d,o.v,o.p)}</div></td>`;};
     const canSet=Trend.canEditKpi&&Trend.canEditKpi();
     return `<div class="hm-sect"><h2>🎯 KPI 達成狀況</h2>
         <span class="hm-kpill">期間 <select id="hmKper" onchange="Home.kper=this.value;Home.render();Home.renderDashKpi()">${[["ty","今年"],["12","近 12 個月"],["ly","去年"]].map(([v,l])=>`<option value="${v}"${this.kper===v?" selected":""}>${l}</option>`).join("")}</select></span>
@@ -16806,6 +16829,28 @@ function passTags(ms,v,fallback){
 }
 /* 三要素（ncFactor）也支援多選存值，但存的分隔符號是「、」不是「‖」，
    所以不能沿用 passTags／ncTags，另外用 ncFactorSplit 拆解比對。 */
+/* 2026-12-08 根因→三要素（人員／系統／設備）：以分類樹 rootCause 的對應為準；舊資料沒填根因的，退回看 ncFactor 文字 */
+const NC_ELEMS=["人員","系統","設備"];
+let _ncElemMapRef=null,_ncElemMap=new Map();
+function ncRootElemMap(){
+  const rc=(typeof NCTree!=="undefined"&&NCTree.list&&NCTree.list.rootCause)||[];
+  if(rc!==_ncElemMapRef||_ncElemMap.size!==rc.length){_ncElemMap=new Map();rc.forEach(x=>{if(Array.isArray(x)&&x[0])_ncElemMap.set(x[0],x[1]||"");});_ncElemMapRef=rc;}
+  return _ncElemMap;
+}
+function ncRootElem(name){return ncRootElemMap().get(name)||"";}
+function ncElemsOf(d){
+  const s=new Set();ncFactorSplit(d&&d.ncRoot).forEach(r=>{const e=ncRootElem(r);if(e)s.add(e);});
+  if(!s.size)ncFactorSplit(d&&d.ncFactor).forEach(f=>{const e=String(f).replace(/因素$/,"");if(NC_ELEMS.includes(e))s.add(e);});
+  return [...s];
+}
+function ncRootOptsGrouped(){
+  const rc=(typeof NCTree!=="undefined"&&NCTree.list&&NCTree.list.rootCause)||[];
+  let names=rc.map(x=>x[0]).filter(Boolean);
+  if(!names.length)names=[...new Set((App.defs||[]).map(d=>ncFactorSplit(d.ncRoot)).flat())].filter(Boolean).sort();
+  const rk=n=>{const i=NC_ELEMS.indexOf(ncRootElem(n));return i<0?9:i;};
+  return names.map((n,i)=>[n,i]).sort((a,b)=>rk(a[0])-rk(b[0])||a[1]-b[1]).map(x=>x[0]);
+}
+const NC_ROOT_GROUP_CFG={group:n=>ncRootElem(n)||"其他",groups:NC_ELEMS.slice(),groupLabel:g=>g==="其他"?"其他（分類樹沒有的舊名稱）":g+"因素"};
 function passFactor(ms,v,fallback){
   if(!ms||!ms.sel||!ms.sel.size)return true;
   const tags=ncFactorSplit(v);
@@ -17147,7 +17192,7 @@ const AdvFilterEngine={
 FilterVisEngine.register("defs",{label:"缺失紀錄總表",fields:[
   ["ship","船名","ms-f-ship"],["vtype","船型","ms-f-vtype"],["place","檢查地點","ms-f-place"],["insp","檢查員","ms-f-insp"],["icat","檢查類型","ms-f-icat"],["itype","檢查來源","ms-f-itype"],["icTopic","內稽類別","ms-f-ictopic"],["sup","督導","ms-f-sup"],
   ["rank","責任人職位","ms-f-rank"],["person","責任人姓名","ms-f-person"],
-  ["ncprob","問題別","ms-f-ncprob"],["ncmain","大類","ms-f-ncmain"],["ncleaf","具體名稱","ms-f-ncleaf"],["ncfactor","根因","ms-f-ncfactor"],
+  ["ncprob","問題別","ms-f-ncprob"],["ncmain","大類","ms-f-ncmain"],["ncleaf","具體名稱","ms-f-ncleaf"],["ncelem","三要素","ms-f-ncelem"],["ncfactor","根因","ms-f-ncfactor"],
   ["ncimp","重要程度","ms-f-ncimp"],["ncfocus","重要關注","ms-f-ncfocus"],["risk","風險","ms-f-risk"]],
   cloudKey:"defs_filter_visibility"});
 AdvFilterEngine.register("defs",{
@@ -17532,7 +17577,9 @@ const Defs={
     this.ms.ncleaf=MSel("ms-f-ncleaf","具體名稱",()=>ncLeavesForProbsMains(this.ms.ncprob.sel,this.ms.ncmain.sel).sort(),rerun);
     this.ms.ncimp=MSel("ms-f-ncimp","重要程度",()=>[...new Set(App.defs.map(d=>d.ncImp||""))].filter(Boolean).sort(),rerun);
     this.ms.ncfocus=MSel("ms-f-ncfocus","重要關注",()=>["是","否"],rerun);
-    this.ms.ncfactor=MSel("ms-f-ncfactor","根因",()=>{const cat=(typeof NCTree!=="undefined"?NCTree.list.rootCause:[])||[];const names=cat.map(x=>x[0]);return names.length?names:[...new Set(App.defs.map(d=>ncFactorSplit(d.ncRoot)).flat())].filter(Boolean).sort();},rerun);
+    // 2026-12-08 三要素篩選（依根因自動分類）＋根因下拉依人員／系統／設備分組
+    this.ms.ncelem=MSel("ms-f-ncelem","三要素",()=>[...NC_ELEMS,"(未填根因)"],rerun,v=>v==="(未填根因)"?v:v+"因素");
+    this.ms.ncfactor=MSel("ms-f-ncfactor","根因",()=>{const sel=this.ms.ncelem&&this.ms.ncelem.sel;const all=ncRootOptsGrouped();return sel&&sel.size?all.filter(n=>sel.has(ncRootElem(n))):all;},rerun,undefined,NC_ROOT_GROUP_CFG);
     this.ms.risk=MSel("ms-f-risk","風險",()=>["3","2","1",""],rerun,v=>({"1":"低","2":"中","3":"高"})[String(v)]||"(空白)");
     // 結案狀態：跟「清單模式」的燈號同一套判斷（list3Status）
     this.ms.close=MSel("ms-f-close","結案狀態",()=>["已結案","待船上改善","FLOW 結案","已填改善措施","未填改善措施"],rerun);
@@ -18486,6 +18533,7 @@ const Defs={
       if(!passTags(this.ms.ncleaf,d.ncLeaf,"(未分類)"))return false;
       if(!this.ms.ncimp.pass(d.ncImp||""))return false;
       if(!this.ms.ncfocus.pass(d.ncFocus||""))return false;
+      if(this.ms.ncelem&&this.ms.ncelem.sel.size){const el=ncElemsOf(d);if(!(el.length?el.some(x=>this.ms.ncelem.sel.has(x)):this.ms.ncelem.sel.has("(未填根因)")))return false;}
       if(!passFactor(this.ms.ncfactor,d.ncRoot))return false;
       if(!this.ms.risk.pass(String(d.risk||"")))return false;
       if(this.ms.close&&!this.ms.close.pass(this.list3Status(d)[1]))return false;
@@ -37103,8 +37151,13 @@ const Trend={
   kpiApplies(id,vt){const d=this.KPI_DEFS.find(k=>k.id===id);return !d||!d.only||!vt||d.only===vt;},
   kpiCfg(id,vt){const def=this.KPI_DEFS.find(k=>k.id===id)||{};const s=(this.kpiData.items||{})[id]||{};
     let tgt=(s.tgt===""||s.tgt==null)?def.tgt:+s.tgt;
-    if(vt){const b=s.byType&&s.byType[vt];if(b&&b.tgt!==""&&b.tgt!=null&&isFinite(+b.tgt))tgt=+b.tgt;}
-    return {on:s.on!==false,main:s.main!=null?!!s.main:!!def.main,tgt};},
+    const okN=x=>x!==""&&x!=null&&isFinite(+x);
+    let lo=def.low&&okN(s.lo)?+s.lo:null;
+    if(vt){const b=s.byType&&s.byType[vt];if(b&&okN(b.tgt))tgt=+b.tgt;if(def.low&&b&&okN(b.lo))lo=+b.lo;}
+    if(lo!=null&&!(isFinite(tgt)&&lo<tgt))lo=null; // 2026-12-08 區間目標：下限要小於上限才有效
+    return {on:s.on!==false,main:s.main!=null?!!s.main:!!def.main,tgt,lo};},
+  /* 2026-12-08 區間目標（例：SIRE 4～5）：只限越低越好的指標；達標仍看上限，低於下限＝優於目標 */
+  kpiTgtTxt(def,cfg,f){if(cfg.tgt==null||!isFinite(cfg.tgt))return "—";return cfg.lo!=null?`${f(cfg.lo)} ～ ${f(cfg.tgt)}`:`${def.low?"≤":"≥"} ${f(cfg.tgt)}`;},
   canEditKpi(){return typeof Role!=="undefined"&&Role.isAdmin&&Role.isAdmin();},
   async kpiLoad(force){
     if(this.kpiLoaded&&!force)return;
@@ -37180,10 +37233,10 @@ const Trend={
       const light=!hasT||!isFinite(v)?"n":ok?"g":better?"a":"r";
       const extra=def.id==="int_ach"?(()=>{const a=this.intAchieve(from,to,vt);return a.req?`<div class="hint" style="font-size:11px;font-weight:400">應執行約 ${a.req.toFixed(0)} 次，達成 ${a.act.toFixed(0)} 次<br>${Object.keys(a.by).map(k=>{const b=a.by[k];return `${esc(k)} ${b.req?Math.round(b.act/b.req*100):0}%（${b.act.toFixed(0)}／${b.req.toFixed(0)}）`;}).join("<br>")}</div>`:"";})():"";
       return `<tr><td><b>${esc(def.name)}</b>${def.hint?`<div class="hint" style="font-size:11px">${esc(def.hint)}</div>`:""}</td>
-        <td style="text-align:right">${hasT?(def.low?"≤ ":"≥ ")+fmt(def,cfg.tgt):"—"}</td>
+        <td style="text-align:right;white-space:nowrap">${this.kpiTgtTxt(def,cfg,x=>fmt(def,x))}</td>
         <td style="text-align:right"><b>${fmt(def,v)}</b>${extra}</td>
         <td style="text-align:right">${def.snapshot?"<span class='hint'>目前狀態</span>":fmt(def,p)}</td>
-        <td style="white-space:nowrap"><span class="dlight ${light}"></span>${{g:"達標",a:"進步中",r:"未達標",n:"—"}[light]}</td>
+        <td style="white-space:nowrap"><span class="dlight ${light}"></span>${light==="g"&&cfg.lo!=null?(v<cfg.lo?"優於目標":"達標（區間內）"):{g:"達標",a:"進步中",r:"未達標",n:"—"}[light]}</td>
         <td>${def.snapshot?"":`<canvas class="kpi-spark" data-id="${def.id}" width="120" height="30" style="width:120px;height:30px"></canvas>`}</td></tr>`;
     }).join("");
     const vtBtn=(k,l)=>`<button class="btn sm${vt===k?" primary":""}" onclick="Trend.kpiVt='${k}';Trend.renderKpi()">${l}</button>`;
@@ -37198,7 +37251,7 @@ const Trend={
       const fin=vals.filter(isFinite);if(!fin.length)return;
       const mx=Math.max(...fin,isFinite(cfg.tgt)?cfg.tgt:0)*1.1||1;
       const Y=v=>h-2-v/mx*(h-4),X=i=>i/(vals.length-1)*(w-6)+3;
-      if(isFinite(cfg.tgt)){c.strokeStyle="#b9c6d0";c.setLineDash([3,2]);c.beginPath();c.moveTo(0,Y(cfg.tgt));c.lineTo(w,Y(cfg.tgt));c.stroke();c.setLineDash([]);}
+      if(cfg.lo!=null&&isFinite(cfg.tgt)){c.fillStyle="rgba(232,154,60,.2)";c.fillRect(0,Y(cfg.tgt),w,Math.max(1,Y(cfg.lo)-Y(cfg.tgt)));}if(isFinite(cfg.tgt)){c.strokeStyle="#b9c6d0";c.setLineDash([3,2]);c.beginPath();c.moveTo(0,Y(cfg.tgt));c.lineTo(w,Y(cfg.tgt));c.stroke();c.setLineDash([]);}
       c.strokeStyle="#245d8a";c.lineWidth=1.6;c.beginPath();let st=false;
       vals.forEach((v,i)=>{if(!isFinite(v))return;st?c.lineTo(X(i),Y(v)):c.moveTo(X(i),Y(v));st=true;});c.stroke();
       const li=vals.map(v=>isFinite(v)).lastIndexOf(true);
@@ -37210,15 +37263,18 @@ const Trend={
     // 2026-11-20 第 3 階段：改成彈出視窗（首頁、Dash Board、KPI 成績單都可以開），油輪／散裝船分開設
     let m=document.getElementById("kpiSetModal");
     if(!m){m=document.createElement("div");m.className="modal-bg";m.id="kpiSetModal";
-      m.innerHTML=`<div class="modal" style="max-width:860px"><div class="mh"><h3>⚙ 設定 KPI 目標 <span class="tag">Owner／管理員</span></h3><button class="x" onclick="Trend.kpiClose()">✕</button></div><div class="mb" id="kpiSetBody"></div>
+      m.innerHTML=`<div class="modal" style="max-width:1000px"><div class="mh"><h3>⚙ 設定 KPI 目標 <span class="tag">Owner／管理員</span></h3><button class="x" onclick="Trend.kpiClose()">✕</button></div><div class="mb" id="kpiSetBody"></div>
         <div class="mf"><button class="btn" onclick="Trend.kpiClose()">取消</button><button class="btn primary" onclick="Trend.kpiSave()">💾 儲存目標</button></div></div>`;
       document.body.appendChild(m);}
     await this.kpiLoad(true);
     const raw=id=>((this.kpiData.items||{})[id])||{};
     const inp=(def,vt)=>{if(vt&&!this.kpiApplies(def.id,vt))return `<span class="hint">不適用</span>`;
-      const r=raw(def.id),v=vt?(r.byType&&r.byType[vt]?r.byType[vt].tgt:null):this.kpiCfg(def.id).tgt;
-      return `<span style="white-space:nowrap">${def.low?"≤":"≥"} <input type="number" step="any" data-ktgt="${def.id}" data-kvt="${vt}" value="${v!=null&&v!==""&&isFinite(+v)?+v:""}" placeholder="${vt?"同全船隊":""}" style="width:86px"> ${def.unit}</span>`;};
-    document.getElementById("kpiSetBody").innerHTML=`<p class="hint" style="margin:0 0 8px;line-height:1.7">存到雲端後全公司共用（首頁、Dash Board、KPI 成績單同一份）。油輪、散裝船可以分開設目標，<b>空白＝沿用全船隊目標</b>；SIRE／CDI 只有油輪、RightShip 只有散裝船。勾「指針圖」的指標會用指針圖顯示在首頁和 Dash Board，其餘收在「其他 KPI」表格。</p>
+      const r=raw(def.id),bt=vt?((r.byType&&r.byType[vt])||{}):null,v=vt?(bt.tgt!=null?bt.tgt:null):this.kpiCfg(def.id).tgt,lo=vt?bt.lo:r.lo;
+      const nv=x=>x!=null&&x!==""&&isFinite(+x)?+x:"";
+      // 2026-12-08 越低越好的指標多一格「下限」：填了就是區間目標（例 4 ～ 5），空白＝只看上限
+      const loIn=(def.low&&!/^(psc_det|int_overdue)$/.test(def.id))?`<input type="number" step="any" data-klo="${def.id}" data-kvt="${vt}" value="${nv(lo)}" placeholder="${vt?"沿用":"下限"}" title="下限（選填）：填了就變成區間目標，例如 4 ～ 5；低於下限算「優於目標」" style="width:62px"> ～ `:def.low?"≤ ":"≥ ";
+      return `<span style="white-space:nowrap">${loIn}<input type="number" step="any" data-ktgt="${def.id}" data-kvt="${vt}" value="${nv(v)}" placeholder="${vt?"同全船隊":def.low?"上限":""}" style="width:${def.low?72:86}px"> ${def.unit}</span>`;};
+    document.getElementById("kpiSetBody").innerHTML=`<p class="hint" style="margin:0 0 8px;line-height:1.7">存到雲端後全公司共用（首頁、Dash Board、KPI 成績單同一份）。油輪、散裝船可以分開設目標，<b>空白＝沿用全船隊目標</b>；<b>越低越好</b>的指標可以填<b>區間（下限 ～ 上限）</b>，例如 SIRE 4 ～ 5：低於下限算「優於目標」、區間內算「達標」、超過上限算「未達標」，下限空白＝只看上限；SIRE／CDI 只有油輪、RightShip 只有散裝船。勾「指針圖」的指標會用指針圖顯示在首頁和 Dash Board，其餘收在「其他 KPI」表格。</p>
       <div class="tblwrap"><table class="tbl"><thead><tr><th style="width:50px">顯示</th><th style="width:60px">指針圖</th><th>KPI 指標</th><th>全船隊目標</th><th>🛢 油輪目標</th><th>⛴ 散裝船目標</th></tr></thead><tbody>
       ${this.KPI_DEFS.map(def=>{const cfg=this.kpiCfg(def.id);return `<tr><td style="text-align:center"><input type="checkbox" data-kon="${def.id}" ${cfg.on?"checked":""}></td><td style="text-align:center"><input type="checkbox" data-kmain="${def.id}" ${cfg.main?"checked":""}></td><td><b>${esc(def.name)}</b><div class="hint" style="font-size:11.5px">${def.low?"越低越好":"越高越好"}${def.only?`・只適用${def.only==="tanker"?"油輪":"散裝船"}`:""}</div></td><td>${inp(def,"")}</td><td>${inp(def,"tanker")}</td><td>${inp(def,"bulk")}</td></tr>`;}).join("")}
       </tbody></table></div>`;
@@ -37236,9 +37292,15 @@ const Trend={
     this.KPI_DEFS.forEach(def=>{
       const on=!!(q(`[data-kon="${def.id}"]`)||{}).checked;
       const main=!!(q(`[data-kmain="${def.id}"]`)||{}).checked;
-      const byType={};this.KPI_VT.forEach(([k])=>{if(!this.kpiApplies(def.id,k))return;const v=num(q(`[data-ktgt="${def.id}"][data-kvt="${k}"]`));if(v!=null)byType[k]={tgt:v};});
-      items[def.id]={on,main,tgt:num(q(`[data-ktgt="${def.id}"][data-kvt=""]`)),byType};
+      const byType={};this.KPI_VT.forEach(([k])=>{if(!this.kpiApplies(def.id,k))return;const v=num(q(`[data-ktgt="${def.id}"][data-kvt="${k}"]`)),lo=def.low?num(q(`[data-klo="${def.id}"][data-kvt="${k}"]`)):null;if(v!=null||lo!=null){byType[k]={tgt:v};if(lo!=null)byType[k].lo=lo;}});
+      const lo=def.low?num(q(`[data-klo="${def.id}"][data-kvt=""]`)):null;
+      items[def.id]={on,main,tgt:num(q(`[data-ktgt="${def.id}"][data-kvt=""]`)),byType};if(lo!=null)items[def.id].lo=lo;
     });
+    // 2026-12-08 區間目標檢查：下限一定要小於上限（上限空白就看沿用的那個）
+    const bad=[];this.KPI_DEFS.forEach(def=>{const it=items[def.id],hiF=it.tgt!=null?it.tgt:def.tgt;
+      if(it.lo!=null&&!(it.lo<hiF))bad.push(`${def.name}（全船隊 ${it.lo} ～ ${hiF}）`);
+      Object.keys(it.byType||{}).forEach(k=>{const b=it.byType[k],hi=b.tgt!=null?b.tgt:hiF,l=b.lo!=null?b.lo:it.lo;if(l!=null&&!(l<hi))bad.push(`${def.name}（${k==="tanker"?"油輪":"散裝船"} ${l} ～ ${hi}）`);});});
+    if(bad.length){toast("⚠ 下限要小於上限，請修正："+bad.join("、"),true);return;}
     const next={items},now=Date.now();
     try{
       let rows;
@@ -37251,7 +37313,7 @@ const Trend={
       }
       if(!rows||!rows.length){toast("⚠ KPI 目標剛被其他人更新過，已重新載入，請再改一次",true);await this.kpiLoad(true);this.kpiEdit();this.kpiChanged();return;}
       this.kpiData=next;this.kpiUpdated=now;this.kpiLoaded=true;
-      if(typeof Audit!=="undefined")Audit.log("修改","KPI 目標",this.KPI_DEFS.map(d=>{const it=items[d.id],bt=it.byType||{};return `${d.name}${it.on?"":"(停用)"}=${it.tgt??"預設"}${bt.tanker?`／油輪 ${bt.tanker.tgt}`:""}${bt.bulk?`／散裝 ${bt.bulk.tgt}`:""}`;}).join("；"));
+      if(typeof Audit!=="undefined")Audit.log("修改","KPI 目標",this.KPI_DEFS.map(d=>{const it=items[d.id],bt=it.byType||{};return `${d.name}${it.on?"":"(停用)"}=${it.lo!=null?it.lo+"～":""}${it.tgt??"預設"}${bt.tanker?`／油輪 ${bt.tanker.lo!=null?bt.tanker.lo+"～":""}${bt.tanker.tgt??"同全船隊"}`:""}${bt.bulk?`／散裝 ${bt.bulk.lo!=null?bt.bulk.lo+"～":""}${bt.bulk.tgt??"同全船隊"}`:""}`;}).join("；"));
       this.kpiClose();toast("✓ KPI 目標已儲存，全公司共用");this.kpiChanged();
     }catch(e){toast("⚠ 儲存失敗："+e.message,true);}
   },
@@ -38453,10 +38515,10 @@ const Insp={
 const ST_LABEL={pending:"待查核",ok:"本輪無類似情形",similar:"有類似問題",na:"本船型不適用"};
 /* 2026-11-05 專項自查（外部填單頁）改成四個選項：已解決／需後續追蹤都存 status=similar，用 simKind 區分（舊資料沒有＝需後續追蹤）。
    這幾個欄位要在「主系統 ⇄ 外部草稿」之間雙向保留，少一個就會在同步時被洗掉。 */
-const SC_EXT_FIELDS=["status","note","actual","closed","closedAt","simKind","track","flowNo","trackOther","checkedBy","checkedAt"];
+const SC_EXT_FIELDS=["status","note","actual","closed","closedAt","simKind","track","flowNo","partNo","trackOther","checkedBy","checkedAt"];
 const scKind=it=>it&&it.status==="similar"?(it.simKind==="fixed"?"fixed":"track"):"";
 function scStatusLabel(it){const k=scKind(it);return k==="fixed"?"有類似問題，已解決":k==="track"?"有類似問題，需後續追蹤":(ST_LABEL[(it&&it.status)||"pending"]||"待查核");}
-function scTrackText(it){return (it.track||[]).map(t=>t==="FLOW"&&it.flowNo?`FLOW（單號 ${it.flowNo}）`:t==="其他"&&it.trackOther?`其他（${it.trackOther}）`:t).join("、");}
+function scTrackText(it){return (it.track||[]).map(t=>t==="FLOW"&&it.flowNo?`FLOW（單號 ${it.flowNo}）`:t==="物料配件"&&it.partNo?`物料配件（單號 ${it.partNo}）`:t==="其他"&&it.trackOther?`其他（${it.trackOther}）`:t).join("、");}
 
 
 
