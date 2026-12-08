@@ -663,15 +663,28 @@ const Exp={
 
 /* ── 船上平台同步（2026-12-03）──
    ・hvpq_cited：被開過的題號＋哪艘船、日期（不含缺失原文），船上平台「交接注意清單」用
+   ・hvpq_cited_txt（12/07）：HVPQ 相關缺失原文＋改善措施，船上平台點「被開過」、「常見 HVPQ 缺失」分頁用
    ・hvpq_ship_sum：各船需確認題號，船上平台首頁待辦用
    ・hvpq_reply_<船>：船上回覆（已更新／確實不同＋說明）、回傳的檔案 _files
    管理員打開本頁時，資料有變才寫回雲端 */
+/* 2026-12-08 給船上看的缺失內容：遮掉各船船名（英文全名、去掉 FPMC 的短名、中文名有無「輪」）、呼號、IMO、F 開頭船代碼 */
+function anonTxt(t){t=String(t||"");if(!t)return t;
+  const esc2=s=>s.replace(/[.*+?^${}()|[\]\\]/g,"\\$&");const W=new Set();
+  S.ships.forEach(p=>{const n=String(p.name||"").trim();if(n.length>=4){W.add(n);const sh=n.replace(/^FPMC\s+/i,"").trim();if(sh.length>=4&&sh!==n)W.add(sh);}
+    const z=String(p.zh||"").trim().replace(/輪$/,"");if(z.length>=2){W.add(z+"輪");W.add(z);}
+    if(p.cs&&String(p.cs).length>=4)W.add(String(p.cs).trim());if(/^[A-Z]\d{2}$/.test(p.code||""))W.add(p.code);});
+  [...W].sort((a,b)=>b.length-a.length).forEach(w=>{const ascii=/^[\x20-\x7e]+$/.test(w);const re=ascii?new RegExp("(^|[^A-Za-z0-9])"+esc2(w).replace(/\s+/g,"\\s+")+"(?![A-Za-z0-9])","gi"):new RegExp(esc2(w),"g");t=t.replace(re,(m,a)=>(ascii?a:"")+"〔該船〕");});
+  return t.replace(/\bIMO\s*(?:No\.?|Number)?\s*:?\s*\d{7}\b/gi,"IMO 〔號碼〕").replace(/\b9\d{6}\b/g,"〔號碼〕").replace(/(?:M\/?[TV]\.?\s*)〔該船〕/gi,"〔該船〕");}
 const ShipSync={
   async publish(){if(!Auth.isAdmin()||!Object.keys(R.byShip).length)return;
     const q={};Object.entries(S.citedHits).forEach(([k,L])=>{q[k]=L.map(h=>({s:h.ship,d:h.date}));});
     const sum={};Object.entries(R.byShip).forEach(([s,b])=>{sum[s]={date:fmtD(S.docs[s].date),r:b.r.map(x=>x.k),o:b.o.map(x=>x.k)};});
-    try{const [c0,s0]=await Promise.all([getKey("hvpq_cited"),getKey("hvpq_ship_sum")]);
+    /* 2026-12-07 hvpq_cited_txt：HVPQ 相關缺失原文＋改善措施（每筆缺失只存一次，q 是題號→缺失序號），船上平台「被開過」與「常見 HVPQ 缺失」用 */
+    /* 2026-12-08 使用者決定：船上看得到船隊被開過的缺失內容，但不顯示船名 → 不存船名，只存船型分組 g；內容裡的船名、呼號、IMO 遮掉（anonTxt） */
+    const D=[],ix={},qx={};Object.entries(S.citedHits).forEach(([k,L])=>{qx[k]=[];L.forEach(h=>{const key=h.ship+"|"+h.date+"|"+String(h.text||"").slice(0,160);let i=ix[key];if(i==null){i=ix[key]=D.length;const g=groupOf(h.ship);D.push({g:g?g.id:"",d:h.date,ty:h.itype||"",x:anonTxt(h.text||""),c:h.cor?{src:h.cor.src,t:anonTxt(h.cor.t)}:null});}if(!qx[k].includes(i))qx[k].push(i);});});
+    try{const [c0,s0,t0]=await Promise.all([getKey("hvpq_cited"),getKey("hvpq_ship_sum"),getKey("hvpq_cited_txt")]);
       if(!c0||JSON.stringify(c0.q)!==JSON.stringify(q))await setKey("hvpq_cited",{q,at:Date.now()});
+      if(!t0||JSON.stringify(t0.defs)!==JSON.stringify(D)||JSON.stringify(t0.q)!==JSON.stringify(qx))await setKey("hvpq_cited_txt",{defs:D,q:qx,at:Date.now()});
       if(!s0||JSON.stringify(s0.ships)!==JSON.stringify(sum))await setKey("hvpq_ship_sum",{ships:sum,at:Date.now()});}catch(e){console.warn("hvpq publish",e);}},
   replyOf(s,k){return ((S.reply[s]||{})[k])||null;},
   files(s){return (S.reply[s]||{})._files||[];},
