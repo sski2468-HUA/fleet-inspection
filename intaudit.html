@@ -525,7 +525,7 @@ th{background:#f0f3f5;font-size:13px;color:var(--ink-2)}
       <span class="hint subhint" id="lvHint">一列＝一張登錄單；點列展開缺失明細</span>
       <button class="btn sm" onclick="toggleHelp('lvHelp')">ⓘ 說明</button>
     </div>
-    <div class="banner helpbox" id="lvHelp" style="display:none">督導、稽核員上船檢查後在這裡建檔。<b>一列＝一張登錄單</b>：狀態標籤就是下一步（按了直接去做），點一列在原地展開缺失明細；編輯、匯出、開啟船上頁、複製一單、刪除收在最右邊「⋯」；左邊勾選可批次發改善單、發結案報告、匯出 Word。</div>
+    <div class="banner helpbox" id="lvHelp" style="display:none">督導、稽核員上船檢查後在這裡建檔。<b>一列＝一張登錄單</b>：狀態標籤就是下一步（按了直接去做），點一列在原地展開缺失明細；編輯、匯出、開啟船上頁、複製一單、刪除收在最右邊「⋯」；左邊勾選可批次發改善單、發結案通知、匯出 Word。</div>
     <div id="fltSum" class="fltsum" style="display:none"></div>
     <div id="yearView" style="display:none">
       <div class="card fcard">
@@ -1927,7 +1927,7 @@ function renderList(){
             <button class="btn sm dark" onclick="openExport(${r.id})" title="Word／JSON／內控 Excel／內控 JSON">⬇ 匯出</button>
           </span>
           <span style="display:flex;flex-direction:column;gap:4px">
-            ${CloseRpt.allClosed(r)?`<button class="btn sm" style="${r.closeReportAt?"background:#fff;color:#7d8b95;border:1.5px solid #c9d1d6;font-weight:700":"background:#1f8a4c;color:#fff;border:1.5px solid #1f8a4c;font-weight:800;box-shadow:0 0 0 3px rgba(31,138,76,.22)"}" onclick="CloseRpt.open(${r.id})" title="${r.closeReportAt?"已發過結案報告；按這裡可再下載結案報告 Word、再複製郵件內文":"缺失已全數審核結案：下載結案報告 Word＋複製通知郵件內文，寄給船上"}">${r.closeReportAt?"✔ 結案報告（已發）":"❗ 發結案報告"}</button>`:""}
+            ${CloseRpt.allClosed(r)?`<button class="btn sm" style="${r.closeReportAt?"background:#fff;color:#7d8b95;border:1.5px solid #c9d1d6;font-weight:700":"background:#1f8a4c;color:#fff;border:1.5px solid #1f8a4c;font-weight:800;box-shadow:0 0 0 3px rgba(31,138,76,.22)"}" onclick="CloseRpt.open(${r.id})" title="${r.closeReportAt?"已發過結案通知；按這裡可再複製郵件內文":"缺失已全數審核結案：複製通知郵件內文（請船上至改善單查看），寄給船上"}">${r.closeReportAt?"✔ 結案通知（已發）":"❗ 發結案通知"}</button>`:""}
             ${r.closeReportAt?"":`<button class="btn sm" style="${["needIssue","needFlow"].includes(RecStage.of(r))?"background:#c0392b;color:#fff;border:1.5px solid #c0392b;font-weight:800;box-shadow:0 0 0 3px rgba(192,57,43,.2)":r.issuedAt?"color:#7d8b95":""}" ${!(r.defs||[]).length?"disabled":""} onclick="issueOrder(${r.id})" title="${r.draft?"這張還是草稿，點了會告訴你還缺什麼":(r.defs||[]).some(d=>d.closeMode!=="FLOW")?"把「內控／系統內結案」的缺失做成改善單，給船上填改善回報（FLOW 缺失會附提醒）":"全部是 FLOW：發 FLOW 缺失提醒給船上，請船上至 FLOW 系統填單"}">📨 ${(r.defs||[]).length&&!(r.defs||[]).some(d=>d.closeMode!=="FLOW")?"發 FLOW 提醒":"發改善單"}${r.issuedAt?"（已發）":""}</button>`}
             ${r.issuedAt?`<a class="btn sm" href="${replyUrl(r)}" target="_blank" title="直接開啟船上填寫的改善單頁面（跟複製給船上的連結是同一個）">🔗 開啟船上頁</a>`:""}
           </span>
@@ -2481,7 +2481,7 @@ async function closeReplyAudit(rid,uid){
     {const c=rvwCtx(key);IALog.log("審核結案","改善單",`${c?recLabel(c.r)+"："+String(c.d.finding||"").slice(0,60):key}｜結案人 ${ans.name}`);}
     toast("✓ 已審核結案");
     renderReview();renderList();
-    CloseRpt.check([Number(rid)]); // 這是最後一條 → 跳「發結案報告」提醒
+    CloseRpt.check([Number(rid)]); // 這是最後一條 → 跳「發結案通知」提醒
   }catch(e){toast("⚠ 結案失敗："+e.message,true);}
 }
 async function batchCloseReview(){
@@ -2669,23 +2669,23 @@ async function reCopyIssueText(){
   else{el.select();toast("⚠ 自動複製失敗，已幫您選取文字，請手動按 Ctrl+C 複製",true);}
 }
 function closeIssueModal(){$("#issueModal").style.display="none";$("#issueModalTitle").textContent="📨 發改善單給船";if(CloseRpt.queue.length)setTimeout(()=>CloseRpt.next(),200);}
-/* ══════ 結案報告（2026-11-12）：一張登錄單裡「內控／系統內結案」的缺失全部審核結案後，
-   要發結案報告給船上＝下載結案報告 Word（含船上改善措施、完成日期、改善照片）＋複製通知郵件內文。
+/* ══════ 結案通知（2026-11-12）：一張登錄單裡「內控／系統內結案」的缺失全部審核結案後，
+   要發結案通知給船上＝複製通知郵件內文（2026-12-08 起不附 Word，請船上至改善單查看）。
    - 督導在改善單審核清單把最後一條審核結案的當下，自動跳視窗提醒（批量結案若一次結完好幾張，逐張提醒）。
-   - 檢查紀錄登錄清單：全部結案才出現「📑 發結案報告」；發過之後不再顯示「發改善單」，
-     按鈕改成「📑 結案報告（已發）」，仍可再下載 Word、再複製郵件內文（不會改掉第一次發送的時間）。
+   - 檢查紀錄登錄清單：全部結案才出現「📑 發結案通知」；發過之後不再顯示「發改善單」，
+     按鈕改成「📑 結案通知（已發）」，仍可再複製郵件內文（不會改掉第一次發送的時間）。
    - 記錄在登錄單 r.closeReportAt／r.closeReportBy。FLOW 缺失由船上在 FLOW 系統辦理，不列入「全部結案」判斷。 ══════ */
 /* ══════ 登錄單目前在哪一關（2026-11-12）：一張單只給一個狀態，顏色規則只有一條——
-   「實心＋❗」＝輪到海技／督導動手（發改善單、發結案報告）；「空心／灰」＝不用管（等船上、已完成）。
+   「實心＋❗」＝輪到海技／督導動手（發改善單、發結案通知）；「空心／灰」＝不用管（等船上、已完成）。
    卡片左邊色條、狀態標籤、對應的按鈕都用同一個顏色。 ══════ */
 const RecStage={
   D:{
     draft:{t:"草稿",ic:"✎",c:"#a0670f",bg:"#fff8ec",solid:false,d:"還沒送出海技"},
     needIssue:{t:"待發改善單",ic:"❗",c:"#c0392b",bg:"#fdf1ef",solid:true,d:"已送出，還沒發改善單給船上"},
     needFlow:{t:"待發 FLOW 提醒",ic:"❗",c:"#c0392b",bg:"#fdf1ef",solid:true,d:"全部 FLOW，還沒發 FLOW 提醒給船上"},
-    needClose:{t:"待發結案報告",ic:"❗",c:"#1f8a4c",bg:"#effaf3",solid:true,d:"缺失已全數審核結案，還沒發結案報告"},
+    needClose:{t:"待發結案通知",ic:"❗",c:"#1f8a4c",bg:"#effaf3",solid:true,d:"缺失已全數審核結案，還沒發結案通知"},
     tracking:{t:"追蹤中",ic:"⏳",c:"#2f6690",bg:"",solid:false,d:"已發改善單，等船上回報／督導審核"},
-    done:{t:"已完成",ic:"✔",c:"#7d8b95",bg:"#f6f7f8",solid:false,d:"已結案並發結案報告（或 FLOW 已提醒），不用再處理"}
+    done:{t:"已完成",ic:"✔",c:"#7d8b95",bg:"#f6f7f8",solid:false,d:"已結案並發結案通知（或 FLOW 已提醒），不用再處理"}
   },
   ORDER:["needIssue","needFlow","needClose","tracking","draft","done"],
   // 「待發 FLOW 提醒」只提醒 2026-11-12（含）以後建檔的單；之前的舊單（B Forever 9/10、FPMC 27 10/07 等）不再提醒，視為已完成
@@ -2704,7 +2704,7 @@ const RecStage={
   label(r){
     const k=this.of(r),s=this.D[k];
     if(k==="tracking"){const c=closureCount(r);return `${s.t}（已結 ${c.closed}／${c.total}）`;}
-    if(k==="done"&&r.closeReportAt)return "已完成・結案報告已發";
+    if(k==="done"&&r.closeReportAt)return "已完成・結案通知已發";
     return s.t;
   },
   badge(r,big){
@@ -2719,7 +2719,7 @@ function setStageFlt(k){stageFlt=stageFlt===k?"":k;renderList();}
 const CloseRpt={
   queue:[],
   allClosed(r){if(!r||r.draft)return false;const c=closureCount(r);return c.total>0&&c.closed===c.total;},
-  /* 審核結案後呼叫：剛好全部結完、又還沒發過結案報告的登錄單，排隊跳提醒 */
+  /* 審核結案後呼叫：剛好全部結完、又還沒發過結案通知的登錄單，排隊跳提醒 */
   check(rids){
     if(MgrIA.on())return;
     [...new Set(rids)].forEach(id=>{const r=Store.rows.find(x=>x.id===id);if(r&&this.allClosed(r)&&!r.closeReportAt&&!this.queue.includes(id))this.queue.push(id);});
@@ -2732,11 +2732,12 @@ const CloseRpt={
     // 2026-11-13 改版：強調只限「系統內結案（含內控）」的項目，FLOW 另外辦理；拿掉改善單連結
     const subj=`【系統內結案通知】${shipLabel(r.ship)} ${dateText(r)} ${tyTxt}`;
     const shipUrl=replyUrl(r).replace(/\?rid=.*/,"?ship="+encodeURIComponent(r.ship)); // 本船歷次改善單清單（固定連結）
+    // 2026-12-08 使用者：系統內結案／內控不列印給船上，只在系統查看 → 郵件只通知已全數結案＋請至改善單查看，不再附 Word
     const body=[`船長您好：`,``,
-      `貴輪 ${dateText(r)} ${tyTxt}（檢查人：${inspList(r).join("、")}）缺失中，以「系統內結案（含內控）」方式改善的 ${n} 項，已全數審核結案，系統內結案報告（含改善措施、完成日期、改善照片）請見附件 Word 檔，請留存備查。`,``,
-      ...(nFlow?[`本通知僅限系統內結案（含內控）的項目；`,`※ 另有 ${nFlow} 項 FLOW 缺失，請持續於 FLOW 系統（DMP-FM01）完成結案。`]:[`本通知僅限系統內結案（含內控）的項目。`]),
-      ``,`結案報告也可從本船改善單清單（點「已結案」→「⬇ Word」）下載：${shipUrl}`,
-      ``,``,`感謝配合。`];
+      `貴輪 ${dateText(r)} ${tyTxt}（檢查人：${inspList(r).join("、")}）缺失中，以「系統內結案（含內控）」方式改善的 ${n} 項，已全數審核結案。`,``,
+      `改善措施、完成日期、改善照片等內容，請至本船改善單清單（點「已結案」）查看：${shipUrl}`,``,
+      ...(nFlow?[`※ 另有 ${nFlow} 項 FLOW 缺失，請持續於 FLOW 系統（DMP-FM01）完成結案。`,``]:[]),
+      `感謝配合。`];
     const plain=`主旨：${subj}\n\n`+body.join("\n");
     const html=`<b>主旨：${esc(subj)}</b><br><br>`+body.map(l=>esc(l)).join("<br>").replace(esc(shipUrl),`<a href="${esc(shipUrl)}">${esc(shipUrl)}</a>`).replace(/(以「系統內結案（含內控）」方式改善的 \d+ 項，已全數審核結案)/,"<b>$1</b>").replace(/(※ 另有[^<]*)/,'<b style="color:#c0392b">$1</b>');
     return {plain,html,n,nFlow};
@@ -2748,34 +2749,31 @@ const CloseRpt={
     $("#issueModalTitle").textContent="🎉 這張單已全數結案";
     $("#issueModalBody").innerHTML=`
       <div class="banner" style="margin:0 0 12px;background:#e8f6ee;border-color:#9fd3b2;color:#1d5e36"><b>${esc(recLabel(r))}</b>　${esc((r.types||[]).map(k=>(typeDef(k)||{label:k}).label).join("、"))}<br>系統追蹤的缺失已全部審核結案（<b>${c.closed}／${c.total}</b>）。</div>
-      <p style="margin:0 0 6px;font-weight:700;color:var(--navy)">請發結案報告給船上：</p>
-      <ol style="margin:0 0 14px;padding-left:22px;line-height:1.9" class="hint">
-        <li>下載結案報告 Word（含船上改善措施、完成日期、改善照片）</li>
-        <li>複製通知郵件內文，貼到郵件並附上 Word 檔，寄給船上</li></ol>
+      <p style="margin:0 0 6px;font-weight:700;color:var(--navy)">請發結案通知給船上：</p>
+      <p class="hint" style="margin:0 0 14px;line-height:1.8">按下面按鈕會複製通知郵件內文（已全數結案＋請至改善單查看的連結），貼到郵件寄給船上即可，<b>不用附 Word</b>。</p>
       <div style="display:flex;gap:8px;flex-wrap:wrap">
-        <button class="btn primary" onclick="CloseRpt.send(${r.id})">📑 發結案報告（下載 Word＋複製郵件內文）</button>
+        <button class="btn primary" onclick="CloseRpt.send(${r.id})">📑 發結案通知（複製郵件內文）</button>
         <button class="btn" onclick="closeIssueModal()">稍後再發</button>
       </div>
-      <p class="hint" style="margin:12px 0 0;font-size:12px">選「稍後再發」也沒關係：到「📋 檢查登錄單」這張單按「📑 發結案報告」即可；清單上會一直顯示「結案報告未發」提醒。</p>`;
+      <p class="hint" style="margin:12px 0 0;font-size:12px">選「稍後再發」也沒關係：到「📋 檢查登錄單」這張單按「📑 發結案通知」即可；清單上會一直顯示「結案通知未發」提醒。</p>`;
     $("#issueModal").style.display="flex";
   },
-  /* 發結案報告／已發過再按：下載 Word＋複製內文；第一次發才記錄時間 */
+  /* 發結案通知／已發過再按：複製內文；第一次發才記錄時間（word() 保留不用） */
   async send(id){
-    if(MgrIA.on()){alert("Manager 帳號不能發結案報告，請改用 Owner 帳號操作。");return;}
+    if(MgrIA.on()){alert("Manager 帳號不能發結案通知，請改用 Owner 帳號操作。");return;}
     const r=Store.rows.find(x=>x.id===id);if(!r)return;
-    if(!this.allClosed(r)){const c=closureCount(r);toast(`⚠ 還有 ${c.open} 項缺失未結案，全部審核結案後才能發結案報告`,true);return;}
+    if(!this.allClosed(r)){const c=closureCount(r);toast(`⚠ 還有 ${c.open} 項缺失未結案，全部審核結案後才能發結案通知`,true);return;}
     const {plain,html}=this.texts(r);
     const copied=await copyRich(plain,html);
     const first=!r.closeReportAt;
     if(first){
       r.closeReportAt=Date.now();r.closeReportBy=(IAAuth.ident()||{}).name||"";
       const res=await Store.save(r,Store.srvOf[id]);
-      if(!res.ok||res.conflict){delete r.closeReportAt;delete r.closeReportBy;toast(res.conflict?"⚠ 這張登錄單剛被其他人更新過，請按「🔄 重新整理」後再發一次":"⚠ 記錄「已發結案報告」失敗，請稍後再試",true);return;}
-      IALog.log("發結案報告","登錄單",recLabel(r));
+      if(!res.ok||res.conflict){delete r.closeReportAt;delete r.closeReportBy;toast(res.conflict?"⚠ 這張登錄單剛被其他人更新過，請按「🔄 重新整理」後再發一次":"⚠ 記錄「已發結案通知」失敗，請稍後再試",true);return;}
+      IALog.log("發結案通知","登錄單",recLabel(r));
     }
     this.show(r,copied,first);
     renderList();
-    this.word(id);
   },
   /* 2026-11-13：打開視窗時會自動下載一次；照片多時產生要好幾秒，這段期間再按「再下載一次」會變成下載兩份。
      改成：產生中按鈕反灰顯示「⏳ 產生中…」，同一張單同時只產生一份 */
@@ -2783,26 +2781,25 @@ const CloseRpt={
   btnState(){const b=$("#crWordBtn");if(!b)return;const busy=this._busy!=null;b.disabled=busy;b.textContent=busy?"⏳ Word 產生中…":"⬇ 下載 Word";},
   async word(id){
     const r=Store.rows.find(x=>x.id===id);if(!r)return;
-    if(this._busy!=null){toast("⏳ 結案報告 Word 還在產生中，請稍候…");return;}
+    if(this._busy!=null){toast("⏳ 結案通知 Word 還在產生中，請稍候…");return;}
     this._busy=id;this.btnState();
-    toast("⏳ 正在產生結案報告 Word…");
+    toast("⏳ 正在產生結案通知 Word…");
     try{
-      const {blob,photoCount}=await iaMakeDocx(r,d=>{const rp=d.uid?Store.replies[`${r.id}_${d.uid}`]:null;return rp&&rp.payload?Object.assign({status:rp.status},rp.payload):null;},{ver:"ship"}); // 結案報告寄給船上＝給船上版（只含 FLOW 缺失）
-      download(blob,fname(r,".docx","_結案報告"));
-      toast(`✓ 已下載結案報告 Word（照片 ${photoCount} 張），請附加到郵件`);
+      const {blob,photoCount}=await iaMakeDocx(r,d=>{const rp=d.uid?Store.replies[`${r.id}_${d.uid}`]:null;return rp&&rp.payload?Object.assign({status:rp.status},rp.payload):null;},{ver:"ship"}); // 結案通知寄給船上＝給船上版（只含 FLOW 缺失）
+      download(blob,fname(r,".docx","_結案通知"));
+      toast(`✓ 已下載結案通知 Word（照片 ${photoCount} 張），請附加到郵件`);
     }catch(e){toast("⚠ 產生 Word 失敗："+e.message,true);}
     finally{this._busy=null;this.btnState();}
   },
   show(r,copied,first){
     const {plain,html}=this.texts(r);_issueCopyHtml=html;
-    $("#issueModalTitle").textContent="📑 結案報告";
+    $("#issueModalTitle").textContent="📑 結案通知";
     $("#issueModalBody").innerHTML=`
-      <div class="banner" style="margin:0 0 12px">${first?"✓ 已記錄為「已發結案報告」。":`這張單已於 <b>${esc(new Date(r.closeReportAt).toLocaleString("zh-TW",{hour12:false}))}</b>${r.closeReportBy?`（${esc(r.closeReportBy)}）`:""} 發過結案報告。`}<br>${copied?"郵件內文已複製到剪貼簿。":""}${first?"結案報告 Word 正在下載（檔名結尾「_結案報告.docx」）。":"需要 Word 檔時，再按下面「⬇ 下載 Word」。"}</div>
-      <p class="hint" style="margin:0 0 6px">請開新郵件 → 貼上內文（Ctrl+V）→ <b>附加結案報告 Word 檔</b> → 寄給船上。內文也可以從下面方塊手動複製：</p>
+      <div class="banner" style="margin:0 0 12px">${first?"✓ 已記錄為「已發結案通知」。":`這張單已於 <b>${esc(new Date(r.closeReportAt).toLocaleString("zh-TW",{hour12:false}))}</b>${r.closeReportBy?`（${esc(r.closeReportBy)}）`:""} 發過結案通知。`}<br>${copied?"郵件內文已複製到剪貼簿。":""}</div>
+      <p class="hint" style="margin:0 0 6px">請開新郵件 → 貼上內文（Ctrl+V）→ 寄給船上（不用附檔，船上點連結到改善單查看）。內文也可以從下面方塊手動複製：</p>
       <textarea id="issueCopyBox" readonly style="width:100%;min-height:190px;font-family:var(--mono);font-size:12.5px;padding:10px;border:1px solid var(--line-2);border-radius:7px" onclick="this.select()">${esc(plain)}</textarea>
       <div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap">
         <button class="btn primary" onclick="reCopyIssueText()">📋 再複製一次內文</button>
-        <button class="btn" id="crWordBtn" onclick="CloseRpt.word(${r.id})">⬇ 下載 Word</button>
         <button class="btn" onclick="closeIssueModal()">完成，關閉</button>
       </div>`;
     $("#issueModal").style.display="flex";this.btnState();
@@ -2810,11 +2807,11 @@ const CloseRpt={
   /* 已發過：按鈕打開的是「再下載／再複製」，不重複記錄 */
   open(id){const r=Store.rows.find(x=>x.id===id);if(!r)return;if(r.closeReportAt)this.again(r);else this.send(id);},
   async again(r){const {plain,html}=this.texts(r);const copied=await copyRich(plain,html);this.show(r,copied,false);}, // 2026-11-13 已發過：只複製內文，不自動下載 Word（之前已下載過；要再下載請按「⬇ 下載 Word」）
-  /* 清單用：結案報告狀態小標籤（全部結案才顯示） */
+  /* 清單用：結案通知狀態小標籤（全部結案才顯示） */
   chip(r){
     if(!this.allClosed(r))return "";
-    return r.closeReportAt?`<span title="${esc((r.closeReportBy||"")+" "+new Date(r.closeReportAt).toLocaleString("zh-TW",{hour12:false}))}" style="background:#f1f3f4;color:#7d8b95;border-radius:10px;padding:1px 9px;font-size:12px;font-weight:700;white-space:nowrap">📑 結案報告已發 ${new Date(r.closeReportAt).getMonth()+1}/${new Date(r.closeReportAt).getDate()}</span>`
-      :`<span onclick="CloseRpt.open(${r.id})" title="點這裡發結案報告給船上" style="cursor:pointer;background:#1f8a4c;color:#fff;border-radius:10px;padding:1px 9px;font-size:12px;font-weight:700;white-space:nowrap">❗ 結案報告未發</span>`;
+    return r.closeReportAt?`<span title="${esc((r.closeReportBy||"")+" "+new Date(r.closeReportAt).toLocaleString("zh-TW",{hour12:false}))}" style="background:#f1f3f4;color:#7d8b95;border-radius:10px;padding:1px 9px;font-size:12px;font-weight:700;white-space:nowrap">📑 結案通知已發 ${new Date(r.closeReportAt).getMonth()+1}/${new Date(r.closeReportAt).getDate()}</span>`
+      :`<span onclick="CloseRpt.open(${r.id})" title="點這裡發結案通知給船上" style="cursor:pointer;background:#1f8a4c;color:#fff;border-radius:10px;padding:1px 9px;font-size:12px;font-weight:700;white-space:nowrap">❗ 結案通知未發</span>`;
   }
 };
 /* 內控 Excel：欄位、順序與船舶動態與早會待辦系統「內控異常清單」匯出檔一致（16 欄，HTML 格式 .xls，Excel 可直接開） */
@@ -5060,7 +5057,7 @@ const RecList={
     const btn=(cls,txt,fn,w)=>`<button class="btn sm ux-stb ${cls}" onclick="event.stopPropagation();${fn}">${txt} ›</button>${UX.wait(w)}`;
     if(st==="needIssue")return btn("ux-redbtn","❗ 發改善單",`issueOrder(${r.id})`,UX.days(r.createdAt));
     if(st==="needFlow")return btn("ux-redbtn","❗ 發 FLOW 提醒",`issueOrder(${r.id})`,UX.days(r.createdAt));
-    if(st==="needClose"){let t=0;(r.defs||[]).forEach(d=>{const rp=d.uid&&Store.replies[`${r.id}_${d.uid}`];const a=rp&&rp.payload&&rp.payload.reviewedAt;if(a>t)t=a;});return btn("ux-grnbtn","❗ 發結案報告",`CloseRpt.open(${r.id})`,t?UX.days(t):null);}
+    if(st==="needClose"){let t=0;(r.defs||[]).forEach(d=>{const rp=d.uid&&Store.replies[`${r.id}_${d.uid}`];const a=rp&&rp.payload&&rp.payload.reviewedAt;if(a>t)t=a;});return btn("ux-grnbtn","❗ 發結案通知",`CloseRpt.open(${r.id})`,t?UX.days(t):null);}
     if(st==="draft")return btn("ux-drfbtn","✎ 繼續編輯",`editRec(${r.id})`,UX.days(r.createdAt));
     if(st==="tracking"&&c.submitted){let t=0;(r.defs||[]).forEach(d=>{const rp=d.uid&&Store.replies[`${r.id}_${d.uid}`];if(rp&&rp.status==="submitted"){const a=(rp.payload||{}).at;if(a&&(!t||a<t))t=a;}});return btn("ux-bluebtn",`🔎 審核 ${c.submitted} 項`,`Track.openFor(${r.id})`,t?UX.days(t):null);}
     const s=RecStage.D[st];return `<span class="ux-tag" style="border:1.5px solid ${st==="done"?"#c9d1d6":s.c};color:${s.c}">${s.ic} ${s.t}</span>`;
@@ -5078,7 +5075,7 @@ const RecList={
       ${it("✎ 編輯",`editRec(${r.id})`)}${it("⬇ 匯出（Word／JSON／內控 Excel）",`openExport(${r.id})`)}
       ${r.issuedAt?`<div onclick="RecList.closeMenus();window.open('${replyUrl(r)}','_blank')">🔗 開啟船上頁</div>`:""}
       ${r.issuedAt&&!r.closeReportAt?it("📨 再發一次改善單",`issueOrder(${r.id})`):""}
-      ${r.closeReportAt?it("📑 結案報告（再複製內文／下載 Word）",`CloseRpt.open(${r.id})`):""}
+      ${r.closeReportAt?it("📑 結案通知（再複製郵件內文）",`CloseRpt.open(${r.id})`):""}
       ${(r.defs||[]).some(d=>d.uid&&Store.replies[`${r.id}_${d.uid}`])?it("✅ 看這張的缺失審核",`Track.openFor(${r.id})`):""}
       ${it("⧉ 複製一單",`duplicateRec(${r.id})`)}
       ${IAAuth.canDelete()?`<hr>${it("🗑 刪除",`delRec(${r.id})`,"del")}`:""}</div></div>`;
@@ -5111,7 +5108,7 @@ const RecList={
     [...this.sel].forEach(id=>{if(!L.some(x=>x.r.id===id))this.sel.delete(id);});
     const selRecs=[...this.sel].map(id=>Store.rows.find(r=>r.id===id)).filter(Boolean);
     const nIss=selRecs.filter(r=>["needIssue","needFlow"].includes(RecStage.of(r))).length,nCls=selRecs.filter(r=>RecStage.of(r)==="needClose").length;
-    const bbar=this.sel.size?`<div class="ux-bbar">已勾選 <b>${this.sel.size}</b> 張：<button class="btn sm ux-redbtn" ${nIss?"":"disabled"} onclick="RecList.batchIssue()">📨 批次發改善單（${nIss}）</button><button class="btn sm ux-grnbtn" ${nCls?"":"disabled"} onclick="RecList.batchClose()">📑 批次發結案報告（${nCls}）</button><button class="btn sm" onclick="RecList.batchWord('ship')" title="只含 FLOW 缺失；沒有 FLOW 缺失的單自動略過">⬇ 批次 Word 給船上版</button><button class="btn sm" onclick="RecList.batchWord('mgr')" title="全部缺失，含內控、系統內結案">⬇ 批次 Word 呈主管版</button><button class="btn sm" onclick="RecList.sel.clear();RecList.render(RecList._last)">清除勾選</button><span style="flex:1"></span><span style="font-size:12px;opacity:.85">狀態不符的單自動略過；發改善單會一張一張跳視窗</span></div>`:"";
+    const bbar=this.sel.size?`<div class="ux-bbar">已勾選 <b>${this.sel.size}</b> 張：<button class="btn sm ux-redbtn" ${nIss?"":"disabled"} onclick="RecList.batchIssue()">📨 批次發改善單（${nIss}）</button><button class="btn sm ux-grnbtn" ${nCls?"":"disabled"} onclick="RecList.batchClose()">📑 批次發結案通知（${nCls}）</button><button class="btn sm" onclick="RecList.batchWord('ship')" title="只含 FLOW 缺失；沒有 FLOW 缺失的單自動略過">⬇ 批次 Word 給船上版</button><button class="btn sm" onclick="RecList.batchWord('mgr')" title="全部缺失，含內控、系統內結案">⬇ 批次 Word 呈主管版</button><button class="btn sm" onclick="RecList.sel.clear();RecList.render(RecList._last)">清除勾選</button><span style="flex:1"></span><span style="font-size:12px;opacity:.85">狀態不符的單自動略過；發改善單會一張一張跳視窗</span></div>`:"";
     let prevYm="",html="";
     P.forEach(({r,ds,filtering})=>{
       const ym=String(r.dateFrom||"").slice(0,7);
@@ -5172,14 +5169,14 @@ const Home={
       if(!mine)return;
       if(st==="needIssue")T.push({k:"iss",r,txt:`已送出，還沒發改善單給船上（${(r.defs||[]).filter(d=>d.closeMode!=="FLOW").length} 項待改善）`,w:UX.days(r.createdAt),btn:`<button class="btn sm ux-redbtn" onclick="issueOrder(${r.id})">發改善單</button>`});
       if(st==="needFlow")T.push({k:"iss",r,txt:`${(r.defs||[]).length} 項皆為 FLOW，還沒發 FLOW 提醒給船上`,w:UX.days(r.createdAt),btn:`<button class="btn sm ux-redbtn" onclick="issueOrder(${r.id})">發 FLOW 提醒</button>`});
-      if(st==="needClose"){const c=closureCount(r);T.push({k:"cls",r,txt:`缺失已全數審核結案（${c.closed}／${c.total}）`,w:null,btn:`<button class="btn sm ux-grnbtn" onclick="CloseRpt.open(${r.id})">發結案報告</button>`});}
+      if(st==="needClose"){const c=closureCount(r);T.push({k:"cls",r,txt:`缺失已全數審核結案（${c.closed}／${c.total}）`,w:null,btn:`<button class="btn sm ux-grnbtn" onclick="CloseRpt.open(${r.id})">發結案通知</button>`});}
       if(st==="draft"&&(admin?false:true)){const n=draftIssues(r).length;T.push({k:"drf",r,txt:n?`還有 <b>${n}</b> 項沒填完`:"已填妥，送出即可發改善單",w:UX.days(r.createdAt),btn:`<button class="btn sm" onclick="editRec(${r.id})">繼續編輯</button>`});}
       if(admin&&!r.draft&&!r.imported)T.push({k:"imp",r,txt:`已送出海技，${(r.defs||[]).length} 項缺失還沒匯入主系統`,w:UX.days(r.createdAt),btn:`<button class="btn sm" onclick="Home.goPending()">看清單</button>`});
     });
     const ORD={rev:0,iss:1,cls:2,drf:3,imp:4};T.sort((a,b)=>ORD[a.k]-ORD[b.k]||((b.w||0)-(a.w||0)));
     return T;
   },
-  TAG:{rev:'<span class="ux-tag" style="background:#2f6fb5;color:#fff">🔎 待審核</span>',iss:'<span class="ux-tag" style="background:#c0392b;color:#fff">📨 待發改善單</span>',cls:'<span class="ux-tag" style="background:#1f8a4c;color:#fff">📑 待發結案報告</span>',drf:'<span class="ux-tag" style="border:1.5px solid #a0670f;color:#a0670f">✎ 草稿未送出</span>',imp:'<span class="ux-tag" style="background:#34506e;color:#fff">📥 待匯入主系統</span>'},
+  TAG:{rev:'<span class="ux-tag" style="background:#2f6fb5;color:#fff">🔎 待審核</span>',iss:'<span class="ux-tag" style="background:#c0392b;color:#fff">📨 待發改善單</span>',cls:'<span class="ux-tag" style="background:#1f8a4c;color:#fff">📑 待發結案通知</span>',drf:'<span class="ux-tag" style="border:1.5px solid #a0670f;color:#a0670f">✎ 草稿未送出</span>',imp:'<span class="ux-tag" style="background:#34506e;color:#fff">📥 待匯入主系統</span>'},
   goPending(){showList();const f=$("#fRec");if(f){f.value="pending";renderList();}},
   /* 2026-11-13 Owner／管理員的待辦分兩頁：「🙋 我的」＝要我自己動手的（同督導的審核人規則）、「🏢 全船隊」＝海技組總覽，
      全船隊裡屬於我的那幾列標「我」。我的是 0 件就停在全船隊；記住上次停哪一頁。只有督導身份的帳號不顯示頁籤。 */
@@ -5194,7 +5191,7 @@ const Home={
   setTab(t){try{localStorage.setItem("ia_home_tab",t);}catch(e){}this.render();},
   todoHtml(T,admin,opt){opt=opt||{};
     const n=k=>T.filter(x=>x.k===k).length;
-    const sum=[["rev","🔎 待審核","#2f6fb5"],["iss","📨 待發改善單","#c0392b"],["cls","📑 待發結案報告","#1f8a4c"],...(admin?[["imp","📥 待匯入主系統","#34506e"]]:[["drf","✎ 草稿未送出","#a0670f"]])].map(([k,t,c])=>`<span class="ux-sc" style="${k==="drf"?`border:1.5px solid ${c};color:${c}`:`background:${c};color:#fff`}${k==="imp"&&n(k)?";cursor:pointer":""}" ${k==="imp"&&n(k)?`onclick="Home.goPending()" title="到檢查紀錄只看「已送出・待海技匯入」"`:""}>${t} ${n(k)}</span>`).join("");
+    const sum=[["rev","🔎 待審核","#2f6fb5"],["iss","📨 待發改善單","#c0392b"],["cls","📑 待發結案通知","#1f8a4c"],...(admin?[["imp","📥 待匯入主系統","#34506e"]]:[["drf","✎ 草稿未送出","#a0670f"]])].map(([k,t,c])=>`<span class="ux-sc" style="${k==="drf"?`border:1.5px solid ${c};color:${c}`:`background:${c};color:#fff`}${k==="imp"&&n(k)?";cursor:pointer":""}" ${k==="imp"&&n(k)?`onclick="Home.goPending()" title="到檢查紀錄只看「已送出・待海技匯入」"`:""}>${t} ${n(k)}</span>`).join("");
     const sgN=+(($("#btnSuggCount")||{}).textContent||0)||0;
     const rows=T.slice(0,40).map(x=>`<tr><td>${this.TAG[x.k]}</td><td>${opt.mine&&opt.mine.has(x.k+'|'+x.r.id)?'<span class="ux-metag" title="這件是要我自己動手的">我</span>':''}<b>${esc(shipLabel(x.r.ship))}</b><div class="hint" style="font-size:12px">${esc(dateText(x.r))} ${(x.r.types||[]).map(t=>(typeDef(t)||{label:t}).label).join("、")}${admin?"・"+esc(inspList(x.r).join("、")):""}</div></td><td>${x.txt}</td>${admin?`<td class="hint" style="font-size:12px">${esc(UX.shipSupNames(x.r.ship).join("／")||"—")}</td>`:""}<td>${x.w==null?'<span class="ux-pl x">—</span>':`<span class="ux-pl ${x.w>7?"r":x.w>2?"o":"x"}">${x.w?x.w+" 天":"今天"}</span>`}</td><td>${x.btn}</td></tr>`).join("");
     return `<div class="ux-card"><div class="ux-hd">${opt.tabs?`<h2>❗ 內部檢查待辦</h2>${opt.tabs}`:`<h2>❗ ${admin?"內部檢查待辦（全船隊）":"內部檢查待辦"}</h2><span class="ux-cnt">${T.length}</span>`}<span class="hint" style="font-size:12.5px">只列「${opt.meView?"要我自己":"輪到"+(admin?"海技組／各督導":"我")}動手」的事；做完會自動從這裡消失</span></div>
@@ -5213,7 +5210,7 @@ const Home={
     }).filter(o=>o.ships||o.any).sort((a,b)=>(b.mx||0)-(a.mx||0)||b.any-a.any);
     const num=(v,c,fn)=>v?`<b style="color:${c};cursor:pointer;text-decoration:underline dotted" onclick="${fn}">${v}</b>`:'<span class="hint">0</span>';
     return `<div class="ux-card"><div class="ux-hd"><h2>👥 各督導待辦追蹤</h2><span class="hint" style="font-size:12.5px">每位督導手上還沒處理的件數；最久那件超過 7 天標紅。點「待審核」數字直接看那幾件</span></div>
-      <div class="ux-tw"><table class="ux-T"><thead><tr><th>督導</th><th>經管船舶</th><th>🔎 待審核</th><th>📨 待發改善單</th><th>📑 待發結案報告</th><th>✎ 草稿</th><th>最久未處理</th></tr></thead><tbody>${rows.map(o=>`<tr ${o.mx>7?'style="background:#fff8f7"':""}><td><b>${esc(o.n)}</b></td><td>${o.ships} 艘</td><td>${num(o.sub,"#2f6fb5",`showTrack();Track.f.sup='${esc(o.n)}';Track.f.st='sub';Track.render()`)}</td><td>${o.iss?`<b style="color:#c0392b">${o.iss}</b>`:'<span class="hint">0</span>'}</td><td>${o.cls?`<b style="color:#1f8a4c">${o.cls}</b>`:'<span class="hint">0</span>'}</td><td>${o.drf||'<span class="hint">0</span>'}</td><td>${o.any?`<span class="ux-pl ${o.mx>7?"r":o.mx>2?"o":"x"}">${o.mx?o.mx+" 天":"今天"}</span>`:'<span class="ux-pl g">✔ 沒有待辦</span>'}</td></tr>`).join("")}</tbody></table></div></div>`;
+      <div class="ux-tw"><table class="ux-T"><thead><tr><th>督導</th><th>經管船舶</th><th>🔎 待審核</th><th>📨 待發改善單</th><th>📑 待發結案通知</th><th>✎ 草稿</th><th>最久未處理</th></tr></thead><tbody>${rows.map(o=>`<tr ${o.mx>7?'style="background:#fff8f7"':""}><td><b>${esc(o.n)}</b></td><td>${o.ships} 艘</td><td>${num(o.sub,"#2f6fb5",`showTrack();Track.f.sup='${esc(o.n)}';Track.f.st='sub';Track.render()`)}</td><td>${o.iss?`<b style="color:#c0392b">${o.iss}</b>`:'<span class="hint">0</span>'}</td><td>${o.cls?`<b style="color:#1f8a4c">${o.cls}</b>`:'<span class="hint">0</span>'}</td><td>${o.drf||'<span class="hint">0</span>'}</td><td>${o.any?`<span class="ux-pl ${o.mx>7?"r":o.mx>2?"o":"x"}">${o.mx?o.mx+" 天":"今天"}</span>`:'<span class="ux-pl g">✔ 沒有待辦</span>'}</td></tr>`).join("")}</tbody></table></div></div>`;
   },
   dueHtml(codes,admin){
     if(!YR_DATA)return `<div class="ux-card"><div class="ux-hd"><h2>⏰ 本月即將到期的訪船</h2></div><div class="hint">讀取主系統檢查紀錄中…</div></div>`;
@@ -5292,7 +5289,7 @@ const Home={
 {const _rr=window.renderReview;window.renderReview=function(){const r=_rr.apply(this,arguments);try{if(Track.visible())Track.render();if(Home.visible())Home.render();}catch(e){console.warn(e);}return r;};}
 /* 從登錄單明細「➜ 審核」、主系統待辦連結進來 → 改到新的缺失審核／追蹤頁 */
 window.gotoReviewItem=function(rid,uid){Track.gotoItem(rid,uid);};
-/* 批次發改善單：關掉一張的發改善單視窗後，自動跳下一張（結案報告提醒佇列優先） */
+/* 批次發改善單：關掉一張的發改善單視窗後，自動跳下一張（結案通知提醒佇列優先） */
 {const _ci=window.closeIssueModal;window.closeIssueModal=function(){const r=_ci.apply(this,arguments);if(!CloseRpt.queue.length&&RecList.q.length)setTimeout(()=>RecList.nextQ(),300);try{if(Home.visible())Home.render();}catch(e){}return r;};}
 
 // 各檢視的篩選有的直接呼叫自己的 render（例如日期、風險下拉），這裡統一在每次重繪後更新「目前篩選中」

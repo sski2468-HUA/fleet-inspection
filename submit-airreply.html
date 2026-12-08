@@ -1919,14 +1919,16 @@ async function applyDocxImport(text){
   const OPC_H=[[/^(?:initial\s+)?operator'?s?\s+comments?\s*[:：]?\s*/i,"opComment"],[/^immediate\s+causes?\s*[:：]?\s*/i,"immediateCause"],[/^root\s+causes?\s*[:：]?\s*/i,"rootCause"],
     [/^corrective\s+(?:actions?|measures?)\s*[:：]?\s*/i,"corrective"],[/^preventive\s+(?:actions?|measures?)\s*[:：]?\s*/i,"preventive"],
     [/^初步說明\s*[:：]?\s*/,"opComment"],[/^直接原因\s*[:：]?\s*/,"immediateCause"],[/^根本原因\s*[:：]?\s*/,"rootCause"],[/^(?:矯正措施|改善措施)\s*[:：]?\s*/,"corrective"],[/^預防措施\s*[:：]?\s*/,"preventive"]];
-  const OPC_DEF=/^\s*(\d+(?:\.\d+){1,4})\s*(?:[_＿]|\s+(?=[A-Za-z(]))\s*(.*)$/;
+  // 2026-12-08 PSC 的 CODE 是 18408、07105 這種沒有小數點的數字 → 原本只認 2.8.1 這種，PSC 整份對不到（帶入 0 格）；改成也認 4～6 碼數字、8C.12 這種
+  const OPC_DEF=/^\s*(\d+(?:\.\d+){1,4}|\d{4,6}|\d+[A-Za-z]\.\d+)\s*(?:[_＿]|\s+(?=[A-Za-z(]))\s*(.*)$/;
   const CJK=/[㐀-鿿豈-﫿]/;
   function opcParse(text){
     const out=[];let cur=null,fld=null;
     String(text||"").replace(/\r/g,"").split("\n").forEach(raw=>{
       const t=raw.replace(/ /g," ").trim();
       const m=OPC_DEF.exec(t);
-      if(m&&(!fld||/^[_＿]/.test(t.slice(m[1].length).trim()))){cur={code:m[1],detail:[m[2]],f:{}};out.push(cur);fld=null;return;}
+      // PSC 5 碼 CODE 且真的是這張單的缺失：空格分隔也算下一條
+      if(m&&(!fld||/^[_＿]/.test(t.slice(m[1].length).trim())||(/^\d{4,6}$/.test(m[1])&&allDrafts.some(x=>normCode((itemOf(x)._defectMeta||{}).code)===m[1])))){cur={code:m[1],detail:[m[2]],f:{}};out.push(cur);fld=null;return;}
       if(!cur)return;
       for(const [re,k] of OPC_H){if(re.test(t)){fld=k;cur.f[k]=cur.f[k]||[];const rest=t.replace(re,"").trim();if(rest)cur.f[k].push(rest);return;}}
       if(fld)cur.f[fld].push(raw.replace(/\s+$/,""));else if(t)cur.detail.push(t);
@@ -1963,13 +1965,16 @@ async function applyDocxImport(text){
   }
   function opcApply(){
     const M=opcMatch(opcParse(document.getElementById("opcTa").value)).filter(x=>x.r);
-    const only=document.getElementById("opcBlank").checked;let n=0,skip=0;
+    const only=document.getElementById("opcBlank").checked,wipe=document.getElementById("opcWipe").checked;let n=0,skip=0,cleared=0;
     M.forEach(({b,r})=>{const it=itemOf(r),idx=r.defect_idx;
+      // 2026-12-08 使用者：之前 AI 翻譯過、內容更新了要整份換掉 →「先清空再帶入」：這條缺失 5 欄中英文，Word 裡沒有的也清成空白
+      if(wipe)OPCF.forEach(([k])=>{const v=b.v[k]||{};[["cn","Cn"],["en","En"]].forEach(([lang,suf])=>{const old=String(it[k+suf]||"");if(!old.trim()||(v[lang]||"").trim())return;
+        UNDO.push({idx,k,lang,old});if(UNDO.length>200)UNDO.shift();saveCell(idx,k,lang,"");cleared++;});});
       OPCF.forEach(([k])=>{const v=b.v[k];if(!v)return;[["cn","Cn"],["en","En"]].forEach(([lang,suf])=>{const nv=v[lang];if(!nv)return;
         const old=String(it[k+suf]||"");if(old.trim()===nv.trim())return;if(only&&old.trim()&&!(lang==="en"&&EN_EMPTY(old))){skip++;return;}
         UNDO.push({idx,k,lang,old});if(UNDO.length>200)UNDO.shift();saveCell(idx,k,lang,nv);n++;});});});
     undoBtn();opcClose();
-    notify(n?`✓ 已帶入 ${n} 格${skip?`（${skip} 格原本已有內容，沒有覆蓋）`:""}；可按「↶ 復原」退回`:`沒有需要帶入的內容${skip?`（${skip} 格原本已有內容）`:""}`,"ok2");
+    notify(n||cleared?`✓ 已帶入 ${n} 格${cleared?`、清空 ${cleared} 格（Word 裡沒有的）`:""}${skip?`（${skip} 格原本已有內容，沒有覆蓋）`:""}；可按「↶ 復原」退回`:`沒有需要帶入的內容${skip?`（${skip} 格原本已有內容）`:""}`,"ok2");
   }
   function opcClose(){const m=document.getElementById("opcModal");if(m)m.remove();}
   function opcOpen(){
@@ -2000,12 +2005,13 @@ async function applyDocxImport(text){
       <div class="bd"><div><textarea id="opcTa" placeholder="例：&#10;2.8.1_Question 9.8.24 of HVPQ answered as “Yes”...&#10;HVPQ第9.8.24題的回答為「Yes」…&#10;Immediate Cause:&#10;船上人員於填寫HVPQ…&#10;Root Cause:&#10;1. 人員對HVPQ題意…&#10;Corrective Action:&#10;…&#10;Preventive Action:&#10;…"></textarea>
         <div style="margin-top:6px;display:flex;gap:8px;flex-wrap:wrap"><label class="btn" style="cursor:pointer">📄 選 Word 檔（.docx）<input type="file" accept=".docx" style="display:none" id="opcFile"></label><button type="button" class="btn" id="opcClr">清空</button></div></div>
         <div id="opcPv"></div></div>
-      <div class="ft"><label><input type="checkbox" id="opcBlank"> 只填空白的格子（已有內容的不覆蓋）</label><span class="sp"></span><button type="button" class="btn" id="opcCancel">取消</button><button type="button" class="btn" id="opcGo" disabled>✓ 帶入對外回覆（0 格）</button></div></div>`;
+      <div class="ft"><label title="預設：Word 裡有的格子直接覆蓋舊內容"><input type="checkbox" id="opcBlank"> 只填空白的格子（已有內容的不覆蓋）</label><label title="適合之前已經 AI 翻譯／填過、現在要整份換成新版"><input type="checkbox" id="opcWipe"> 🧹 先清空這幾條缺失的全部對外回覆，再帶入（整份換新）</label><span class="sp"></span><button type="button" class="btn" id="opcCancel">取消</button><button type="button" class="btn" id="opcGo" disabled>✓ 帶入對外回覆（0 格）</button></div></div>`;
     document.body.appendChild(m);
     document.getElementById("opcTa").addEventListener("input",opcPreview);
     document.getElementById("opcFile").addEventListener("change",e=>opcDocx(e.target));
     document.getElementById("opcClr").onclick=()=>{document.getElementById("opcTa").value="";opcPreview();};
     document.getElementById("opcCancel").onclick=opcClose;
+    {const bl=document.getElementById("opcBlank"),wp=document.getElementById("opcWipe");bl.onchange=()=>{if(bl.checked)wp.checked=false;};wp.onchange=()=>{if(wp.checked)bl.checked=false;};} // 兩個選項只能擇一
     document.getElementById("opcGo").onclick=opcApply;
     m.addEventListener("click",e=>{if(e.target===m)opcClose();});
     opcPreview();setTimeout(()=>document.getElementById("opcTa").focus(),50);
