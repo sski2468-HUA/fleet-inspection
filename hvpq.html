@@ -197,6 +197,14 @@ nav#nv .nv-man{margin-bottom:4px}
 .sp-sub button:hover{background:#dde9f4}
 .sp-sub button.on{background:#1a4c75;border-color:#1a4c75;color:#fff;position:relative;padding-top:11px}
 @media(max-width:700px){.sp-sub .sp-subl{display:none}.sp-sub button{flex:1;padding:8px 8px;font-size:13px;white-space:normal}}
+/* 2026-12-09 船隊 HVPQ 總覽：左邊清單（彙總／各船待處理清單）；平板手機改成上方一排 */
+#pg-sum.on{display:grid;grid-template-columns:190px minmax(0,1fr);gap:16px;align-items:start}
+#pg-sum .stoc{position:sticky;top:96px;background:#fff;border:1px solid #d3dee8;border-radius:12px;padding:8px;display:flex;flex-direction:column;gap:4px}
+#pg-sum .stoc a{display:block;padding:9px 12px;border-radius:8px;color:#1a4c75;text-decoration:none;cursor:pointer;font-weight:700;font-size:14.5px;white-space:nowrap}
+#pg-sum .stoc a:hover{background:#eef3f8}
+#pg-sum .stoc a.on{background:#1a4c75;color:#fff;box-shadow:inset 3px 0 0 #d97a2b}
+#pg-sum[data-v="a"] .sv-b{display:none!important}#pg-sum[data-v="b"] #sumBody{display:none}
+@media(max-width:1100px){#pg-sum.on{display:block}#pg-sum .stoc{top:0;z-index:5;flex-direction:row;border-radius:10px;margin-bottom:12px}#pg-sum .stoc a{flex:1;text-align:center}}
 </style></head><body>
 <div id="gate"><div>
   <h2 style="margin:0 0 6px;color:#1c3a5e;font-size:20px">⚓ HVPQ 分析</h2>
@@ -229,13 +237,13 @@ nav#nv .nv-man{margin-bottom:4px}
 <main>
 <section class="pg" id="pg-sum"><div id="sumBody"><div class="empty">讀取中…</div></div></section>
 <section class="pg" id="pg-todo">
-  <div class="kpis">
+  <div class="kpis" id="sumT">
     <div class="kpi r"><b id="k-r">–</b><span>🔴 需確認（空白）：沒填，但姊妹船都有填／以前被開過</span></div>
     <div class="kpi o"><b id="k-o">–</b><span>🟠 需確認（不一樣）：只有這艘船跟姊妹船不一樣</span></div>
     <div class="kpi g"><b id="k-d">–</b><span>✓ 已跟船上確認／已更新</span></div>
     <div class="kpi n"><b id="k-f">–</b><span id="k-fs">已上傳 HVPQ 的油輪</span></div>
   </div>
-  <div class="card"><h2>🚨 全船隊共同問題 <span class="hint" style="font-weight:400">同一題很多艘船都有問題，優先處理</span></h2><div id="fleet"></div></div>
+  <div class="card" style="display:none"><h2>🚨 全船隊共同問題 <span class="hint" style="font-weight:400">同一題很多艘船都有問題，優先處理</span></h2><div id="fleet"></div></div>
   <div class="card"><h2>各船待處理 <span class="x"><label class="hint"><input type="checkbox" id="mine"> 只看我督導的船</label><button class="btn" onclick="Exp.ships()">⬇ 匯出 Excel</button></span></h2>
     <div class="hint" style="margin-bottom:8px">依「需確認（空白）」多寡排序。點船名進入那艘船的檢查清單，可以直接複製成訊息給船上。</div>
     <div style="overflow-x:auto"><table><thead><tr><th>船</th><th>船型</th><th>HVPQ 日期</th><th>🔴 需確認（空白）</th><th>🟠 需確認（不一樣）</th><th class="hide-m">優先處理（以前被開過的優先）</th><th>🚢 船上回覆</th><th>確認進度</th></tr></thead><tbody id="shiptb"></tbody></table></div>
@@ -878,9 +886,7 @@ const Sum={
       return `<div class="st1"><div class="sh1"><a onclick="Ship.open('${x.s}')"><b>${x.s}</b></a> <span class="hint">${esc(x.g)}</span> <span class="pill r">${x.r}</span> <span class="pill o">${x.o}</span></div><ul>${L.map(y=>`<li><span class="qn">${esc(y.k)}</span> ${esc(y.q).slice(0,50)}${y.c?` <span class="citn">被開 ${y.c}</span>`:""}<br><span class="say">${say(y)}</span></li>`).join("")}</ul></div>`;}).join("")||'<div class="hint">✓ 目前沒有要改的</div>';
     el.innerHTML=`<div class="card sumtxt"><h2>📊 近期檢查 HVPQ 缺失彙總</h2><ul>${L.map(t=>`<li>${t}</li>`).join("")}</ul><div class="hint">藍字可以點，直接看細節。資料：缺失系統 ${S.defs.length} 筆 HVPQ 相關缺失、${Object.keys(S.docs).length} 艘船的最新 HVPQ。每次開這頁都會重新從缺失系統抓：新匯入的缺失只要內容提到 HVPQ，就會自動算進來（題號從缺失內容自動找）。</div></div>
       <div class="sumg"><div class="card"><h2>近 12 個月最常被開的題目 <span class="hint" style="font-weight:400">深色＝近 12 個月、淺色＝歷年；右邊是最近一次被開</span></h2>${bar1}</div>
-      <div class="card"><h2>HVPQ 缺失件數（每季）</h2>${bar2}<div class="hint" style="margin-top:6px">船上換人後最容易又填回舊資料，件數下降後也要持續留意。</div></div></div>
-      <div class="card"><h2>🚢 各船要改什麼 <span class="hint" style="font-weight:400">每艘船最重要的前 3 項（以前被開過的優先）；點船名看全部、複製給船上</span></h2><div class="todoG">${todo}</div></div>
-      <div class="card"><h2>各船還要處理的項目數 <span class="hint" style="font-weight:400">紅＝空白、橘＝跟姊妹船不同（都需確認）（扣掉已確認的）</span></h2><div class="sumc">${bar3}</div></div>`;}
+      <div class="card"><h2>HVPQ 缺失件數（每季）</h2>${bar2}<div class="hint" style="margin-top:6px">船上換人後最容易又填回舊資料，件數下降後也要持續留意。</div></div></div>`;} /* 2026-12-09 使用者：拿掉「各船要改什麼」「各船項目數」卡片（總覽只留 彙總＋各船待處理清單） */
 };
 /* ════ 2026-12-04 📥 船上線上更新：船上平台「🧰 HVPQ 工具」送出的版本（hvpq_sub_<船>）、草稿（hvpq_draft_<船>）、建議事項／對話（hvpq_chat_<船>）════
    ・🗂 送出紀錄：✅ 確認（同時設成公司雲端最新 .ocimf）／↩ 退回（整體＋逐題建議，船上該題下面會顯示）
@@ -1059,7 +1065,16 @@ const AdmMenu={el:null,
   toggle(){this.el&&this.el.classList.contains("on")?this.close():this.open();}};
 if($("#admBtn"))$("#admBtn").onclick=e=>{e.stopPropagation();AdmMenu.toggle();};
 /* 待處理總表併進「船隊總覽」（重點摘要下面） */
-(()=>{const a=$("#pg-todo"),b=$("#pg-sum");if(a&&b){while(a.firstChild)b.appendChild(a.firstChild);a.remove();}})();
+(()=>{const a=$("#pg-todo"),b=$("#pg-sum");if(a&&b){while(a.firstChild)b.appendChild(a.firstChild);a.remove();}
+  /* 2026-12-09 使用者：總覽左邊清單只放兩項 1 彙總 2 各船待處理清單（怎麼判斷放在清單下面，不列在清單） */
+  if(!b)return;const w=document.createElement("div");w.className="sum-main";while(b.firstChild)w.appendChild(b.firstChild);
+  const toc=document.createElement("div");toc.className="stoc";toc.innerHTML='<a data-t="sumBody" class="on">📊 彙總</a><a data-t="sumT">🗂 各船待處理清單</a>';
+  b.appendChild(toc);b.appendChild(w);
+  /* 2026-12-09 使用者：彙總、待處理清單各佔一頁（切換顯示，不捲動跳轉） */
+  [...w.children].forEach(c=>{if(c.id!=="sumBody")c.classList.add("sv-b");});
+  const setV=v=>{b.dataset.v=v;toc.querySelectorAll("a").forEach(x=>x.classList.toggle("on",x.dataset.t===(v==="b"?"sumT":"sumBody")));try{localStorage.setItem("hvpq_sum_v",v);}catch(e){}window.scrollTo(0,0);};
+  toc.querySelectorAll("a").forEach(x=>x.onclick=()=>setV(x.dataset.t==="sumT"?"b":"a"));
+  let v0="a";try{v0=localStorage.getItem("hvpq_sum_v")||"a";}catch(e){}setV(v0);})();
 $("#mine").onchange=()=>{try{localStorage.setItem("hvpq_mine",$("#mine").checked?"1":"");}catch(e){}paintTodo();};
 function renderAll(){compute();const ships=Object.keys(R.byShip).sort((a,b)=>GROUPS.findIndex(g=>g.ships.includes(a))-GROUPS.findIndex(g=>g.ships.includes(b))||a.localeCompare(b));
   $("#shipSel").innerHTML=ships.map(s=>`<option value="${s}">${s}　${esc(R.byShip[s].g.label)}</option>`).join("");if(!Ship.cur||!R.byShip[Ship.cur]){let pv="";try{pv=localStorage.getItem("hvpq_prep_ship")||"";}catch(e){}Ship.cur=(R.byShip[pv]&&pv)||myShips().find(s=>R.byShip[s])||ships[0]||"";}if(Ship.cur){$("#shipSel").value=Ship.cur;Ship.paint();}
