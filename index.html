@@ -51484,3 +51484,48 @@ html[data-fz] #airQuickModal.aq-side .modal{height:calc(100vh / var(--fz))!impor
   const _rv=Air.renderView;Air.renderView=function(){const out=_rv.apply(this,arguments);try{fixNav();}catch(e){}setTimeout(()=>{try{fixNav();}catch(e){}},60);setTimeout(()=>{try{fixNav();}catch(e){}},400);return out;};
 })();
 </script>
+
+<script>
+/* ════ 2026-12-09 從 index-v2 搬來（原 12-03）：編輯填單／對外回覆：真正的全螢幕（蓋滿整個系統畫面）════
+   原本的「⛶ 全螢幕」只是把左邊清單藏起來 → 改名「◧ 隱藏清單」；新增「⛶ 全螢幕」：上方標題列、選單都蓋掉，
+   只剩編輯畫面，按「↩ 返回系統」或 Esc 回來。z-index 95：在系統彈窗（.modal-bg 100）之下，AI 翻譯、貼主管回覆等彈窗照常蓋在上面。
+   字級放大（html zoom）時寬高用 100vh ÷ var(--fz) */
+(function(){
+  if(typeof AirSplit==="undefined")return;
+  const st=document.createElement("style");st.textContent=`
+body.air-max{overflow:hidden!important}
+body.air-max #tab-air.asp #air-list-page{display:none!important}
+body.air-max #tab-air.asp #air-form-page,body.air-max #tab-air.asp #air-side{position:fixed!important;left:0!important;top:0!important;right:auto!important;width:calc(100vw / var(--fz,1))!important;height:calc(100vh / var(--fz,1))!important;max-width:none!important;z-index:95;margin:0!important;border-radius:0!important;background:#fff;box-sizing:border-box;box-shadow:none!important}
+body.air-max #tab-air.asp #air-form-page{overflow:auto;padding:0 14px 12px!important}
+body.air-max #tab-air.asp #air-form-page>.asp-bar{margin:0 -14px 10px}
+body.air-max #mobBar,body.air-max #sidePeek,body.air-max #sidePeek2,body.air-max #sup-ms-bar{display:none!important}
+body.air-max .asp-bar .amx{background:var(--orange,#d97a2b);border-color:var(--orange,#d97a2b);color:#fff}
+#airToTop{z-index:900}`;document.head.appendChild(st);
+  const btnHtml=()=>`<button class="btn sm amx-b" type="button" onclick="AirMax.toggle()">⛶ 全螢幕</button>`;
+  const AirMax={on:false,
+    zoom(){try{return parseFloat(getComputedStyle(document.documentElement).zoom)||1;}catch(e){return 1;}},
+    addBtns(){document.querySelectorAll("#tab-air .asp-bar .x").forEach(x=>{if(!x.querySelector(".amx-b"))x.insertAdjacentHTML("afterbegin",btnHtml());});this.sync();},
+    sync(){document.querySelectorAll("#tab-air .amx-b").forEach(b=>{b.textContent=this.on?"↩ 返回系統":"⛶ 全螢幕";b.classList.toggle("amx",this.on);});
+      document.querySelectorAll('#tab-air [data-asp="full"]').forEach(b=>{b.style.display=this.on?"none":"";});},
+    toggle(){this.on?this.exit():this.enter();},
+    enter(){this.on=true;document.body.classList.add("air-max");this.sync();this.refit();},
+    exit(){if(!this.on)return;this.on=false;document.body.classList.remove("air-max");this.sync();this.refit();},
+    refit(){setTimeout(()=>{try{AirSplit.fit();}catch(e){}try{if(Air.fitReply2)Air.fitReply2();}catch(e){}},30);}
+  };
+  window.AirMax=AirMax;
+  /* 原本的全螢幕按鈕改名「◧ 隱藏清單」 */
+  const _sync=AirSplit.syncFullBtn.bind(AirSplit);
+  AirSplit.syncFullBtn=function(){_sync();const full=this.tab().classList.contains("full");document.querySelectorAll('#tab-air [data-asp="full"]').forEach(b=>b.textContent=full?"⇲ 回左右分割":"◧ 隱藏清單");AirMax.addBtns();};
+  /* 全螢幕時高度＝整個視窗 */
+  const _fit=AirSplit.fit.bind(AirSplit);
+  AirSplit.fit=function(){if(!AirMax.on)return _fit();const t=this.tab();if(!t||!t.classList.contains("asp"))return;
+    const h=Math.floor(innerHeight/AirMax.zoom());const fp=$("#air-form-page");if(fp)fp.style.maxHeight=h+"px";
+    const s=$("#air-side");if(s&&s.style.display!=="none"){const f=s.querySelector("iframe"),bar=s.querySelector(".asp-bar");s.style.height=h+"px";if(f)f.style.height=(h-(bar?bar.offsetHeight:40)-2)+"px";}};
+  /* 關閉編輯、回清單時一起離開全螢幕 */
+  const _clear=AirSplit.clear.bind(AirSplit);AirSplit.clear=function(){AirMax.exit();return _clear.apply(this,arguments);};
+  document.addEventListener("keydown",e=>{if(e.key==="Escape"&&AirMax.on&&!document.querySelector(".modal-bg.show")){e.stopImmediatePropagation();AirMax.exit();}},true);
+  /* 切到別的分頁也離開 */
+  if(typeof goToTab==="function"){const _g=goToTab;window.goToTab=function(){AirMax.exit();return _g.apply(this,arguments);};}
+  setTimeout(()=>AirMax.addBtns(),0);
+})();
+</script>
