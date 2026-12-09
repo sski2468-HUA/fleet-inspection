@@ -32794,6 +32794,14 @@ window.addEventListener("beforeunload",e=>{
    由維護者在這裡匯入主系統：每個檢查種類一筆「檢查紀錄」、每筆缺失一筆「缺失紀錄總表」、
    每筆優良案例一筆「正面評價/優秀案例」。外部頁面本身不碰主系統資料，避免同步衝突。
    重新匯入會依上次記下的對應關係更新原本那幾筆，不會產生重複。 */
+/* 2026-12-09 匯入後內容又改過（例：改優良案例內容）→ 要提醒重新匯入：匯入時記下內容指紋 imported.sig，之後內容不同＝有更新。
+   主系統 index.html／index-v2.html 與 intaudit.html 這段要一模一樣 */
+function iaImpSig(r){const s=JSON.stringify([r.types||[],r.dateFrom||"",r.dateTo||"",r.inspector||"",r.psn||"",!!r.remote,(r.defs||[]).map(d=>[d.uid||"",d.type||"",d.finding||"",d.category||"",d.risk||"",d.closeMode||"",d.topic||"",(d.photos||[]).length]),(r.best||[]).filter(b=>b&&(b.category||b.brief||b.people)).map(b=>[b.category||"",b.brief||"",b.rank||"",b.people||"",b.target||"",b.pranks||"",b.pnames||"",b.dept||""])]);let h=5381;for(let i=0;i<s.length;i++)h=((h*33)^s.charCodeAt(i))>>>0;return h.toString(36)+"."+s.length;}
+function iaImpStale(r){return !!(r&&!r.draft&&r.imported&&r.imported.sig&&r.imported.sig!==iaImpSig(r));}
+/* 舊的匯入沒有指紋：優良案例跟主系統正面評價的內容不同，也算有更新 */
+function iaImpStaleOld(r){if(!r||r.draft||!r.imported||r.imported.sig)return false;if(!(+r.updatedAt>+new Date(r.imported.at||0)))return false; /* 匯入後登錄單有再存過才比 */const P=(typeof App!=="undefined"&&App.sirePos)||[];const N=v=>String(v||"").replace(/\s+/g," ").trim();
+  return (r.best||[]).some(b=>{if(!b||b.importedPosId==null)return false;const ex=P.find(x=>String(x.id)===String(b.importedPosId));if(!ex)return false;
+    const sh=b.target==="ship";return N(ex.item)!==N(b.category)||N(ex.comment)!==N(b.brief)||N(ex.rank)!==N(sh?b.pranks:b.rank)||N(ex.person)!==N(sh?b.pnames:b.people);});}
 const IntAuditQueue={
   TABLE:"intaudit_records",rows:[],view:"pending",expandedId:null,
   TYPE_LABEL:{"onboard visit":"訪船","Internal audit":"內稽","ACCOMPANYING SHIP":"隨船","Cross ship visit":"交叉訪船","主題檢查":"專項檢查","其他":"其他事項"},
@@ -32901,7 +32909,7 @@ const IntAuditQueue={
       list.map(r=>{
         const open=filtering||this.openSet.has(r.id),ds=r.defs||[];
         const issue=r.draft?pill("草稿・督導／稽核員尚未送出","#fff3cd","#7a5a10"):!needIssue(r)?pill("皆 FLOW，無需發改善單","#eceff1","#52656f"):r.issuedAt?pill("📨 已發改善單給船上 "+new Date(r.issuedAt).toLocaleDateString("zh-TW"),"#e2f3e8","#2e8b57"):pill("⚠ 尚未發改善單給船上","#fde8e6","#c0392b");
-        const imp=r.draft?"":r.imported?pill("✓ 已匯入主系統 "+new Date(r.imported.at).toLocaleDateString("zh-TW"),"#e3ecf1","#1a4c75"):pill("待匯入主系統","#fff3cd","#7a5a10");
+        const imp=r.draft?"":(iaImpStale(r)||iaImpStaleOld(r))?pill("⚠ 匯入後內容有修改，請重新匯入","#efe6fb","#5b2a86"):r.imported?pill("✓ 已匯入主系統 "+new Date(r.imported.at).toLocaleDateString("zh-TW"),"#e3ecf1","#1a4c75"):pill("待匯入主系統","#fff3cd","#7a5a10");
         const btn=(!adm||r.draft)?"":`<button class="btn sm dark" onclick="IntAuditQueue.importRow(${r.id})">${r.imported?"🔁 重新匯入（更新）":"✓ 匯入主系統"}</button>`;
         const head=`<tr><td colspan="6" style="background:#eef3f6;padding:9px 10px"><div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
           ${filtering?"":`<button class="btn sm" onclick="IntAuditQueue.toggleRow(${r.id})">${open?"▾ 收合":"▸ 展開"}（${ds.length}）</button>`}
@@ -33282,7 +33290,7 @@ const IntAuditQueue={
     const upOk=await this.ensureDefsUploaded(touchedDefRecs,`${r.ship} ${r.dateFrom}`);
     if(!upOk)return; // 沒上傳成功就先不要標記「已匯入」，讓海技可以再按一次匯入
     // 把對應關係記回登錄單，之後重新匯入才能更新而不是重複新增
-    r.imported={at:now,by,inspIds};this._busyStep("標記登錄單為已匯入…");
+    r.imported={at:now,by,inspIds,sig:iaImpSig(r)};this._busyStep("標記登錄單為已匯入…");
     try{
       await Cloud.api(`${this.TABLE}?id=eq.${r.id}`,{method:"PATCH",headers:Object.assign(Cloud.hdr(),{"Prefer":"return=minimal"}),body:JSON.stringify({payload:r,updated_at:now})});
     }catch(e){
@@ -49478,7 +49486,7 @@ body.tn.sp-on table.cl-t.cl-x1 td:nth-child(6) .cl-det{max-width:none!important}
     return (r.types||[]).some(k=>{const x=(App.insp||[]).find(i=>i.id===ids[k]);if(!x)return true;
       return x.date!==date||String(x.dateTo||"")!==dTo||String(x.inspector||"")!==String(r.inspector||"")||String(x.loc||"")!==String(r.psn||"")||(k==="onboard visit"&&!!x.remote!==!!r.remote);});};
   const newItems=r=>(r.defs||[]).some(d=>d.importedDefId==null)||(r.best||[]).some(b=>(b.category||b.brief||b.people)&&b.importedPosId==null)||basicChanged(r);
-  const stOf=r=>r.draft?"draft":!r.imported?"ready":newItems(r)?"upd":"done";
+  const stOf=r=>r.draft?"draft":!r.imported?"ready":(newItems(r)||iaImpStale(r)||iaImpStaleOld(r))?"upd":"done";
   const ST={ready:["待匯入","or"],upd:["有更新，要重新匯入","pu"],draft:["草稿（督導還沒送出）","gy"],done:["已匯入","gr"]};
   /* ── 📅 期間 ── */
   function ymLabel(){if(!S.f&&!S.t)return "全部期間";if(S.f===S.t)return S.f.replace("-"," 年 ")+" 月";if(S.f&&S.t&&S.f.slice(0,4)===S.t.slice(0,4)&&S.f.endsWith("-01")&&S.t.endsWith("-12"))return S.f.slice(0,4)+" 整年";return (S.f||"最早").replace("-","/")+" ～ "+(S.t||"最新").replace("-","/");}

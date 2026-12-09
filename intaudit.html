@@ -1636,7 +1636,7 @@ function renderStatTable(){
     const closure=r.draft?chip("草稿","#fff1dc","#a05a00"):
       (!x.ds.length?`<span class="hint">本項無缺失</span>`:
        [c.total?chip(`已結案 ${c.closed}／${c.total}`,"#dff2e6","#20703f"):"",c.open?chip(`未結案 ${c.open}`,"#fde8e6","#c0392b"):(c.total?chip("✓ 全部結案","#dff2e6","#20703f"):""),c.submitted?chip(`待審核 ${c.submitted}`,"#e3ecf1","#1c3a5e"):"",c.returned?chip(`已退回 ${c.returned}`,"#fff1dc","#a05a00"):"",x.flow?chip(`FLOW ${x.flow}`,"#eceff1","#52656f"):"",first?CloseRpt.chip(r):""].filter(Boolean).join(" "));
-    const reg=first?`${RecStage.badge(r)}<div class="hint" style="font-size:11.5px;margin-top:3px">${r.draft?"":(r.imported?`<span style="color:var(--ok);font-weight:700">已匯入</span>`:"未匯入")}</div>`:`<span class="hint">〃</span>`;
+    const reg=first?`${RecStage.badge(r)}<div class="hint" style="font-size:11.5px;margin-top:3px">${r.draft?"":iaImpStale(r)?`<span style="color:#6d3fa0;font-weight:700" title="匯入主系統後內容又改過，請海技在主系統按「🔁 重新匯入」">⚠ 內容已更新・待重新匯入</span>`:(r.imported?`<span style="color:var(--ok);font-weight:700">已匯入</span>`:"未匯入")}</div>`:`<span class="hint">〃</span>`;
     return `<tr class="${first?"grp":""}"><td>${first?`<b>${esc(shipLabel(r.ship))}</b>`:`<span class="hint">〃</span>`}</td>
       <td style="white-space:nowrap">${first?esc(dateText(r)):`<span class="hint">〃</span>`}</td>
       <td>${first?esc(r.psn||""):`<span class="hint">〃</span>`}</td>
@@ -1939,7 +1939,7 @@ function renderList(){
             ${IAAuth.canDelete()?`<button class="btn sm danger" onclick="delRec(${r.id})" title="刪除這張登錄單（僅限 Owner／管理員）">🗑</button>`:""}
           </span>
         </div>
-        <div class="hint" style="white-space:nowrap;line-height:1.4;font-size:11px;text-align:right">${r.imported?`<b style="color:var(--ok)">✓ 海技已匯入</b> ${esc(r.imported.by||"")} ${new Date(r.imported.at).toLocaleString("zh-TW",{hour12:false})}`:(r.draft?"":"尚未匯入主系統")}</div>
+        <div class="hint" style="white-space:nowrap;line-height:1.4;font-size:11px;text-align:right">${iaImpStale(r)?`<span style="color:#6d3fa0;font-weight:700" title="匯入主系統後內容又改過，請海技在主系統按「🔁 重新匯入」">⚠ 內容已更新・待重新匯入</span><br>`:""}${r.imported?`<b style="color:var(--ok)">✓ 海技已匯入</b> ${esc(r.imported.by||"")} ${new Date(r.imported.at).toLocaleString("zh-TW",{hour12:false})}`:(r.draft?"":"尚未匯入主系統")}</div>
       </div>
     </div></td></tr>`;
     if(open)html+=ds.map(d=>{
@@ -4611,6 +4611,10 @@ function showErrors(errs){
   errs.forEach(e=>{if(e.tab&&e.tab!==activeTab)return;const el=e.sel&&document.querySelector(e.sel);if(el)el.classList.add("bad");});
   const el=first.sel&&document.querySelector(first.sel);(el||box).scrollIntoView({behavior:"smooth",block:"center"});
 }
+/* 2026-12-09 匯入後內容又改過（例：改優良案例內容）→ 要提醒重新匯入：匯入時記下內容指紋 imported.sig，之後內容不同＝有更新。
+   主系統 index.html／index-v2.html 與 intaudit.html 這段要一模一樣 */
+function iaImpSig(r){const s=JSON.stringify([r.types||[],r.dateFrom||"",r.dateTo||"",r.inspector||"",r.psn||"",!!r.remote,(r.defs||[]).map(d=>[d.uid||"",d.type||"",d.finding||"",d.category||"",d.risk||"",d.closeMode||"",d.topic||"",(d.photos||[]).length]),(r.best||[]).filter(b=>b&&(b.category||b.brief||b.people)).map(b=>[b.category||"",b.brief||"",b.rank||"",b.people||"",b.target||"",b.pranks||"",b.pnames||"",b.dept||""])]);let h=5381;for(let i=0;i<s.length;i++)h=((h*33)^s.charCodeAt(i))>>>0;return h.toString(36)+"."+s.length;}
+function iaImpStale(r){return !!(r&&!r.draft&&r.imported&&r.imported.sig&&r.imported.sig!==iaImpSig(r));}
 async function persist(draft,opts){
   opts=opts||{};
   cur.defs.forEach(d=>{if(!d.uid)d.uid=newUid();}); // 每筆缺失要有固定 id，船上回報才對得回這一筆
@@ -5128,7 +5132,7 @@ const RecList={
         <td class="ux-loc" title="${esc(r.psn||"")}">${esc(r.psn||"—")}</td>
         <td style="text-align:center"><b class="ux-num">${(r.defs||[]).length}</b>${flowN?`<div class="hint" style="font-size:11.5px">${flowN===(r.defs||[]).length?"全部 FLOW":"FLOW "+flowN}</div>`:""}</td>
         <td>${this.prog(r)}</td>
-        <td style="font-size:12px;white-space:nowrap">${r.draft?'<span class="hint">—</span>':r.imported?`<b style="color:var(--ok)">✓ 已匯入</b>`:'<span class="hint">未匯入</span>'}</td>
+        <td style="font-size:12px;white-space:nowrap">${r.draft?'<span class="hint">—</span>':iaImpStale(r)?`<span style="color:#6d3fa0;font-weight:700" title="匯入主系統後內容又改過，請海技在主系統按「🔁 重新匯入」">⚠ 內容已更新・待重新匯入</span>`:r.imported?`<b style="color:var(--ok)">✓ 已匯入</b>`:'<span class="hint">未匯入</span>'}</td>
         <td style="font-size:11.5px;color:var(--ink-3);line-height:1.3;overflow-wrap:anywhere">${esc(r.creator||r.createdBy||"—")}</td>
         <td>${this.menu(r)}</td></tr>`;
       if(op)html+=`<tr class="ux-det"><td colspan="12">${this.detail(r,ds,filtering)}</td></tr>`;
