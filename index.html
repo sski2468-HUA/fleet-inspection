@@ -2839,7 +2839,7 @@ https://github.com/nodeca/pako/blob/main/LICENSE
       </div>
       <div class="dash-sec"><b>③ 缺失類別與風險</b><span class="hint">一筆缺失有多個分類時（A‖B）各算一次；上方「分析層級」可切換具體名稱／大類</span></div>
       <div class="grid2">
-        <div class="card"><h3>重點管理項目 <span class="tag">柏拉圖 80/20</span></h3><div class="chartbox"><canvas id="ch-pareto"></canvas></div><div class="hint" id="d-pareto-note" style="font-size:11.5px;margin-top:4px"></div></div>
+        <div class="card"><h3>重點管理項目 <span class="tag">缺失最多的前幾名</span></h3><div class="hint" style="font-size:11.5px;margin:-4px 0 6px">由多到少排列，排越上面越該優先管理；名稱後面是筆數和占全部的比例。</div><div class="chartbox"><canvas id="ch-pareto"></canvas></div><div class="hint" id="d-pareto-note" style="font-size:11.5px;margin-top:4px"></div></div>
         <div class="card"><h3>每月缺失風險等級 <span class="hint" style="font-weight:400;margin-left:6px">看高風險（3）缺失是否增加</span></h3><div class="chartbox"><canvas id="ch-drisk"></canvas></div></div>
       </div>
       <div class="card" style="margin-top:12px"><h3>重複發生的缺失 <span class="hint" style="font-weight:400;margin-left:6px">同一艘船、同一具體缺失名稱在期間內出現 2 次以上＝改善措施沒有生效，宜追蹤</span></h3><div class="tblwrap" style="max-height:340px"><div id="d-rep"></div></div></div>
@@ -15093,12 +15093,14 @@ const Dash={
     const gk=Object.keys(tg).filter(k=>k!=="(未分類)").sort((x,y)=>tg[y]-tg[x]).slice(0,TOPN);
     const gTotal=Object.keys(tg).filter(k=>k!=="(未分類)").reduce((s,k)=>s+tg[k],0)||1;
     let cum=0;const cumPct=gk.map(k=>{cum+=tg[k];return +(cum/gTotal*100).toFixed(1);});
-    mk("ch-pareto",{type:"bar",data:{labels:gk,datasets:[
-        {label:"缺失筆數",data:gk.map(k=>tg[k]),backgroundColor:ORANGE,borderRadius:3,yAxisID:"y",order:2},
-        {type:"line",label:"累積占比%",data:cumPct,borderColor:NAVY_L,backgroundColor:NAVY_L,yAxisID:"y1",tension:0,pointRadius:3,order:1}]},
-      options:{responsive:true,maintainAspectRatio:false,plugins:{legend:leg,tooltip:{callbacks:{title:it=>it.length?String(it[0].label):""}}},
-        scales:{x:{ticks:{font:{size:10},maxRotation:60,callback:cut(10)}},y:{beginAtZero:true},y1:{beginAtZero:true,max:100,position:"right",grid:{drawOnChartArea:false},ticks:{callback:v=>v+"%"}}}}});
-    if($("#d-pareto-note"))$("#d-pareto-note").textContent=(LV==="leaf"?`共 ${Object.keys(tg).filter(k=>k!=="(未分類)").length} 個具體名稱，前 ${gk.length} 名占 ${cumPct[cumPct.length-1]||0}%（具體名稱較分散，累積線上升較慢屬正常）。`:"")+(unc?`另有 ${unc} 筆尚未分類，未列入。`:"");
+    /* 2026-12-09 使用者：柏拉圖看不懂、項目字被截 → 改橫條排行（名稱完整、由多到少），筆數＋占比＋累積占比寫在名稱後面；不用雙軸 */
+    {const cv=$("#ch-pareto");if(cv&&cv.parentElement)cv.parentElement.style.height=Math.max(260,gk.length*30+50)+"px";}
+    const parLbl=gk.map((k,i)=>{const n=String(k).replace(/‖/g," › ");return (n.length>26?n.slice(0,25)+"…":n)+`　${tg[k]} 筆・${(tg[k]/gTotal*100).toFixed(1)}%`;});
+    mk("ch-pareto",{type:"bar",data:{labels:parLbl,datasets:[
+        {label:"缺失筆數",data:gk.map(k=>tg[k]),backgroundColor:ORANGE,borderRadius:3}]},
+      options:{indexAxis:"y",responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false},tooltip:{callbacks:{title:it=>it.length?String(gk[it[0].dataIndex]).replace(/‖/g," › "):"",label:c=>[`${c.raw} 筆（占 ${(c.raw/gTotal*100).toFixed(1)}%）`,`前 ${c.dataIndex+1} 名合計占 ${cumPct[c.dataIndex]}%`]}}},
+        scales:{x:{beginAtZero:true,ticks:{precision:0},title:{display:true,text:"缺失筆數",font:{size:10}}},y:{ticks:{autoSkip:false,font:{size:11.5},color:"#33475b"}}}}});
+    if($("#d-pareto-note"))$("#d-pareto-note").textContent=(LV==="leaf"?`共 ${Object.keys(tg).filter(k=>k!=="(未分類)").length} 個具體名稱，前 ${gk.length} 名合計占 ${cumPct[cumPct.length-1]||0}%。具體名稱很分散，想看大方向請把上方「分析層級」切到大類。`:"")+(unc?`另有 ${unc} 筆尚未分類，未列入。`:"");
     // ③ 每月風險等級
     const rk=[["3","高 (3)",RED],["2","中 (2)",AMBER],["1","低 (1)",GREEN]];
     const dmonths=P.a?months:[...new Set(defs.map(dym).filter(Boolean))].sort();
