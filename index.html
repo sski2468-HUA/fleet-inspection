@@ -12810,7 +12810,7 @@ const InspPeek={
   itemsOf(kind,r){
     const list=kind==="defs"
       ?App.defs.filter(d=>this.sameInsp(d,r)&&this.sameType(d.itype,r.itype))
-      :App.sirePos.filter(d=>this.sameInsp(d,r)&&SirePos.itypeOf(d).split("、").some(t=>this.sameType(t,r.itype)));
+      :App.sirePos.filter(d=>this.sameInsp(d,r)&&splitItype(SirePos.itypeOf(d)).some(t=>this.sameType(t,r.itype)));
     return list.sort((a,b)=>(+a.id||0)-(+b.id||0));
   },
   el(){
@@ -12900,7 +12900,7 @@ const InspPeek={
     SirePos.clearFilters();
     SirePos.setSubTab("list");
     SirePos.ms.ship.set([r.ship]);
-    const types=[...new Set(items.flatMap(d=>SirePos.itypeOf(d).split("、")).filter(t=>this.sameType(t,r.itype)))];
+    const types=[...new Set(items.flatMap(d=>splitItype(SirePos.itypeOf(d))).filter(t=>this.sameType(t,r.itype)))];
     SirePos.ms.itype.set(types.length?types:[r.itype]);
     $("#sire-ymfrom").value=ym;$("#sire-ymto").value=ym;
     SirePos.page=1;SirePos.render();
@@ -20038,7 +20038,7 @@ const SirePos={
     this.populateYm();
     this.ms.ym=MSel("ms-sire-ym","年月",()=>[...new Set(App.sirePos.map(d=>d.ym||ymOf(d.date)))].filter(Boolean).sort().reverse(),rerun);
     this.ms.ship=MSel("ms-sire-ship","船舶",()=>[...new Set(App.sirePos.map(d=>d.ship))].filter(Boolean).sort(),rerun,shipFullLabel);
-    this.ms.itype=MSel("ms-sire-itype","檢查來源",()=>[...new Set(App.sirePos.flatMap(d=>this.itypeOf(d).split("、")))].filter(Boolean).sort(),rerun);
+    this.ms.itype=MSel("ms-sire-itype","檢查來源",()=>[...new Set(App.sirePos.flatMap(d=>splitItype(this.itypeOf(d))))].filter(Boolean).sort(),rerun);
     this.ms.rank=MSel("ms-sire-rank","職稱",()=>[...new Set(App.sirePos.map(d=>d.rank))].filter(Boolean).sort(),rerun);
     this.ms.person=MSel("ms-sire-person","人名",()=>[...new Set(App.sirePos.map(d=>d.person))].filter(Boolean).sort(),rerun);
     this.render();
@@ -20086,7 +20086,7 @@ const SirePos={
       if(t&&ym>t)return false;
       if(!this.ms.ym.pass(ym))return false;
       if(!this.ms.ship.pass(d.ship))return false;
-      if(this.ms.itype&&this.ms.itype.sel.size&&!this.itypeOf(d).split("、").some(x=>this.ms.itype.sel.has(x)))return false;
+      if(this.ms.itype&&this.ms.itype.sel.size&&!splitItype(this.itypeOf(d)).some(x=>this.ms.itype.sel.has(x)))return false;
       if(!this.ms.rank.pass(d.rank))return false;
       if(!this.ms.person.pass(d.person))return false;
       return true;
@@ -32794,6 +32794,14 @@ window.addEventListener("beforeunload",e=>{
    由維護者在這裡匯入主系統：每個檢查種類一筆「檢查紀錄」、每筆缺失一筆「缺失紀錄總表」、
    每筆優良案例一筆「正面評價/優秀案例」。外部頁面本身不碰主系統資料，避免同步衝突。
    重新匯入會依上次記下的對應關係更新原本那幾筆，不會產生重複。 */
+/* 2026-12-09 正面評價的檢查來源是多個種類用「、」串起來，但專項檢查名稱本身也有「、」（SAR-FM26 貨物機器間、貨泵艙、壓載泵艙…）
+   → 拆開時把專項檢查名稱接回來，不要拆成「貨泵艙」「壓載泵艙和/或燃油泵艙檢查表」這種假的來源 */
+function splitItype(s){const A=String(s||"").split("、").map(x=>x.trim()).filter(Boolean);if(A.length<2)return A;
+  const n=((App.insp||[]).length)+"/"+((App.defs||[]).length);if(splitItype._n!==n){splitItype._n=n;const all=new Set();(App.insp||[]).forEach(x=>x&&x.itype&&all.add(String(x.itype)));(App.defs||[]).forEach(x=>x&&x.itype&&all.add(String(x.itype)));
+    splitItype._full=[...all].filter(x=>/^主題檢查::/.test(x)&&x.includes("、"));splitItype._one=new Set([...all].filter(x=>!x.includes("、")));}
+  const out=[];A.forEach(f=>{const p=out[out.length-1];
+    if(p&&/^主題檢查::/.test(p)&&!/^主題檢查::/.test(f)&&(splitItype._full.some(x=>x.startsWith(p+"、"+f))||(!/^[A-Za-z]/.test(f)&&!splitItype._one.has(f))))out[out.length-1]=p+"、"+f;else out.push(f);});
+  return out;}
 /* 2026-12-09 匯入後內容又改過（例：改優良案例內容）→ 要提醒重新匯入：匯入時記下內容指紋 imported.sig，之後內容不同＝有更新。
    主系統 index.html／index-v2.html 與 intaudit.html 這段要一模一樣 */
 function iaImpSig(r){const s=JSON.stringify([r.types||[],r.dateFrom||"",r.dateTo||"",r.inspector||"",r.psn||"",!!r.remote,(r.defs||[]).map(d=>[d.uid||"",d.type||"",d.finding||"",d.category||"",d.risk||"",d.closeMode||"",d.topic||"",(d.photos||[]).length]),(r.best||[]).filter(b=>b&&(b.category||b.brief||b.people)).map(b=>[b.category||"",b.brief||"",b.rank||"",b.people||"",b.target||"",b.pranks||"",b.pnames||"",b.dept||""])]);let h=5381;for(let i=0;i<s.length;i++)h=((h*33)^s.charCodeAt(i))>>>0;return h.toString(36)+"."+s.length;}
@@ -48132,7 +48140,7 @@ body.mob #sp2-list table{table-layout:fixed;width:100%}body.mob #sp2-list .cm{ov
       if($("#sire-ymfrom"))$("#sire-ymfrom").value=(s.ym||[])[0]||"";if($("#sire-ymto"))$("#sire-ymto").value=(s.ym||[])[1]||"";KW=s.kw||"";}
     else{if($("#sire-ymfrom"))$("#sire-ymfrom").value="";if($("#sire-ymto"))$("#sire-ymto").value="";
       const s=v.s||{};if(s.year){nearYm("sire-ymfrom",`${Y}-01`);nearYm("sire-ymto",`${Y}-12`,1);}
-      if(s.ext||s.int){const its=[...new Set((App.sirePos||[]).flatMap(d=>SirePos.itypeOf(d).split("、")))].filter(Boolean);
+      if(s.ext||s.int){const its=[...new Set((App.sirePos||[]).flatMap(d=>splitItype(SirePos.itypeOf(d))))].filter(Boolean);
         SirePos.ms.itype.set(its.filter(t=>!!(typeof isInternal==="function"&&isInternal(t))===!!s.int));}}
     if(k)k.value=KW;curV=v.name;SirePos.page=1;SirePos.render();try{CalPick.paint("sire");}catch(e){}
   }
@@ -48184,7 +48192,7 @@ body.mob #sp2-list table{table-layout:fixed;width:100%}body.mob #sp2-list .cm{ov
     const allOn=show.length&&show.every(g=>this.sel.has(g._ids[0]));
     box.innerHTML=`<div class="cap">共 <b>${groups.length.toLocaleString()}</b> 筆評論（${rows.length} 人次，依目前篩選，新的在上面）；點一列在右邊看完整內容${this.sel.size?`<span>｜已勾選 <b>${this.sel.size}</b> 筆（匯出、批量編輯用） <a href="#" data-clr="1">清除勾選</a></span>`:""}</div>${rankChips(rows)}
       <div style="overflow:auto;max-height:70vh"><table><thead><tr><th class="ck"><input type="checkbox" data-all="1" ${allOn?"checked":""} title="勾選這一頁"></th><th>船名<small>VESSEL</small></th><th>日期<small>DATE</small></th><th>來源<small>SOURCE</small></th><th>CODE<small>REF.</small></th><th>評論內容<small>COMMENT</small></th><th>註記<small>NOTE</small></th><th>獲評人員<small>CREW</small></th></tr></thead>
-      <tbody>${show.map((g,i)=>{const it=this.itypeOf(g);return `<tr class="r" data-i="${i}"><td class="ck"><input type="checkbox" ${this.sel.has(g._ids[0])?"checked":""}></td><td class="sh"><b>${esc(shipFullLabel(g.ship))}</b></td><td class="m">${esc(normDateSlash?normDateSlash(g.date):g.date)}</td><td class="s">${it?String(it).split("、").map(s=>`<span class="src ${isI(it)?"i":""}">${esc(s.replace(/^主題檢查::(其他：)?/,"專項檢查："))}</span>`).join(""):""}</td><td class="cd">${esc(g.code||"")}</td>
+      <tbody>${show.map((g,i)=>{const it=this.itypeOf(g);return `<tr class="r" data-i="${i}"><td class="ck"><input type="checkbox" ${this.sel.has(g._ids[0])?"checked":""}></td><td class="sh"><b>${esc(shipFullLabel(g.ship))}</b></td><td class="m">${esc(normDateSlash?normDateSlash(g.date):g.date)}</td><td class="s">${it?splitItype(it).map(s=>`<span class="src ${isI(it)?"i":""}">${esc(s.replace(/^主題檢查::(其他：)?/,"專項檢查："))}</span>`).join(""):""}</td><td class="cd">${esc(g.code||"")}</td>
         <td class="cmt">${g.item?`<div class="it">${esc(g.item)}</div>`:""}<div class="cm">${esc(g.comment||"")}</div></td><td class="nt">${g.kind==="practice"?`<span class="sp-prac">🚢 船上優良作法</span>`:""}</td><td class="pc">${people(g).map(p=>`<div class="pp"><b>${esc(p.person||"—")}</b><small>${esc(p.rank||"")}</small></div>`).join("")}</td></tr>`;}).join("")||`<tr><td colspan="8" style="text-align:center;color:#9aa7b1;padding:24px">沒有符合的正面評價</td></tr>`}</tbody></table></div>
       ${window.FitPg?FitPg.bar("pos",groups.length):""}`;
     box.querySelectorAll("tr.r").forEach(tr=>tr.onclick=e=>{const g=ROWS[+tr.dataset.i];if(!g)return;
