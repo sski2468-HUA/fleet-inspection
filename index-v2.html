@@ -2326,6 +2326,7 @@ table.tbl tbody tr.attn-row.sel:hover>td{background:#fbe8d4}
   #printArea .pc-who .date{font-size:10.5px;color:var(--ink2)}
   #printArea .pc-who .total{display:inline-block;margin-top:6px;font-size:9.5px;color:var(--gold);border:1px solid var(--gold);border-radius:10px;padding:0 7px;font-weight:700}
   #printArea .pc-body{min-width:0}
+  #printArea .pc-prac{display:inline-block;font-size:10.5px;font-weight:800;color:#2e7d4f;background:#e6f4ea;border:1px solid #9fd1b0;border-radius:4px;padding:1px 8px;margin:0 6px 6px 0}
   #printArea .pc-cat{display:inline-block;font-size:10.5px;font-weight:700;color:var(--sire);background:var(--sire-l);border-radius:4px;padding:1px 8px;margin-bottom:6px}
   #printArea .pc-q{font-size:10.5px;line-height:1.55;color:var(--ink2);background:var(--paper);border-radius:6px;padding:6px 9px;margin-bottom:6px}
   #printArea .pc-qa{display:inline-block;width:16px;height:16px;line-height:16px;text-align:center;border-radius:50%;font-size:9.5px;font-weight:700;color:#fff;margin-right:6px;vertical-align:1px}
@@ -3361,6 +3362,7 @@ https://github.com/nodeca/pako/blob/main/LICENSE
             <th style="cursor:pointer" onclick="SirePos.sortBy('code')">CODE<span id="sh-code" class="sort-ind"></span></th>
             <th style="cursor:pointer" onclick="SirePos.sortBy('item')">評論項目<span id="sh-item" class="sort-ind"></span></th>
             <th style="width:32%;cursor:pointer" onclick="SirePos.sortBy('comment')">正向評論內容<span id="sh-comment" class="sort-ind"></span></th>
+            <th style="white-space:nowrap" title="2026-12-09 內部檢查登錄選「🚢 船上作法」的優良案例">註記</th>
             <th style="cursor:pointer" onclick="SirePos.sortBy('rank')">職稱<span id="sh-rank" class="sort-ind"></span></th>
             <th style="cursor:pointer" onclick="SirePos.sortBy('person')">名字<span id="sh-person" class="sort-ind"></span></th>
             <th>操作</th>
@@ -20198,7 +20200,7 @@ const SirePos={
     const page=groups.slice(start,start+this.PER);
     const tb=$("#sire-tbody");
     if(!tb)return;
-    if(!page.length){tb.innerHTML=`<tr><td colspan="10" style="text-align:center;color:#8195a0">尚無資料</td></tr>`;}
+    if(!page.length){tb.innerHTML=`<tr><td colspan="11" style="text-align:center;color:#8195a0">尚無資料</td></tr>`;}
     else tb.innerHTML=page.map(g=>{
       const people=g.people.filter(p=>(p.rank||"").trim()||(p.person||"").trim());
       const list=people.length?people:[{rank:"",person:""}];
@@ -20213,6 +20215,7 @@ const SirePos={
       <td style="font-size:11.5px;max-width:130px;word-break:break-word">${esc(g.code)}</td>
       <td class="cell-wide" style="font-size:11.5px">${esc(g.item)}</td>
       <td class="cell-wide" style="white-space:pre-line">${esc(g.comment)}</td>
+      <td style="white-space:nowrap">${g.kind==="practice"?`<span class="tag" style="background:#e6f4ea;color:#2e7d4f;border:1px solid #9fd1b0;font-weight:700">🚢 船上優良作法</span>`:""}</td>
       <td class="col-narrow">${rankHtml}</td>
       <td class="col-narrow">${personHtml}</td>
       <td style="white-space:nowrap"><button class="btn sm" onclick="SirePos.openEdit(${gid})">✎</button></td>
@@ -20371,8 +20374,8 @@ const SirePos={
   },
   exportSet(){return this.filtered();},
   rowsToAoa(rows){
-    const cols=[["ship","船名"],["date","日期"],["itype","檢查來源"],["code","CODE"],["item","評論項目"],["comment","檢查員正向評論內容"],["rank","職稱"],["person","名字"]];
-    return [cols.map(c=>c[1]),...rows.map(d=>cols.map(c=>c[0]==="itype"?this.itypeOf(d):(d[c[0]]??"")))];
+    const cols=[["ship","船名"],["date","日期"],["itype","檢查來源"],["code","CODE"],["item","評論項目"],["comment","檢查員正向評論內容"],["_note","註記"],["rank","職稱"],["person","名字"]];
+    return [cols.map(c=>c[1]),...rows.map(d=>cols.map(c=>c[0]==="itype"?this.itypeOf(d):c[0]==="_note"?(d.kind==="practice"?"船上優良作法":""):(d[c[0]]??"")))];
   },
   exportXlsx(){
     if(!hasXLSX())return;
@@ -20532,8 +20535,9 @@ const SirePos={
     const totalCountOf=name=>name?App.sirePos.filter(d=>d.person===name).length:0;
     const br=s=>esc(s).replace(/\n/g,"<br/>");
     const who=c=>`<div class="pc-who"><div class="name">${esc(c.person)||(c.rank==="公司"?"公司":"（未填姓名）")}</div><div class="rank">${esc(c.rank)||"—"}</div><div class="ship">${esc(shipName(c.ship))}</div><div class="date">${esc(c.date)}</div>${c.person&&totalCountOf(c.person)>=2?`<div class="total">累計獲評 ${totalCountOf(c.person)} 次</div>`:""}</div>`;
-    const sireCard=c=>`<div class="pc-card sire">${who(c)}<div class="pc-body">${c.code?`<div class="pc-cat">${esc(c.code)}</div>`:""}<div class="pc-q"><span class="pc-qa">Q</span>${br(c.item)}</div><div class="pc-a"><span class="pc-qa">A</span>${br(c.comment)}</div></div></div>`;
-    const visitCard=c=>`<div class="pc-card visit">${who(c)}<div class="pc-body">${c.item?`<div class="pc-area">觀察項目：${esc(c.item)}</div>`:""}<div class="pc-v">${br(c.comment)}</div></div></div>`;
+    const prac=c=>c.kind==="practice"?`<div class="pc-prac">🚢 船上優良作法</div>`:"";
+    const sireCard=c=>`<div class="pc-card sire">${who(c)}<div class="pc-body">${prac(c)}${c.code?`<div class="pc-cat">${esc(c.code)}</div>`:""}<div class="pc-q"><span class="pc-qa">Q</span>${br(c.item)}</div><div class="pc-a"><span class="pc-qa">A</span>${br(c.comment)}</div></div></div>`;
+    const visitCard=c=>`<div class="pc-card visit">${who(c)}<div class="pc-body">${prac(c)}${c.item?`<div class="pc-area">觀察項目：${esc(c.item)}</div>`:""}<div class="pc-v">${br(c.comment)}</div></div></div>`;
     const sec=(cls,lt,tt,st,n,unit)=>`<div class="pc-sec ${cls}"><span class="lt">${lt}</span><span class="tx"><span class="tt">${tt}</span><span class="st">${st}</span><span class="ct">${n} ${unit||"則"}</span></span></div>`;
     const shipList=list=>[...new Set(list.map(c=>c.ship))].map(s=>esc(shipName(s))).join("、");
     const crewBlocks=()=>{const by=new Map();crew.forEach(c=>{const k=c.ship+"|"+c.date;if(!by.has(k))by.set(k,[]);by.get(k).push(c);});
@@ -48010,6 +48014,7 @@ body.mob #tab-ov #ov-months,body.mob #tab-ov .df-fgroups,body.mob #tab-defs .df-
 #sire-filterbar.sp2{background:#fff;border:1px solid var(--line);border-radius:8px;padding:7px 10px;margin-bottom:8px;gap:8px;flex-wrap:wrap;align-items:center}
 #sire-filterbar.sp2>.lbl,#sire-filterbar.sp2>#sire-ymfrom,#sire-filterbar.sp2>#sire-ymto,#sire-filterbar.sp2>span:not([class]):not([id]),#sire-filterbar.sp2 #ms-sire-ym{display:none!important}
 #sire-filterbar.sp2 .sp2-lb{font-weight:800;color:var(--ink);font-size:13.5px;white-space:nowrap}
+.sp-prac{display:inline-block;white-space:nowrap;font-size:11.5px;font-weight:800;color:#2e7d4f;background:#e6f4ea;border:1px solid #9fd1b0;border-radius:6px;padding:1px 7px}#sp2-list td.nt{white-space:nowrap}
 #sire-filterbar.sp2 .sp2-kw{border:1.5px solid #b9c6d2;border-radius:8px;padding:6px 10px;font-size:13px;width:220px;font-family:inherit}
 #sire-filterbar.sp2 .msel button{border:1.5px solid #b9c6d2!important;border-radius:8px!important;background:#fff;padding:6px 10px!important;font-size:13px!important}
 #sire-filterbar.sp2>button.btn.sm{border:0;background:none;color:var(--navy);font-weight:700;text-decoration:underline}
@@ -48164,9 +48169,9 @@ body.mob #sp2-list table{table-layout:fixed;width:100%}body.mob #sp2-list .cm{ov
     const show=(window.FitPg?FitPg.pg("pos",groups):groups.slice(0,100));ROWS=show;const isI=t=>typeof isInternal==="function"&&isInternal(t);
     const allOn=show.length&&show.every(g=>this.sel.has(g._ids[0]));
     box.innerHTML=`<div class="cap">共 <b>${groups.length.toLocaleString()}</b> 筆評論（${rows.length} 人次，依目前篩選，新的在上面）；點一列在右邊看完整內容${this.sel.size?`<span>｜已勾選 <b>${this.sel.size}</b> 筆（匯出、批量編輯用） <a href="#" data-clr="1">清除勾選</a></span>`:""}</div>${rankChips(rows)}
-      <div style="overflow:auto;max-height:70vh"><table><thead><tr><th class="ck"><input type="checkbox" data-all="1" ${allOn?"checked":""} title="勾選這一頁"></th><th>船名<small>VESSEL</small></th><th>日期<small>DATE</small></th><th>來源<small>SOURCE</small></th><th>CODE<small>REF.</small></th><th>評論內容<small>COMMENT</small></th><th>獲評人員<small>CREW</small></th></tr></thead>
+      <div style="overflow:auto;max-height:70vh"><table><thead><tr><th class="ck"><input type="checkbox" data-all="1" ${allOn?"checked":""} title="勾選這一頁"></th><th>船名<small>VESSEL</small></th><th>日期<small>DATE</small></th><th>來源<small>SOURCE</small></th><th>CODE<small>REF.</small></th><th>評論內容<small>COMMENT</small></th><th>註記<small>NOTE</small></th><th>獲評人員<small>CREW</small></th></tr></thead>
       <tbody>${show.map((g,i)=>{const it=this.itypeOf(g);return `<tr class="r" data-i="${i}"><td class="ck"><input type="checkbox" ${this.sel.has(g._ids[0])?"checked":""}></td><td class="sh"><b>${esc(shipFullLabel(g.ship))}</b></td><td class="m">${esc(normDateSlash?normDateSlash(g.date):g.date)}</td><td class="s">${it?String(it).split("、").map(s=>`<span class="src ${isI(it)?"i":""}">${esc(s.replace(/^主題檢查::(其他：)?/,"專項檢查："))}</span>`).join(""):""}</td><td class="cd">${esc(g.code||"")}</td>
-        <td class="cmt">${g.item?`<div class="it">${esc(g.item)}</div>`:""}<div class="cm">${esc(g.comment||"")}</div></td><td class="pc">${people(g).map(p=>`<div class="pp"><b>${esc(p.person||"—")}</b><small>${esc(p.rank||"")}</small></div>`).join("")}</td></tr>`;}).join("")||`<tr><td colspan="7" style="text-align:center;color:#9aa7b1;padding:24px">沒有符合的正面評價</td></tr>`}</tbody></table></div>
+        <td class="cmt">${g.item?`<div class="it">${esc(g.item)}</div>`:""}<div class="cm">${esc(g.comment||"")}</div></td><td class="nt">${g.kind==="practice"?`<span class="sp-prac">🚢 船上優良作法</span>`:""}</td><td class="pc">${people(g).map(p=>`<div class="pp"><b>${esc(p.person||"—")}</b><small>${esc(p.rank||"")}</small></div>`).join("")}</td></tr>`;}).join("")||`<tr><td colspan="8" style="text-align:center;color:#9aa7b1;padding:24px">沒有符合的正面評價</td></tr>`}</tbody></table></div>
       ${window.FitPg?FitPg.bar("pos",groups.length):""}`;
     box.querySelectorAll("tr.r").forEach(tr=>tr.onclick=e=>{const g=ROWS[+tr.dataset.i];if(!g)return;
       if(e.target.closest("td.ck")){const cb=tr.querySelector("td.ck input");if(e.target!==cb)cb.checked=!cb.checked;cb.checked?this.sel.add(g._ids[0]):this.sel.delete(g._ids[0]);this.renderTable(rows);return;}
@@ -48181,7 +48186,7 @@ body.mob #sp2-list table{table-layout:fixed;width:100%}body.mob #sp2-list .cm{ov
     if(typeof SidePeek==="undefined")return;
     const kv=(l,v)=>`<span>${l}</span><div>${v}</div>`,T=v=>String(v||"").trim()?esc(v):'<span style="color:#b2bdc6">（未填）</span>';
     SidePeek.open({t:`${shipFullLabel(g.ship)}${g.code?"　CODE "+g.code:""}`,s:[normDateSlash?normDateSlash(g.date):g.date,SirePos.itypeOf(g)].filter(Boolean).join("　｜　"),mark:tr,
-      html:`<div class="dv-kv">${kv("評論項目",T(g.item))}${kv("評論內容",`<div style="white-space:pre-line;line-height:1.7">${T(g.comment)}</div>`)}${kv("獲評人員",people(g).map(p=>`<div><b>${esc(p.person||"—")}</b>　<span style="color:#6b7c88">${esc(p.rank||"")}</span></div>`).join(""))}${kv("檢查來源",T(SirePos.itypeOf(g)))}${kv("章節",T(g.code))}</div>`,
+      html:`<div class="dv-kv">${g.kind==="practice"?kv("註記",`<span class="sp-prac">🚢 船上優良作法</span>${g.dept?`<span style="color:#6b7c88;margin-left:6px">部門：${esc(g.dept)}</span>`:""}`):""}${kv("評論項目",T(g.item))}${kv("評論內容",`<div style="white-space:pre-line;line-height:1.7">${T(g.comment)}</div>`)}${kv("獲評人員",people(g).map(p=>`<div><b>${esc(p.person||"—")}</b>　<span style="color:#6b7c88">${esc(p.rank||"")}</span></div>`).join(""))}${kv("檢查來源",T(SirePos.itypeOf(g)))}${kv("章節",T(g.code))}</div>`,
       foot:adm()?`<button class="btn primary" type="button" onclick="SirePos.openEdit(${g._ids[0]})">✎ 編輯這筆</button>`:""});
   }
   /* ── ② 統計排行：各船 ── */
@@ -51616,5 +51621,128 @@ body.air-max .asp-bar .amx{background:var(--orange,#d97a2b);border-color:var(--o
   const _rd=Defs.render;Defs.render=function(){const r=_rd.apply(this,arguments);if(DefsX.cur==="xic")try{render();}catch(e){console.warn("dfx ic",e);}return r;};
   const _st=Defs.setSubTab;Defs.setSubTab=function(tab){const r=_st.apply(this,arguments);if(DefsX.cur==="xic"&&tab==="list")document.querySelectorAll("#tab-defs .df-tabbtn").forEach(b=>b.classList.toggle("active",b.dataset.p==="xic"));return r;};
   if(typeof I18N!=="undefined"&&I18N&&typeof I18N==="object"){try{const m=I18N.zh2en||I18N.map||null;if(m){m["③ 內控"]="③ Internal control";m["④ 對外回覆"]="④ Operator response";m["⑤ 自訂列表"]="⑤ Custom list";}}catch(e){}}
+})();
+</script>
+
+<script>
+/* ════ 2026-12-09 缺失紀錄總表「④ 改善單」分頁（使用者要求）════
+   列出透過內部檢查改善單開出的缺失（有 intAuditId）：結案方式（內控／系統內結案／FLOW）、是否已結案、改善措施。
+   功能比照 ③ 內控：未結案／已結案／FLOW／全部、結案方式篩選、只看我督導的船、照上方篩選、點一列右邊看完整內容。
+   FLOW 缺失在 FLOW 系統辦理，系統裡沒有結案狀態 → 顯示「FLOW 系統辦理」，不算未結案。
+   分頁順序改成：① 全部 ② 分類 ③ 內控 ④ 改善單 ⑤ 自訂列表 ⑥ 對外回覆（對外回覆移到最後）。
+   另外：右邊明細原本不顯示照片 → 所有分頁的右邊明細都補上「缺失照片」「矯正後照片」，改善單缺失多一段「改善單」狀態。 */
+(function(){if(typeof DefsX==="undefined"||typeof Defs==="undefined")return;
+  const isIA=d=>d&&!!d.intAuditId;
+  const md=d=>String(d.intAuditCloseMode||"");
+  const stOf=d=>d.intAuditStatus==="已結案"?"c":md(d)==="FLOW"?"f":"o";
+  const ship=c=>(typeof SHIPINFO!=="undefined"?SHIPINFO.find(x=>x.code===c):null)||{};
+  const sups=c=>{const s=ship(c);return [s.deckSup,s.engineSup].filter(Boolean).join("、");};
+  const me=()=>{try{return String((Role.personName&&Role.personName())||(Role.cur&&Role.cur.name)||"").trim();}catch(e){return "";}};
+  const mine=c=>{const m=me();if(!m)return false;const s=ship(c);return [s.deckSup,s.engineSup,s.deckSupAlt,s.engineSupAlt].some(v=>String(v||"").split(/[、,，\/\s]+/).includes(m));};
+  const days=d=>{const t=dateSortVal(d.date);return t?Math.max(0,Math.floor((Date.now()-t)/86400000)):null;};
+  const purl=p=>typeof p==="string"?p:(p&&(p.url||p.dataUrl))||"";
+  const phs=a=>(a||[]).filter(p=>purl(p));
+  const isPdfP=p=>/\.pdf($|\?)/i.test((p&&p.name)||purl(p))||/^data:application\/pdf/i.test(purl(p));
+  const corrTxt=d=>String(d.corrective||d.correctiveReply||"").trim();
+  const MODE={"內控":["ic","內控"],"系統內結案":["sys","系統內結案"],"FLOW":["flow","FLOW"]};
+  const chip=d=>{const c=MODE[md(d)];return c?`<span class="ia-md ${c[0]}">${c[1]}</span>`:'<span style="color:#9aa7b1">—</span>';};
+  const corrCell=d=>{if(md(d)==="FLOW"&&!corrTxt(d))return `<span class="ia-flow">在 FLOW 系統辦理</span>`;
+    const t=corrTxt(d);if(!t)return `<span class="ic-none">尚未填寫</span>`;
+    const dt=d.intAuditCorrectedDate?normDateSlash(d.intAuditCorrectedDate):"",np=phs(d.photosAfter).length;
+    const m=[dt?`矯正完成 ${esc(dt)}`:"",np?`📷 矯正後 ${np} 張`:""].filter(Boolean).join("　");
+    return `<span class="ic-cor">${esc(t)}</span>${m?`<span class="ic-cor-m">${m}</span>`:""}`;};
+  const F={st:"open",md:"",mine:false};try{const s=JSON.parse(localStorage.getItem("vsm_dfx_ia")||"{}");if(s.st)F.st=s.st;if(s.md!=null)F.md=s.md;F.mine=!!s.mine;}catch(e){}
+  const saveF=()=>{try{localStorage.setItem("vsm_dfx_ia",JSON.stringify(F));}catch(e){}};
+  const st=document.createElement("style");st.textContent=`
+#defs-page-reply .ia-bar{display:flex;gap:8px 14px;align-items:center;flex-wrap:wrap;padding:10px 12px;border-bottom:1px solid var(--line,#dfe6eb);background:#f4f8fc}
+#defs-page-reply .ia-bar .ic-k{display:flex;gap:6px;align-items:baseline;font-size:13px;color:#5b6a75}#defs-page-reply .ia-bar .ic-k b{font-size:20px;color:#1a4c75;font-variant-numeric:tabular-nums}
+#defs-page-reply .ia-seg{display:inline-flex;border:1px solid #bcd0e2;border-radius:8px;overflow:hidden;flex-wrap:wrap}#defs-page-reply .ia-seg button{border:0;border-right:1px solid #bcd0e2;background:#fff;padding:5px 12px;font:inherit;font-size:13px;font-weight:700;cursor:pointer;color:#1a4c75}#defs-page-reply .ia-seg button:last-child{border-right:0}#defs-page-reply .ia-seg button.on{background:#1a4c75;color:#fff}
+#defs-page-reply .ia-seg .lb{padding:5px 8px;font-size:12px;color:#5b6a75;background:#f7f9fb;border-right:1px solid #bcd0e2;font-weight:700}
+#defs-page-reply .ic-st.f{background:#eef1f4;color:#5b6a75}
+#defs-page-reply .ia-md{display:inline-block;font-size:12px;font-weight:800;border-radius:6px;padding:1px 8px;white-space:nowrap}#defs-page-reply .ia-md.ic{background:#f1e8fa;color:#6a3b8f}#defs-page-reply .ia-md.sys{background:#e6eef6;color:#1a4c75}#defs-page-reply .ia-md.flow{background:#eef1f4;color:#5b6a75;border:1px dashed #9aa7b1}
+#defs-page-reply .ia-flow{display:inline-block;font-size:12px;color:#5b6a75;background:#f3f5f7;border-radius:10px;padding:1px 9px;white-space:nowrap}
+#defs-page-reply .ia-ph{display:block;font-size:11.5px;color:#8195a0;margin-top:2px}
+.dv-ph{display:flex;flex-wrap:wrap;gap:6px}.dv-ph img{width:84px;height:84px;object-fit:cover;border-radius:6px;border:1px solid #dfe6eb;cursor:zoom-in;background:#f4f7fa}
+.dv-ph a.pdf{display:inline-flex;align-items:center;gap:4px;font-size:12.5px;border:1px solid #dfe6eb;border-radius:6px;padding:4px 8px;color:#1a4c75;text-decoration:none;background:#f7f9fb}
+.dv-ia{display:inline-block;font-size:12px;font-weight:800;border-radius:10px;padding:1px 9px;margin-right:6px}.dv-ia.o{background:#fde8e8;color:#c0392b}.dv-ia.c{background:#e6f4ea;color:#2e7d4f}.dv-ia.f{background:#eef1f4;color:#5b6a75}
+@media(max-width:760px){.dv-ph img{width:64px;height:64px}}`;document.head.appendChild(st);
+
+  /* ── 分頁按鈕：③ 內控 後面插入 ④ 改善單；自訂列表 → ⑤；對外回覆移到最後 ⑥ ── */
+  function addTab(){const tb=document.querySelector("#tab-defs .dfx-tabs");if(!tb)return false;
+    const xic=tb.querySelector('.dfx-t[data-p="xic"]');if(!xic)return false;
+    let b=tb.querySelector('[data-p="xia"]');
+    if(!b){b=document.createElement("button");b.className="btn sm df-tabbtn dfx-t";b.dataset.p="xia";b.innerHTML=`④ 改善單<small>IMPROVEMENT NOTICE</small>`;b.onclick=()=>DefsX.go("xia");xic.after(b);}
+    const x3=tb.querySelector('.dfx-t[data-p="x3"]'),x4=tb.querySelector('.dfx-t[data-p="x4"]');
+    if(x4){b.after(x4);x4.innerHTML=x4.innerHTML.replace(/[④⑤]\s*自訂列表/,"⑤ 自訂列表");}
+    if(x3){(x4||b).after(x3);x3.innerHTML=x3.innerHTML.replace(/[③④⑤⑥]\s*對外回覆/,"⑥ 對外回覆");}
+    if(DefsX.cur==="xia")b.classList.add("active");return true;}
+  let tries=0;(function wait(){if(addTab()||tries++>60)return;setTimeout(wait,500);})();
+
+  function render(){const box=$("#defs-page-reply");if(!box)return;
+    const all=Defs.filtered().filter(isIA);let scope=F.mine?all.filter(d=>mine(d.ship)):all;
+    const byMd=F.md?scope.filter(d=>md(d)===F.md):scope;
+    const nO=byMd.filter(d=>stOf(d)==="o").length,nC=byMd.filter(d=>stOf(d)==="c").length,nF=byMd.filter(d=>stOf(d)==="f").length;
+    const nShip=new Set(byMd.filter(d=>stOf(d)==="o").map(d=>d.ship)).size,nNoCor=byMd.filter(d=>stOf(d)==="o"&&!corrTxt(d)).length;
+    const want={open:"o",closed:"c",flow:"f"}[F.st];
+    let rows=want?byMd.filter(d=>stOf(d)===want):byMd;
+    const ord={o:0,f:1,c:2};
+    rows=rows.slice().sort((a,b)=>(ord[stOf(a)]-ord[stOf(b)])||(stOf(a)==="o"?dateSortVal(a.date)-dateSortVal(b.date):dateSortVal(b.date)-dateSortVal(a.date)));
+    const show=DefsX.pg(rows);DefsX._rows=show;const hasMe=!!me();
+    const seg=(lb,key,opts)=>`<span class="ia-seg"><span class="lb">${lb}</span>${opts.map(([k,l])=>`<button type="button" data-${key}="${k}" class="${F[key]===k?"on":""}">${l}</button>`).join("")}</span>`;
+    box.innerHTML=`<div class="card" style="padding:0;overflow:hidden">
+      <div class="ia-bar"><span class="ic-k"><b style="color:#c0392b">${nO}</b>未結案</span><span class="ic-k"><b style="color:#2e7d4f">${nC}</b>已結案</span><span class="ic-k"><b style="color:#5b6a75">${nF}</b>FLOW 系統辦理</span><span class="ic-k">未結案分布在 <b style="font-size:16px">${nShip}</b> 艘船</span><span class="ic-k">未結案中尚未填改善措施 <b style="font-size:16px;color:#d97a2b">${nNoCor}</b> 筆</span></div>
+      <div class="ia-bar" style="background:#fff">
+        ${seg("狀態","st",[["open","未結案"],["closed","已結案"],["flow","FLOW"],["all","全部"]])}
+        ${seg("結案方式","md",[["","全部"],["內控","內控"],["系統內結案","系統內結案"],["FLOW","FLOW"]])}
+        ${hasMe?`<label style="font-size:13px;display:flex;gap:5px;align-items:center;cursor:pointer"><input type="checkbox" id="ia-mine" ${F.mine?"checked":""}> 只看我督導的船</label>`:""}
+        <span style="flex:1"></span><span style="font-size:12px;color:#8195a0">改善單＝由內部檢查登錄發改善單的缺失；照上方篩選；點一列看完整內容（含照片）</span></div>
+      <div style="overflow:auto;max-height:70vh"><table class="ic-t"><thead><tr><th>狀態</th><th>船名</th><th class="hm">經管督導</th><th>檢查日期</th><th class="hm">來源</th><th>CODE</th><th>缺失內容</th><th>結案方式</th><th>改善措施</th><th class="hm">風險</th></tr></thead><tbody>
+      ${show.map((d,i)=>{const s=stOf(d),n=days(d),nb=phs(d.photosBefore).length;return `<tr class="cl-r" data-i="${i}"><td><span class="ic-st ${s}">${s==="c"?"已結案":s==="f"?"FLOW 系統辦理":"未結案"}</span>${s==="o"&&n!=null?`<span class="ic-d ${n>90?"late":""}">已 ${n} 天</span>`:""}</td>
+        <td style="white-space:nowrap"><b>${esc(shipFullLabel(d.ship))}</b></td><td class="hm ic-sup">${esc(sups(d.ship))||"—"}</td><td style="white-space:nowrap;font-family:var(--mono)">${esc(normDateSlash(d.date)||"")}</td>
+        <td class="hm" style="white-space:nowrap">${esc(d.itype||"")}</td><td style="white-space:nowrap">${esc(d.code||"")}</td><td><span class="ic-det">${esc(d.detail||"")}</span>${nb?`<span class="ia-ph">📷 缺失照片 ${nb} 張</span>`:""}</td><td>${chip(d)}</td><td>${corrCell(d)}</td>
+        <td class="hm" style="white-space:nowrap">${({"3":"🔴 高","2":"🟠 中","1":"🟢 低"})[String(d.risk)]||"—"}</td></tr>`;}).join("")||`<tr><td colspan="10" style="text-align:center;color:#8195a0;padding:24px">${F.st==="open"?"目前條件下沒有未結案的改善單缺失 👍":"沒有符合的改善單缺失"}</td></tr>`}
+      </tbody></table></div>${DefsX.pgBar(rows.length)}</div>`;
+    box.querySelectorAll("[data-st]").forEach(b=>b.onclick=()=>{F.st=b.dataset.st;saveF();DefsX.page=1;render();});
+    box.querySelectorAll("[data-md]").forEach(b=>b.onclick=()=>{F.md=b.dataset.md;if(F.md==="FLOW")F.st="all";saveF();DefsX.page=1;render();});
+    const mc=box.querySelector("#ia-mine");if(mc)mc.onchange=()=>{F.mine=mc.checked;saveF();DefsX.page=1;render();};
+    box.querySelectorAll("tr.cl-r").forEach(tr=>tr.onclick=()=>DefsX.peek(DefsX._rows[+tr.dataset.i],tr));}
+  DefsX.renderIA=render;
+  const _go=DefsX.go.bind(DefsX);
+  DefsX.go=function(k){if(k!=="xia")return _go(k);
+    this.cur="xia";Defs._preset=null;Defs.setSubTab("list",true);$("#defs-page-list").style.display="none";const rp=$("#defs-page-reply");if(rp)rp.style.display="";this.page=1;
+    document.querySelectorAll("#tab-defs .df-tabbtn").forEach(b=>b.classList.toggle("active",b.dataset.p==="xia"));try{localStorage.setItem("vsm_dfx_tab","xia");}catch(e){}render();};
+  const _rc=DefsX.renderClean;DefsX.renderClean=function(k){if(k==="xia"||(k==null&&DefsX.cur==="xia"))return render();return _rc.apply(this,arguments);};
+  const _rd=Defs.render;Defs.render=function(){const r=_rd.apply(this,arguments);if(DefsX.cur==="xia")try{render();}catch(e){console.warn("dfx ia",e);}return r;};
+  const _st=Defs.setSubTab;Defs.setSubTab=function(tab){const r=_st.apply(this,arguments);if(DefsX.cur==="xia"&&tab==="list")document.querySelectorAll("#tab-defs .df-tabbtn").forEach(b=>b.classList.toggle("active",b.dataset.p==="xia"));return r;};
+  if(typeof I18N!=="undefined"&&I18N&&typeof I18N==="object"){try{const m=I18N.zh2en||I18N.map||null;if(m){m["④ 改善單"]="④ Improvement notice";m["⑤ 自訂列表"]="⑤ Custom list";m["⑥ 對外回覆"]="⑥ Operator response";}}catch(e){}}
+
+  /* ── 右邊明細：補上照片（所有分頁）＋改善單狀態 ── */
+  const phHtml=a=>`<div class="dv-ph">${phs(a).map(p=>{const u=esc(purl(p));return isPdfP(p)?`<a class="pdf" href="${u}" target="_blank" rel="noopener">📄 ${esc(p.name||"附件.pdf")}</a>`:`<img src="${u}" alt="" loading="lazy" onclick="window.open(this.src,'_blank','noopener')">`;}).join("")}</div>`;
+  if(typeof SidePeek!=="undefined"&&typeof DefsX.peek==="function"){
+    const _pk=DefsX.peek;
+    DefsX.peek=function(d,tr){
+      if(!d)return _pk.apply(this,arguments);
+      const nb=phs(d.photosBefore).length,na=phs(d.photosAfter).length;
+      if(!nb&&!na&&!isIA(d))return _pk.apply(this,arguments);
+      const o=SidePeek.open;
+      SidePeek.open=function(v){SidePeek.open=o;
+        try{if(v&&typeof v.html==="string"){
+          const kv=(l,x)=>`<span>${l}</span><div>${x}</div>`;
+          const ph=nb?`<div class="dv-sec">📷 缺失照片（${nb}）</div>${phHtml(d.photosBefore)}`:"";
+          let ia="";
+          if(isIA(d)){const s=stOf(d);
+            ia=`<div class="dv-sec">📨 改善單</div><div class="dv-kv">${kv("狀態",`<span class="dv-ia ${s}">${s==="c"?"已結案":s==="f"?"FLOW 系統辦理":"未結案"}</span>`)}${kv("結案方式",esc(md(d)||"—"))}${d.intAuditCorrectedDate?kv("矯正完成日",esc(normDateSlash(d.intAuditCorrectedDate))):""}${d.intAuditReplyBy?kv("回報人",esc(d.intAuditReplyBy)):""}${d.intAuditReviewedBy?kv("審核人",esc(d.intAuditReviewedBy)):""}${d.intAuditEvidence?kv("佐證說明",esc(d.intAuditEvidence)):""}</div>`;}
+          const af=na?`<div class="dv-sec">📷 矯正後照片（${na}）</div>${phHtml(d.photosAfter)}`:"";
+          let h=v.html;
+          const iCls=h.indexOf('<div class="dv-sec">分類');
+          h=iCls>=0?h.slice(0,iCls)+ph+ia+h.slice(iCls):ph+ia+h;
+          const iRep=h.indexOf('<div class="dv-sec">對外回覆'),iFu=h.indexOf('<div class="dv-sec">🔖 後續追蹤');
+          const cut=[iFu,iRep].filter(x=>x>=0);const at=cut.length?Math.min(...cut):-1;
+          h=at>=0?h.slice(0,at)+af+h.slice(at):h+af;
+          v.html=h;}}catch(e){console.warn("peek photos",e);}
+        return o.apply(this,arguments);};
+      try{return _pk.apply(this,arguments);}finally{SidePeek.open=o;}
+    };
+  }
 })();
 </script>
