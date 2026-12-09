@@ -32799,7 +32799,11 @@ window.addEventListener("beforeunload",e=>{
 function iaImpSig(r){const s=JSON.stringify([r.types||[],r.dateFrom||"",r.dateTo||"",r.inspector||"",r.psn||"",!!r.remote,(r.defs||[]).map(d=>[d.uid||"",d.type||"",d.finding||"",d.category||"",d.risk||"",d.closeMode||"",d.topic||"",(d.photos||[]).length]),(r.best||[]).filter(b=>b&&(b.category||b.brief||b.people)).map(b=>[b.category||"",b.brief||"",b.rank||"",b.people||"",b.target||"",b.pranks||"",b.pnames||"",b.dept||""])]);let h=5381;for(let i=0;i<s.length;i++)h=((h*33)^s.charCodeAt(i))>>>0;return h.toString(36)+"."+s.length;}
 function iaImpStale(r){return !!(r&&!r.draft&&r.imported&&r.imported.sig&&r.imported.sig!==iaImpSig(r));}
 /* 舊的匯入沒有指紋：優良案例跟主系統正面評價的內容不同，也算有更新 */
-function iaImpStaleOld(r){if(!r||r.draft||!r.imported||r.imported.sig)return false;if(!(+r.updatedAt>+new Date(r.imported.at||0)))return false; /* 匯入後登錄單有再存過才比 */const P=(typeof App!=="undefined"&&App.sirePos)||[];const N=v=>String(v||"").replace(/\s+/g," ").trim();
+/* 優良案例對應的正面評價不見了、或編號指到別船／別天（B106 10/22）→ 也要重新匯入 */
+function iaPosLost(r){if(!r||r.draft||!r.imported)return false;const P=(typeof App!=="undefined"&&App.sirePos)||[];if(!P.length)return false;
+  return (r.best||[]).some(b=>{if(!b||b.importedPosId==null||!(b.category||b.brief||b.people))return false;const ex=P.find(x=>String(x.id)===String(b.importedPosId));
+    return !ex||String(ex.ship||"")!==String(r.ship||"")||normDateSlash(ex.date)!==normDateSlash(r.dateFrom);});}
+function iaImpStaleOld(r){if(iaPosLost(r))return true;if(!r||r.draft||!r.imported||r.imported.sig)return false;if(!(+r.updatedAt>+new Date(r.imported.at||0)))return false; /* 匯入後登錄單有再存過才比 */const P=(typeof App!=="undefined"&&App.sirePos)||[];const N=v=>String(v||"").replace(/\s+/g," ").trim();
   return (r.best||[]).some(b=>{if(!b||b.importedPosId==null)return false;const ex=P.find(x=>String(x.id)===String(b.importedPosId));if(!ex)return false;
     const sh=b.target==="ship";return N(ex.item)!==N(b.category)||N(ex.comment)!==N(b.brief)||N(ex.rank)!==N(sh?b.pranks:b.rank)||N(ex.person)!==N(sh?b.pnames:b.people);});}
 const IntAuditQueue={
@@ -33273,7 +33277,9 @@ const IntAuditQueue={
     (r.best||[]).forEach(b=>{
       if(!b.category&&!b.brief&&!b.people)return;
       const payload=Object.assign({ship:r.ship,date,ym,itype:(r.types||[]).map(k=>k==="ISPS Audit"?"ISPS INTERNAL AUDIT":k).join("、"),code:"",item:b.category||"",comment:b.brief||"",rank:b.rank||"",person:b.people||""},meta);
-      const ex=b.importedPosId!=null?App.sirePos.find(x=>String(x.id)===String(b.importedPosId)):null;
+      let ex=b.importedPosId!=null?App.sirePos.find(x=>String(x.id)===String(b.importedPosId)):null;
+      /* 2026-12-09 B106 10/22：正面評價當初沒上雲，編號後來被 B108 用掉 → 對應編號指到別船／別天的正面評價就不覆蓋，改新增 */
+      if(ex&&(String(ex.ship||"")!==String(r.ship||"")||normDateSlash(ex.date)!==normDateSlash(date)))ex=null;
       /* 2026-11-27 船上優良作法：內部檢查登錄的優良案例選「船上作法」→ 正面評價 kind:"practice"（類別自動判斷，主系統改過就保留；分享設定不動） */
       if(b.target==="ship"){payload.kind="practice";payload.rank=b.pranks||"";payload.person=b.pnames||""; /* 2026-11-30 船上作法也可帶人員 */payload.dept=b.dept||"";if(!(ex&&ex.pcat))payload.pcat=(typeof SPract!=="undefined")?SPract.guess((b.category||"")+" "+(b.brief||"")):"其他";}
       else if(ex&&ex.kind==="practice"){delete ex.kind;delete ex.pcat;delete ex.dept;}
