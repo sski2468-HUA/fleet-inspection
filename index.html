@@ -29877,6 +29877,7 @@ const Air={
     const d=App.air.find(x=>x.id===this.editId);
     if(!d){const m="找不到這筆填單資料，可能已被刪除，請重新整理頁面後再試。";if(!opts.skipLock)this.failTransferLock(m);return {ok:false,msg:null};}
     let added=0,updated=0,skipped=0,mismatched=0;
+    await this._loadExtReplyIds(true); // 2026-12-10 先抓雲端最新的對外回覆，轉入全部時才會一起帶進總表
     for(const r of rows){
       /* 策略：船上原始填寫的版本，與海技「對外回覆」審閱過的版本，是兩份不同的內容，
          都要完整保留、不互相覆蓋——所以缺失紀錄總表對這5個欄位各自拆成兩欄：
@@ -29886,7 +29887,7 @@ const Air={
          產生對外回覆，或該筆對外回覆尚未填寫，Reply欄位就先留空，之後補填對外回覆後
          可再次「覆蓋」轉入更新，不會遺失任何一邊的內容。 */
       const idx=this.defRows.indexOf(r);
-      const rp=(d.reply&&d.reply.items&&d.reply.items[idx])||{};
+      const rp=this._replyFor(d,idx);
       const payload={ship:d.ship,vtype:d.vtype,itype:d.itype,date:d.date,ym:ymOf(d.date),place:d.place,oilco:d.oilco,inspector:d.inspector,
         psc:r.psc||"",code:r.code||"",detail:r.detail||"",actual:r.actual||"",
         // 船上原始填寫版（來自線上填單缺失明細）
@@ -29926,6 +29927,7 @@ const Air={
         CLASSIFY_KEYS.forEach(k=>{if(safePayload[k]==="")delete safePayload[k];});
         // 照片同理：這次轉入沒帶照片（例如覆蓋的是舊格式資料）時，不要用空陣列洗掉既有照片
         ["photosBefore","photosAfter"].forEach(k=>{if(!safePayload[k]||!safePayload[k].length)delete safePayload[k];});
+        Object.keys(this.REPLY_MAP).forEach(k=>{if(!safePayload[k])delete safePayload[k];}); // 對外回覆沒內容時不要把總表已有的回覆洗成空白
         // ⚠ 分類欄位（CLASSIFY_KEYS）已經有保護（空值不覆蓋），但其他內容欄位（缺失詳情、
         // 實際情形、船上原始說明、對外回覆內容等）沒有這層保護，是真的會被整批覆蓋掉的部分——
         // 這裡在真正寫入前，先比較這些欄位有沒有差異，有差異才跳出預覽讓人確認，完全相同
@@ -29950,6 +29952,7 @@ const Air={
     d.defects=this.rowsToDefectsPayload(this.defRows); // 把更新後的 pushedDefId 寫回持久化的 defects
     App.saveAll();if(typeof Cloud!=="undefined")Cloud.flushNow();if(App.refreshMeta)App.refreshMeta();
     if(typeof Defs!=="undefined"){Defs.init();Defs.render();}
+    try{this.computeReplyPend();if(typeof Todo!=="undefined")Todo.render();}catch(e){}
     const mmNote=mismatched?`\n⚠ 其中 ${mismatched} 筆原本記錄的對應編號指到別艘船或別天的紀錄，為避免蓋掉別人的資料，已改為新增（請到缺失紀錄總表確認是否有重複）`:"";
     const msg=(mode==="overwrite"?`已覆蓋更新 ${updated} 筆、新增 ${added} 筆缺失紀錄${skipped?`、跳過 ${skipped} 筆`:""}`:`已新增 ${added} 筆缺失紀錄`)+mmNote;
     if(typeof Audit!=="undefined")Audit.log("轉入","缺失紀錄總表",`由AIR#${d.id}${mode==="overwrite"?"覆蓋轉入":"轉入"} ${rows.length} 筆（更新${updated}／新增${added}${skipped?`／跳過${skipped}`:""}${mismatched?`／對應編號不符改新增${mismatched}`:""}）`);
@@ -30362,6 +30365,12 @@ const Air={
     toast(`✓ 已匯回對外回覆（${rows.length} 條）`);
     await this._loadExtReplyIds(true);this.renderList();
   },
+  /* 2026-12-10 對外回覆內容只存在雲端 air_reply_drafts（10/27 起不放 sync_air），本機 d.reply.items 常常是空的、或只是船上原文，
+     所以轉入缺失紀錄總表時一律用雲端最新的回覆；雲端已讀到但這條沒有回覆＝留空（不拿船上原文頂替）；讀不到雲端（離線）才退回本機 */
+  _replyFor(d,i){
+    if(this._drafts){const it=this._drafts.get(`${d.id}|${i}`);if(!it)return {};const o={};Object.values(this.REPLY_MAP).forEach(k=>{o[k]=this._rnorm(it[k]);});return o;}
+    return (d.reply&&d.reply.items&&d.reply.items[i])||{};
+  },
   PEND_LABEL:"⚠ 對外回覆未轉入",
   REPLY_MAP:{opCommentReply:"opCommentCn",immediateCauseReply:"immediateCauseCn",correctiveReply:"correctiveCn",rootCauseReply:"rootCauseCn",preventiveReply:"preventiveCn"},
   _rnorm(v){const x=String(v??"").replace(/\r\n/g,"\n").trim();return x==="(To be filled)"?"":x;}, // 佔位字視同空白
@@ -30716,6 +30725,7 @@ const Air={
       // 批次轉入時，使用者已經在「轉入紀錄」視窗按過「確認轉入」，這裡不再多跳一個瀏覽器 confirm（連續多個對話方塊容易被瀏覽器擋掉，變成沒轉到）
       if(!opts.fromBatch&&!confirm(`確定要將勾選的 ${items.length} 筆轉入「${labelMap[target]}」？`))return fail("您在確認視窗按了取消");
     }
+    if(target==="defs")await this._loadExtReplyIds(true); // 2026-12-10 批次轉入也用雲端最新的對外回覆
     let n=0,m=0,cnt=null;
     if(target==="insp"){
       cnt={mode:"sync",updated:0,added:0};
@@ -30745,7 +30755,7 @@ const Air={
           if(existing&&!pushTargetMatches(existing,d.ship,d.date)){existing=null;mismatched++;} // 對應編號指到別船／別天的紀錄 → 不覆蓋，改新增
           // 對外回覆審閱版（中文欄位）：跟單筆頁面一致，來自 d.reply.items[缺失序號]，
           // 之前批次轉入完全沒帶這幾欄，轉進缺失紀錄總表後對外回覆內容是空的。
-          const rp=(d.reply&&d.reply.items&&d.reply.items[di])||{};
+          const rp=this._replyFor(d,di);
           const payload={ship:d.ship,vtype:d.vtype,itype:d.itype,date:normDateSlash(d.date),ym:ymOf(normDateSlash(d.date)),place:d.place,oilco:d.oilco,inspector:d.inspector,
             psc:df.psc||"",code:df.code||"",detail:df.detail||"",actual:df.actual||"",preventive:df.preventive||"",corrective:df.corrective||"",rootCause:df.rootCause||"",
             opComment:df.opComment||"",immediateCause:df.immediateCause||"",
@@ -30762,6 +30772,7 @@ const Air={
             const safePayload={...payload};
             CLASSIFY_KEYS.forEach(k=>{if(safePayload[k]==="")delete safePayload[k];});
             ["photosBefore","photosAfter"].forEach(k=>{if(!safePayload[k]||!safePayload[k].length)delete safePayload[k];});
+            Object.keys(this.REPLY_MAP).forEach(k=>{if(!safePayload[k])delete safePayload[k];});
             Object.assign(existing,safePayload);
             updated++;
           }else{
@@ -30774,6 +30785,7 @@ const Air={
         });
         d.usedDef=true;n++;
       });
+      try{this.computeReplyPend();if(typeof Todo!=="undefined")Todo.render();}catch(e){}
       if(typeof Audit!=="undefined")Audit.log("轉入","缺失紀錄總表",`由AIR轉入 ${items.length} 筆AIR資料，共 ${m} 筆缺失明細（模式：${mode==="overwrite"?"覆蓋":"新增"}，更新${updated}／新增${added}${mismatched?`／對應編號不符改新增${mismatched}`:""}）`);
       cnt={mode,updated,added};
       if(mismatched)alert(`⚠ 有 ${mismatched} 筆缺失原本記錄的對應編號指到別艘船或別天的紀錄。\n為避免蓋掉別人的資料，這幾筆已改為新增，請到缺失紀錄總表確認是否有重複。`);
