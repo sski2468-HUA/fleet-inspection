@@ -274,7 +274,7 @@ nav#nv .nv-man{margin-bottom:4px}
   </div>
     </div>
     <div data-hp="ig">
-  <div class="card" id="ignCard"><h2>🚫 標記「不用比」的題目</h2><div class="hint" style="margin-bottom:6px">這些題目本來就各船不同（或公司確認不用填），不列入需確認。只有海技管理員可以設定或取消。</div><div id="igntb"></div></div>
+  <div class="card" id="ignCard"><h2>🚫 不用比／🔒 OCIMF 已停用的題目</h2><div class="hint" style="margin-bottom:6px">🚫 <b>不用比</b>：本來就各船不同（或公司確認不用填），不列入需確認。<br>🔒 <b>OCIMF 已停用</b>：OCIMF 網站顯示「This question type is no longer required and cannot be edited」的題目；所有船不比較、不列需確認，主系統和船上平台的線上編輯器也把這題鎖住、不用填（含底下的小題）。只有海技管理員可以設定或取消。</div><div id="igntb"></div></div>
   <div class="card" id="mustCard"><h2>📌 公司指定必填題</h2><div class="hint" style="margin-bottom:6px">這些題目每艘船都一定要填：本船沒填就列「需確認（空白）」，就算同型船也都沒填一樣列出；船上平台題目旁會標「公司指定必填」。只有海技管理員可以新增或取消。</div><div id="musttb"></div></div>
 
     </div>
@@ -422,6 +422,10 @@ const SKIPQ=/name|address|telephone|phone|e-?mail|fax|contact|call sign|mmsi|imo
 const CHN={"1":"一般資料","2":"證書","3":"船員","4":"導航通訊","5":"安全","6":"防污","7":"結構","8":"壓載／燃油","9":"貨物","10":"繫泊","11":"推進","12":"STS","13":"兼用船"};
 const NZ=v=>String(v).toLowerCase().replace(/[^a-z0-9.]/g,"");
 const baseQ=k=>String(k).split("~")[0];
+/* 2026-12-10 OCIMF 網站已停用的題目（app_db hvpq_ignore 裡 kind:"ret"）：所有船不比較、不列需確認、編輯器鎖住不能填 */
+const retOf=k=>{const I=(typeof S!=="undefined"&&S&&S.ignore)||{},b=baseQ(k);for(const q in I){const v=I[q];if(v&&v.kind==="ret"&&(b===q||b.startsWith(q+".")))return v;}return null;};
+window.hvpqRet=retOf;
+
 /* 2026-12-08 題號要對得上：缺失寫 1.5.4.3，只算 1.5.4.3 和整題 1.5.4，不算 1.5.4.2（同一題的其他欄位）。
    nums＝這筆缺失裡寫到的完整題號；舊資料沒有 nums 時照舊算 */
 function qMatch(nums,k){if(!nums||!nums.length)return true;const b=baseQ(k);return nums.some(n=>n===b||b.startsWith(n+".")||n.startsWith(b+"."));}
@@ -475,7 +479,7 @@ function classify(vals,c,must,q){const n=vals.length;if(/^if\b/i.test(q||""))ret
 function compute(){R.byShip={};R.groups={};
   GROUPS.forEach(g=>{const ships=g.ships.filter(s=>S.docs[s]);if(!ships.length)return;const items=[];
     const keys=[],seen=new Set();ships.forEach(s=>S.docs[s].order.forEach(k=>{if(!seen.has(k)){seen.add(k);keys.push(k);}}));
-    keys.forEach(k=>{if(S.ignore[baseQ(k)])return;const q=(ships.map(s=>S.docs[s].map[k]).find(Boolean)||{}).q||"";if(SKIPQ.test(q))return;
+    keys.forEach(k=>{if(S.ignore[baseQ(k)]||retOf(k))return;const q=(ships.map(s=>S.docs[s].map[k]).find(Boolean)||{}).q||"";if(SKIPQ.test(q))return;
       const vals=ships.map(s=>valOf(S.docs[s],k));const must=MUST.includes(baseQ(k))&&ships.length>=1;const c=citedOf(k);
       if(ships.length<2&&!must)return;
       const cats=classify(vals,c,must,q);if(!cats.some(Boolean))return;
@@ -546,7 +550,7 @@ const Ship={cur:"",
     const hd=`<tr><td colspan="5" class="hint" style="background:#f6f9fc">檢查 ${n} 個日期欄位；用公司上傳的 OCIMF 正式版 PDF（${esc(fmtD(d&&d.date))}）；今天 ${esc(HvpqDate.f(new Date().toISOString().slice(0,10)))}。🔴 已過期／未來日期／前後順序不對　🟠 90 天內到期、HVPQ 超過 6 個月、年檢超過 1 年。船上平台「📅 日期健檢」看到的是同一份清單（船上若正在編輯器修改，會用編輯中的內容）。</td></tr>`;
     return hd+(DL.length?DL.map(x=>`<tr><td class="qn">${esc(x.k)}</td><td class="qt">${esc(x.t)}</td><td class="v1" data-l="本船日期" style="white-space:nowrap">${esc(x.v?HvpqDate.f(x.v):(x.raw||"（空白）"))}</td><td colspan="2" class="${x.lv==="r"?"dc-r":"dc-o"}">${x.lv==="r"?"🔴":"🟠"} ${esc(x.msg)}</td></tr>`).join(""):`<tr><td colspan="5" class="empty">✓ 日期都沒有發現問題</td></tr>`);},
   rows(L){const s=this.cur,canR=Auth.canReview(),adm=Auth.isAdmin();return L.length?rank(L).map(x=>{const rv=revOf(s,x.k);const sisters=x.ships.map((t,j)=>j===x.i?"":`${t}：${x.vals[j]?esc(x.vals[j]):'<span style="color:var(--bad)">空白</span>'}`).filter(Boolean).join("<br>");
-    return `<tr><td class="qn">${esc(x.k)}${adm?`<div><a href="#" class="ign" title="這題本來就各船不同／不用比，之後所有船都不列出" onclick="event.preventDefault();Ign.add('${esc(baseQ(x.k))}')">🚫 不用比</a></div>`:""}</td><td class="qt">${esc(x.q)}${x._c==="r"?`<span class="sp-tg r">空白</span>`:x._c==="o"?`<span class="sp-tg o">不一樣</span>`:""}${x.c?`<a class="sp-tg k sp-cit" title="以前被檢查官開過 ${x.c} 次，點一下看缺失內容" onclick="Ship.cit('${esc(x.k)}',this.dataset.q)" data-q="${esc(x.q)}">被開過 ${x.c} ▸</a>`:""}${noteHtml(x.k)}</td>
+    return `<tr><td class="qn">${esc(x.k)}${adm?`<div><a href="#" class="ign" title="這題本來就各船不同／不用比，之後所有船都不列出" onclick="event.preventDefault();Ign.add('${esc(baseQ(x.k))}')">🚫 不用比</a></div><div><a href="#" class="ign" title="OCIMF 網站已顯示這題不需要、不能編輯：所有船不比較、不用填，編輯器鎖住" onclick="event.preventDefault();Ign.add('${esc(baseQ(x.k))}','ret')">🔒 OCIMF 停用</a></div>`:""}</td><td class="qt">${esc(x.q)}${x._c==="r"?`<span class="sp-tg r">空白</span>`:x._c==="o"?`<span class="sp-tg o">不一樣</span>`:""}${x.c?`<a class="sp-tg k sp-cit" title="以前被檢查官開過 ${x.c} 次，點一下看缺失內容" onclick="Ship.cit('${esc(x.k)}',this.dataset.q)" data-q="${esc(x.q)}">被開過 ${x.c} ▸</a>`:""}${noteHtml(x.k)}</td>
     <td class="v1" data-l="本船">${x.vals[x.i]&&/ 列$/.test(x.vals[x.i])?`<a class="tl" onclick="Tbl.show('${x.gid}','${esc(x.k)}','${s}',this)">${esc(x.vals[x.i])} ▸ 看內容</a>`:x.vals[x.i]?HL.mineHtml(x):'<span style="color:var(--bad)">（空白）</span>'}</td><td class="v2" data-l="同型船怎麼填">${HL.sisHtml(x)}</td>
     <td><input class="note" ${canR?"":"disabled"} value="${esc(rv.note||"")}" placeholder="公司備註…" onchange="Ship.set('${esc(x.k)}','note',this.value)">${ShipSync.html(s,x.k)}</td></tr>`;}).join(""):`<tr><td colspan="5" class="empty">✓ 沒有要確認的題目</td></tr>`;},
   why(){Side.open("怎麼判斷的",`<div class="why" style="line-height:1.9">同一型的船（例如 6 艘 VLCC）設備大多一樣，HVPQ 的答案也應該差不多。系統把同型船的答案排在一起比較：<br>🔴 <b>空白</b>：這艘船沒填，但大部分姊妹船都有填（而且這題以前被開過，或其他姊妹船全都有填）。<br>🟠 <b>不一樣</b>：同型船都填 A，只有這艘填 B。不一定是錯，可能真的設備不同，請跟船上確認。<br>⚪ 地址、電話、人名、日期、容量這類本來就每艘船不同的，以及「If yes…」有條件才填的題目，不列出來。<br>🏷 「被開過」＝這題以前被 SIRE／CDI／內稽開過缺失（從缺失系統自動抓）。<br>備註會存雲端，大家看到同一份；船上在船舶平台「HVPQ 工具」看到同一份清單，逐題按「✏ 改」或「✓ 沒錯」回覆。</div>`);},
@@ -604,7 +608,7 @@ const Mx={gid:"VLCC",me:"",
   openFor(s){const g=groupOf(s);if(!g){go("mx");return;}const id=g.id==="OCA"||g.id==="OCB"?"OCALL":g.id;this.gid=id;this.me=s;try{Cmp.gid=id;}catch(e){}this.paint();try{Live.paintBar();}catch(e){}go("mx");},
   /* 2026-12-03 改成逐章比對（hvpq-cmp.js，跟船上平台共用）：左邊章節目錄、同型船一欄一欄並排；公司可點格子標註「建議改成」 */
   paint(){/* 2026-12-04 比對的船組：VLCC、油化（F27～F36 合併）、國輪、（MR、LR 有資料才出現），最後「全船隊（自訂）」再用「比較的船」勾要比哪幾艘 */const OC=GROUPS.filter(g=>g.id==="OCA"||g.id==="OCB").flatMap(g=>g.ships);const XG=GROUPS.filter(g=>g.id!=="OCA"&&g.id!=="OCB");XG.splice(1,0,{id:"OCALL",label:"油化（F27～F36）",ships:OC});XG.push({id:"ALL",label:"全船隊（自訂）",ships:GROUPS.flatMap(g=>g.ships)});if(this.gid==="OCA"||this.gid==="OCB")this.gid="OCALL";
-    Cmp.mount($("#cmpRoot"),{groups:XG.filter(g=>g.ships.some(s=>S.docs[s])),gid:this.gid,docs:S.docs,me:this.me||"",meLabel:"（確認事項）",chg:S.chg,src:"co",top:document.documentElement.classList.contains("emb")?48:50,skip:SKIPQ,fmtD,
+    Cmp.mount($("#cmpRoot"),{groups:XG.filter(g=>g.ships.some(s=>S.docs[s])),gid:this.gid,docs:S.docs,me:this.me||"",meLabel:"（確認事項）",chg:S.chg,src:"co",ret:retOf,top:document.documentElement.classList.contains("emb")?48:50,skip:SKIPQ,fmtD,
     hint:"點格子可以標註「建議船上改成」，船上平台會看到",
     markNote:`✏ <b>這頁的標註只是記下「要改成什麼」，不會改到 HVPQ 本身。</b>標註會出現在船上平台當提醒；HVPQ 要由船上在 <b>OCIMF 編輯器</b>修改後回傳公司（線上編輯器送出，或桌機版 .ocimf 用 E-mail 寄回），公司上傳 OCIMF、更新 PDF 後這裡才會變。`,
     canMark:s=>Auth.canReview(),cited:k=>citedOf(k),
@@ -728,10 +732,14 @@ const Tbl={cache:{},
 
 /* ── 不用比 ── */
 const Ign={
-  async add(k){if(!Auth.isAdmin())return;if(!confirm(`把 ${k} 標成「不用比」？\n之後所有船的這題都不會列入需確認（可在「📁 HVPQ 檔案」取消）。`))return;
-    try{const m=await getKey("hvpq_ignore")||{};m[k]={by:Auth.name(),at:Date.now()};await setKey("hvpq_ignore",m);S.ignore=m;toast("✓ 已標記不用比");renderAll();}catch(e){toast("⚠ "+e.message,true);}},
+  /* kind="ret"：OCIMF 網站已停用（不需要、不能編輯）→ 不比較、不用填、線上編輯器鎖住（主系統＋船上平台） */
+  async add(k,kind){if(!Auth.isAdmin())return;k=String(k||"").trim().replace(/[。．]$/,"");if(!/^\d+(\.\d+)+$/.test(k)){toast("⚠ 題號格式不對（例：10.8.1）",true);return;}
+    const ret=kind==="ret";if(!confirm(ret?`把 ${k} 標成「🔒 OCIMF 已停用」？\n\nOCIMF 網站顯示這題不需要、不能編輯：\n・所有船這題（含底下的小題）不比較、不列入需確認\n・主系統和船上平台的線上編輯器把這題鎖住，不用填\n\n可在「📁 各輪 HVPQ 檔案 → 3」取消。`:`把 ${k} 標成「不用比」？\n之後所有船的這題都不會列入需確認（可在「📁 HVPQ 檔案」取消）。`))return;
+    try{const m=await getKey("hvpq_ignore")||{};m[k]=Object.assign({by:Auth.name(),at:Date.now()},ret?{kind:"ret"}:{});await setKey("hvpq_ignore",m);S.ignore=m;toast(ret?"✓ 已標記 OCIMF 已停用（不比較、編輯器鎖住）":"✓ 已標記不用比");renderAll();}catch(e){toast("⚠ "+e.message,true);}},
   async del(k){if(!Auth.isAdmin())return;try{const m=await getKey("hvpq_ignore")||{};delete m[k];await setKey("hvpq_ignore",m);S.ignore=m;toast("✓ 已取消");renderAll();}catch(e){toast("⚠ "+e.message,true);}},
-  paint(){const L=Object.entries(S.ignore||{});$("#igntb").innerHTML=L.length?`<table><thead><tr><th>題號</th><th>設定者</th><th>時間</th><th></th></tr></thead><tbody>${L.map(([k,v])=>`<tr><td class="qn">${esc(k)}</td><td>${esc(v.by||"")}</td><td>${esc(fmtT(v.at))}</td><td>${Auth.isAdmin()?`<button class="btn sm" onclick="Ign.del('${esc(k)}')">取消</button>`:""}</td></tr>`).join("")}</tbody></table>`:'<div class="hint">目前沒有</div>';}
+  paint(){const L=Object.entries(S.ignore||{}).sort((a,b)=>((b[1].kind==="ret")-(a[1].kind==="ret"))||a[0].localeCompare(b[0],"en",{numeric:true}));
+    const add=Auth.isAdmin()?`<div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-bottom:8px"><input id="ignNew" placeholder="題號，例：10.8.1" style="width:160px" onkeydown="if(event.key==='Enter')Ign.add(this.value,'ret')"><button class="btn o sm" onclick="Ign.add($('#ignNew').value,'ret')">🔒 標記 OCIMF 已停用</button><button class="btn sm" onclick="Ign.add($('#ignNew').value)">🚫 標記不用比</button></div>`:"";
+    $("#igntb").innerHTML=add+(L.length?`<table><thead><tr><th>題號</th><th>類型</th><th>設定者</th><th>時間</th><th></th></tr></thead><tbody>${L.map(([k,v])=>`<tr><td class="qn">${esc(k)}</td><td>${v.kind==="ret"?'<span class="tag" style="background:#eceff2;color:#44535f;border-color:#cfd6dc">🔒 OCIMF 已停用・不需填寫</span>':'🚫 不用比'}</td><td>${esc(v.by||"")}</td><td>${esc(fmtT(v.at))}</td><td>${Auth.isAdmin()?`<button class="btn sm" onclick="Ign.del('${esc(k)}')">取消</button>`:""}</td></tr>`).join("")}</tbody></table>`:'<div class="hint">目前沒有</div>');}
 };
 
 /* ── 2026-12-04 公司指定必填題（app_db hvpq_must）：存檔前先讀雲端最新，只改一筆 ── */
