@@ -1568,8 +1568,10 @@ async function applyDocxImport(text){
   /* 送出：先檢查確認人、空白格，再走原本的 submitAll（每條缺失記一次確認、版本紀錄） */
   async function arListSend(){
     if(!getConfirmerValue()){notify("⚠ 請先選擇確認人，再送出","err");const s=document.getElementById("confirmerSelect");if(s)s.focus();return;}
-    let miss=0,enMiss=0;allDrafts.forEach(r=>{const it=itemOf(r),w=it.noEn||{};F.forEach(([k])=>{if(!String(it[k+"Cn"]||"").trim())miss++;else if(!String(it[k+"En"]||"").trim()&&!w[k])enMiss++;});});
-    if(!confirm((enMiss?`⚠ 有 ${enMiss} 格中文已填、英文還沒填（英文未完成）。\n`:"")+(miss?`還有 ${miss} 格中文空白，對方會看到空白。\n`:"")+(enMiss||miss?`確定要送出`:`確定送出`)+(enMiss||miss?`全部 ${allDrafts.length} 條缺失的對外回覆？`:`全部 ${allDrafts.length} 條缺失的對外回覆？\n（送出後仍可再修改、再送出一次）`)))return;
+    /* 2026-12-10 主系統合併過的缺失：被併入的那條不算（只算畫面上看到的條數、空白格） */
+    const MG=(()=>{try{const pa=PA();return new Set((pa&&pa.A.defRows||[]).map((r,i)=>r&&r.mergedInto!=null?i:-1).filter(i=>i>=0));}catch(e){return new Set();}})();const SEEN=allDrafts.filter(r=>!MG.has(r.defect_idx));
+    let miss=0,enMiss=0;SEEN.forEach(r=>{const it=itemOf(r),w=it.noEn||{};F.forEach(([k])=>{if(!String(it[k+"Cn"]||"").trim())miss++;else if(!String(it[k+"En"]||"").trim()&&!w[k])enMiss++;});});
+    if(!confirm((enMiss?`⚠ 有 ${enMiss} 格中文已填、英文還沒填（英文未完成）。\n`:"")+(miss?`還有 ${miss} 格中文空白，對方會看到空白。\n`:"")+(enMiss||miss?`確定要送出`:`確定送出`)+(enMiss||miss?`全部 ${SEEN.length} 條缺失的對外回覆？`:`全部 ${SEEN.length} 條缺失的對外回覆？\n（送出後仍可再修改、再送出一次）`)))return;
     if(false&&!confirm(miss?`還有 ${miss} 格空白，對方會看到空白。\n確定要送出全部 ${allDrafts.length} 條缺失的對外回覆？`:`確定送出全部 ${allDrafts.length} 條缺失的對外回覆？\n（送出後仍可再修改、再送出一次）`))return;
     const s=document.getElementById("alSend");if(s){s.disabled=true;s.textContent="送出中…";}
     try{await submitAll();}finally{if(s){s.disabled=false;s.textContent="🌐 送出";}paint();}
