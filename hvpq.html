@@ -734,12 +734,17 @@ const Tbl={cache:{},
 const Ign={
   /* kind="ret"：OCIMF 網站已停用（不需要、不能編輯）→ 不比較、不用填、線上編輯器鎖住（主系統＋船上平台） */
   async add(k,kind){if(!Auth.isAdmin())return;k=String(k||"").trim().replace(/[。．]$/,"");if(!/^\d+(\.\d+)+$/.test(k)){toast("⚠ 題號格式不對（例：10.8.1）",true);return;}
-    const ret=kind==="ret";if(!confirm(ret?`把 ${k} 標成「🔒 OCIMF 已停用」？\n\nOCIMF 網站顯示這題不需要、不能編輯：\n・所有船這題（含底下的小題）不比較、不列入需確認\n・主系統和船上平台的線上編輯器把這題鎖住，不用填\n\n可在「📁 各輪 HVPQ 檔案 → 3」取消。`:`把 ${k} 標成「不用比」？\n之後所有船的這題都不會列入需確認（可在「📁 HVPQ 檔案」取消）。`))return;
-    try{const m=await getKey("hvpq_ignore")||{};m[k]=Object.assign({by:Auth.name(),at:Date.now()},ret?{kind:"ret"}:{});await setKey("hvpq_ignore",m);S.ignore=m;toast(ret?"✓ 已標記 OCIMF 已停用（不比較、編輯器鎖住）":"✓ 已標記不用比");renderAll();}catch(e){toast("⚠ "+e.message,true);}},
+    const ret=kind==="ret";let note="";
+    /* 2026-12-10 標記停用時順便寫說明（存在 note，比對表、主系統／船上線上編輯器都會顯示） */
+    if(ret){const old=(S.ignore||{})[k];note=prompt(`把 ${k} 標成「🔒 OCIMF 已停用」？\n\nOCIMF 網站顯示這題不需要、不能編輯：\n・所有船這題（含底下的小題）不比較、不列入需確認\n・主系統和船上平台的線上編輯器把這題鎖住，不用填\n・可在「📁 各輪 HVPQ 檔案 → 3」取消\n\n請寫說明（比對表和線上編輯器都會顯示，船上也看得到；可留空）：`,(old&&old.note)||"OCIMF 已改版，這題原本要畫圖，現在不需要填寫");if(note===null)return;note=note.trim();}
+    else if(!confirm(`把 ${k} 標成「不用比」？\n之後所有船的這題都不會列入需確認（可在「📁 HVPQ 檔案」取消）。`))return;
+    try{const m=await getKey("hvpq_ignore")||{};m[k]=Object.assign({by:Auth.name(),at:Date.now()},ret?{kind:"ret",note}:{});await setKey("hvpq_ignore",m);S.ignore=m;toast(ret?"✓ 已標記 OCIMF 已停用（不比較、編輯器鎖住）":"✓ 已標記不用比");renderAll();}catch(e){toast("⚠ "+e.message,true);}},
+  async note(k){if(!Auth.isAdmin())return;const cur=(S.ignore||{})[k];if(!cur)return;const v=prompt(`${k} 的停用說明（比對表和線上編輯器都會顯示，船上也看得到）：`,cur.note||"");if(v===null)return;
+    try{const m=await getKey("hvpq_ignore")||{};if(!m[k]){toast("⚠ 這題已被取消標記",true);return;}m[k].note=v.trim();m[k].noteBy=Auth.name();m[k].noteAt=Date.now();await setKey("hvpq_ignore",m);S.ignore=m;toast("✓ 已更新說明");renderAll();}catch(e){toast("⚠ "+e.message,true);}},
   async del(k){if(!Auth.isAdmin())return;try{const m=await getKey("hvpq_ignore")||{};delete m[k];await setKey("hvpq_ignore",m);S.ignore=m;toast("✓ 已取消");renderAll();}catch(e){toast("⚠ "+e.message,true);}},
   paint(){const L=Object.entries(S.ignore||{}).sort((a,b)=>((b[1].kind==="ret")-(a[1].kind==="ret"))||a[0].localeCompare(b[0],"en",{numeric:true}));
     const add=Auth.isAdmin()?`<div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-bottom:8px"><input id="ignNew" placeholder="題號，例：10.8.1" style="width:160px" onkeydown="if(event.key==='Enter')Ign.add(this.value,'ret')"><button class="btn o sm" onclick="Ign.add($('#ignNew').value,'ret')">🔒 標記 OCIMF 已停用</button><button class="btn sm" onclick="Ign.add($('#ignNew').value)">🚫 標記不用比</button></div>`:"";
-    $("#igntb").innerHTML=add+(L.length?`<table><thead><tr><th>題號</th><th>類型</th><th>設定者</th><th>時間</th><th></th></tr></thead><tbody>${L.map(([k,v])=>`<tr><td class="qn">${esc(k)}</td><td>${v.kind==="ret"?'<span class="tag" style="background:#eceff2;color:#44535f;border-color:#cfd6dc">🔒 OCIMF 已停用・不需填寫</span>':'🚫 不用比'}</td><td>${esc(v.by||"")}</td><td>${esc(fmtT(v.at))}</td><td>${Auth.isAdmin()?`<button class="btn sm" onclick="Ign.del('${esc(k)}')">取消</button>`:""}</td></tr>`).join("")}</tbody></table>`:'<div class="hint">目前沒有</div>');}
+    $("#igntb").innerHTML=add+(L.length?`<table><thead><tr><th>題號</th><th>類型</th><th>說明</th><th>設定者</th><th>時間</th><th></th></tr></thead><tbody>${L.map(([k,v])=>`<tr><td class="qn">${esc(k)}</td><td>${v.kind==="ret"?'<span class="tag" style="background:#eceff2;color:#44535f;border-color:#cfd6dc">🔒 OCIMF 已停用・不需填寫</span>':'🚫 不用比'}</td><td style="max-width:360px;white-space:pre-wrap">${v.kind==="ret"?(esc(v.note||"")||'<span class="hint">（沒寫）</span>'):""}</td><td>${esc(v.by||"")}</td><td>${esc(fmtT(v.at))}</td><td style="white-space:nowrap">${Auth.isAdmin()?`${v.kind==="ret"?`<button class="btn sm" onclick="Ign.note('${esc(k)}')">✎ 說明</button> `:""}<button class="btn sm" onclick="Ign.del('${esc(k)}')">取消</button>`:""}</td></tr>`).join("")}</tbody></table>`:'<div class="hint">目前沒有</div>');}
 };
 
 /* ── 2026-12-04 公司指定必填題（app_db hvpq_must）：存檔前先讀雲端最新，只改一筆 ── */
