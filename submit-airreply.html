@@ -395,7 +395,10 @@ function onConfirmerSelectChange(){
   txt.style.display = sel.value==="__other__" ? "" : "none";
   if(sel.value==="__other__") txt.focus();
 }
+/* 2026-12-10 使用者：不用選確認人，編輯者＝登入主系統的人（主系統的操作身份 Role.cur） */
+function loginName(){for(const w of [window.parent,window.opener,window.top]){try{if(w&&w!==window&&w.Role&&w.Role.cur&&w.Role.cur.name)return w.Role.cur.name;}catch(e){}}return "";}
 function getConfirmerValue(){
+  {const ln=loginName();if(ln)return ln;}
   const sel=document.getElementById("confirmerSelect");
   if(sel.value==="__other__") return (document.getElementById("confirmerName").value||"").trim();
   return sel.value||"";
@@ -1241,9 +1244,9 @@ async function submitAll(){
   await flushAutoSave();
   const name=getConfirmerValue()||"（未填寫）";
   const now=new Date().toISOString();
-  let ok=0, fail=0, n=allDrafts.length, k=0;
+  let ok=0, fail=0, n=allDrafts.length, k=0, k2skip=0;
   for(const row of allDrafts){
-    k++;busyShow("🌐 送出中…",`第 ${k} / ${n} 條缺失，請稍候，不要關閉視窗`);busyProg((k-1)/n);
+    k++;busyShow("💾 儲存中…",`第 ${k} / ${n} 條缺失，請稍候，不要關閉視窗`);busyProg((k-1)/n);
     // 2026-11-17 送出前讀雲端最新的內容與版本紀錄，接在最新的後面，不會蓋掉別人剛留下的紀錄
     try{const fr=await api(`${TABLE}?id=eq.${row.id}&select=items,history,confirm_count`);if(fr&&fr[0]){row.items=fr[0].items;row.history=fr[0].history;row.confirm_count=fr[0].confirm_count;}}catch(e){}
     const items=row.items&&row.items.length?row.items:[{}];
@@ -1252,6 +1255,8 @@ async function submitAll(){
     // 如果從來沒有人確認送出過，就整份視為「新增填寫」。
     const prevConfirmed=hist.slice().reverse().find(h=>h.by&&h.by!=="（自動儲存）");
     const changes=diffFields(prevConfirmed?prevConfirmed.items:null,items[0]);
+    /* 2026-12-10 按儲存但這條跟上次存的一樣：不多記一筆 */
+    if(prevConfirmed&&(row.confirm_count||0)>0&&!changes.length){k2skip++;continue;}
     // changes 直接內嵌在這筆 history 快照裡（history 欄位本身是 JSONB，這樣不用改資料庫結構
     // 就能多存「這次跟上次確認比起來改了什麼」。「修改紀錄」面板只挑出有 changes 的紀錄來顯示，
     // 每個人送出各自留一筆，不會覆蓋別人先前留下的紀錄。
@@ -1269,9 +1274,9 @@ async function submitAll(){
       ok++;
     }catch(e){ fail++; console.warn("submitAll failed for defect_idx="+row.defect_idx, e); }
   }
-  busyProg(1);busyShow("🔄 重新整理中…","已送出，正在讀回最新內容");
+  busyProg(1);busyShow("🔄 重新整理中…","已儲存，正在讀回最新內容");
   await loadDraft();
-  notify(fail?`已送出 ${ok} 條，${fail} 條失敗，請檢查後重試`:`✓ 全部 ${ok} 條缺失已送出，記得跟對方說一聲`, fail?"err":"ok2");
+  notify(fail?`已儲存 ${ok} 條，${fail} 條失敗，請檢查後重試`:ok?`✓ 已儲存 ${ok} 條（編輯者：${name}）`:`✓ 沒有修改，已是最新`, fail?"err":"ok2");
   }finally{busyHide();if(btn)btn.disabled=false;}
 }
 
@@ -1562,19 +1567,17 @@ async function applyDocxImport(text){
     const ai=document.createElement("button");ai.type="button";ai.className="btn";ai.id="alAi";ai.textContent="🤖 AI 翻譯";ai.title="複製全部缺失給 AI 翻譯、貼上英文自動填入";ai.onclick=()=>toggleArPanel("aiBar");
     const more=document.getElementById("arMore"),who=b.querySelector("label.ar-who"),fs=document.getElementById("arFsBox");
     const sp=document.createElement("span");sp.className="al-sp";
-    const send=document.createElement("button");send.type="button";send.className="btn";send.id="alSend";send.textContent="🌐 送出";send.title="確認目前內容並送出（送出後仍可再修改、再送出一次）";send.onclick=()=>arListSend();
+    const send=document.createElement("button");send.type="button";send.className="btn";send.id="alSend";send.textContent="💾 儲存";send.title="存好全部缺失，記下編輯者（登入的人）和時間，修改紀錄多一筆";send.onclick=()=>arListSend();
+    /* 2026-12-10 登入主系統時：確認人下拉換成「編輯者：登入的人」 */
+    if(loginName()&&who){who.style.display="none";const ed=document.createElement("span");ed.className="ar-who";ed.id="alEditor";ed.innerHTML=`編輯者：<b style="color:#1c3a5e">${esc(loginName())}</b>`;b.appendChild(ed);}
     [ai,more,sp,who,send,fs].forEach(x=>{if(x)b.appendChild(x);});
   }
   /* 送出：先檢查確認人、空白格，再走原本的 submitAll（每條缺失記一次確認、版本紀錄） */
+  /* 2026-12-10 「送出」改成「💾 儲存」：不再跳確認框，直接存，記編輯者（登入的人） */
   async function arListSend(){
-    if(!getConfirmerValue()){notify("⚠ 請先選擇確認人，再送出","err");const s=document.getElementById("confirmerSelect");if(s)s.focus();return;}
-    /* 2026-12-10 主系統合併過的缺失：被併入的那條不算（只算畫面上看到的條數、空白格） */
-    const MG=(()=>{try{const pa=PA();return new Set((pa&&pa.A.defRows||[]).map((r,i)=>r&&r.mergedInto!=null?i:-1).filter(i=>i>=0));}catch(e){return new Set();}})();const SEEN=allDrafts.filter(r=>!MG.has(r.defect_idx));
-    let miss=0,enMiss=0;SEEN.forEach(r=>{const it=itemOf(r),w=it.noEn||{};F.forEach(([k])=>{if(!String(it[k+"Cn"]||"").trim())miss++;else if(!String(it[k+"En"]||"").trim()&&!w[k])enMiss++;});});
-    if(!confirm((enMiss?`⚠ 有 ${enMiss} 格中文已填、英文還沒填（英文未完成）。\n`:"")+(miss?`還有 ${miss} 格中文空白，對方會看到空白。\n`:"")+(enMiss||miss?`確定要送出`:`確定送出`)+(enMiss||miss?`全部 ${SEEN.length} 條缺失的對外回覆？`:`全部 ${SEEN.length} 條缺失的對外回覆？\n（送出後仍可再修改、再送出一次）`)))return;
-    if(false&&!confirm(miss?`還有 ${miss} 格空白，對方會看到空白。\n確定要送出全部 ${allDrafts.length} 條缺失的對外回覆？`:`確定送出全部 ${allDrafts.length} 條缺失的對外回覆？\n（送出後仍可再修改、再送出一次）`))return;
-    const s=document.getElementById("alSend");if(s){s.disabled=true;s.textContent="送出中…";}
-    try{await submitAll();}finally{if(s){s.disabled=false;s.textContent="🌐 送出";}paint();}
+    if(!getConfirmerValue()){notify("⚠ 請先選擇確認人，再儲存","err");const s=document.getElementById("confirmerSelect");if(s)s.focus();return;}
+    const s=document.getElementById("alSend");if(s){s.disabled=true;s.textContent="儲存中…";}
+    try{await submitAll();}finally{if(s){s.disabled=false;s.textContent="💾 儲存";}paint();}
   }
   const itemOf=r=>(r===draftRow?currentItem():((r&&r.items&&r.items[0])||{}));
   const cell=(idx,k,lang,v)=>`<div class="al-f ${String(v||"").trim()?"":"empty"}" data-i="${idx}" data-k="${k}" data-l="${lang}">${esc(v||"")}</div>`;
