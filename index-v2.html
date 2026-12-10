@@ -13668,6 +13668,10 @@ function rankOptionsHtml(cur){
 /* 船名旁的 Tokyo MOU 高風險船標記（資料：船隊風險清單 ShipRisk） */
 function riskTag(code){try{return ShipRisk.tag(code);}catch(e){return "";}}
 function isHrs(code){try{const v=(ShipRisk.data.ships||{})[code];return !!v&&v.tmou==="HRS";}catch(e){return false;}}
+/* 2026-12-10 關鍵字搜尋涵蓋缺失的所有文字欄位（缺失內容、實際情況、直接／根本原因、改善／預防措施、船上自述、各回覆版本、追蹤…），並告訴使用者是在哪個欄位找到的 */
+const DEFKW_LBL={detail:"缺失內容",actual:"實際情況",immediateCause:"直接原因",immediateCauseReply:"直接原因（船上回覆）",rootCause:"根本原因",rootCauseReply:"根本原因（船上回覆）",corrective:"改善措施",correctiveReply:"改善措施（船上回覆）",preventive:"預防措施",preventiveReply:"預防措施（船上回覆）",opComment:"船上自述",opCommentReply:"船上自述（回覆）",ncOpinion:"評語",intAuditEvidence:"改善證據",followText:"追蹤說明",ncRoot:"原因分類",person:"責任人",rank:"職務"};
+function defKwText(d){let s="";for(const k in d){const v=d[k];if(typeof v==="string"&&v&&v.length<20000&&!v.startsWith("data:"))s+=" "+v;else if(typeof v==="number"&&k!=="id")s+=" "+v;}return s;}
+function defKwHits(d,terms){const out=[];if(!terms||!terms.length)return out;for(const k in DEFKW_LBL){if(k==="detail")continue;const v=d[k];if(typeof v!=="string"||!v)continue;const lv=v.toLowerCase();const t=terms.find(t=>lv.includes(t));if(!t)continue;const i=lv.indexOf(t),a=Math.max(0,i-18);out.push({k,l:DEFKW_LBL[k],s:(a>0?"…":"")+v.slice(a,i+t.length+40).replace(/\s+/g," ")+(i+t.length+40<v.length?"…":""),t});}return out;}
 function shipFullLabel(code){
   const s=SHIPINFO.find(x=>x.code===code);
   if(!s)return code||"";
@@ -18556,7 +18560,7 @@ const Defs={
         // ⚠ d.ship 存的是船舶代碼（如 B108），不是畫面上顯示的「中文＋英文」船名，
         // 單搜代碼使用者打真正看到的船名（例如「FPMC S AMBER」）會完全搜不到——
         // 這裡額外把 shipFullLabel(d.ship) 併進去，代碼、中文、英文都能搜到。
-        const hay=`${d.ship} ${shipFullLabel(d.ship)} ${d.itype} ${icatOf(d.itype)} ${d.date} ${d.place} ${d.inspector} ${d.oilco} ${d.code} ${d.psc||""} ${d.rank||""} ${d.person||""} ${d.ncProb||""} ${d.ncMain||""} ${d.ncLeaf||""} ${d.ncFactor||""} ${d.ncMethod||""} ${d.detail} ${d.actual} ${d.preventive} ${d.ncOpinion||""}`.toLowerCase();
+        const hay=`${d.ship} ${shipFullLabel(d.ship)} ${d.itype} ${icatOf(d.itype)} ${d.date} ${d.place} ${d.inspector} ${d.oilco} ${d.code} ${d.psc||""} ${d.rank||""} ${d.person||""} ${d.ncProb||""} ${d.ncMain||""} ${d.ncLeaf||""} ${d.ncFactor||""} ${d.ncMethod||""} ${d.detail} ${d.actual} ${d.preventive} ${d.ncOpinion||""} ${defKwText(d)}`.toLowerCase();
         if(!terms.every(t=>hay.includes(t)))return false;
       }
       if(typeof DefsAdvFilter!=="undefined"&&!DefsAdvFilter.pass(d))return false;
@@ -45847,7 +45851,7 @@ f();setInterval(f,3000);})();</script>
     const kp=document.createElement("div");kp.className="dfx-kpis";tb.parentNode.insertBefore(kp,tb);
     // 篩選條件列
     const row=document.createElement("div");row.className="ea-row";
-    row.innerHTML=`<span class="ea-lbl">🔍 篩選條件：</span><input class="ea-kw" placeholder="打字搜尋（船名、CODE、內容）"><span class="ea-grp" data-g="ym">期間</span>`;
+    row.innerHTML=`<span class="ea-lbl">🔍 篩選條件：</span><input class="ea-kw" placeholder="打字搜尋（船名、CODE、缺失、原因、改善措施、自述…全部欄位）"><span class="ea-grp" data-g="ym">期間</span>`;
     tb.parentNode.insertBefore(row,tb);
     const kw=row.querySelector(".ea-kw"),fkw=$("#f-kw");if(fkw){kw.value=fkw.value;kw.oninput=()=>{fkw.value=kw.value;fkw.dispatchEvent(new Event("input",{bubbles:true}));};}
     const ymg=row.querySelector('[data-g="ym"]');["f-ymfrom","f-ymto"].forEach((id,i)=>{const s=document.getElementById(id);if(s){if(i)ymg.append("～");ymg.appendChild(s);}});
@@ -46023,6 +46027,7 @@ f();setInterval(f,3000);})();</script>
   .cl-ship b{display:block;white-space:nowrap}.cl-ship small{color:#6b7c88;font-family:var(--mono);font-size:11px}
   .cl-mono{font-family:var(--mono);white-space:nowrap;font-size:12.5px}
   .cl-src{display:inline-block;background:#eef3f8;color:#2f6690;border-radius:10px;padding:1px 8px;font-size:12px;font-weight:700;white-space:nowrap}
+  .cl-kwhit{margin-top:4px;font-size:12px;line-height:1.5;color:#5b6a75;background:#fff6ec;border-left:3px solid #d97a2b;border-radius:4px;padding:2px 8px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}.cl-kwhit b{color:#a9561a;margin-right:6px;font-weight:700}
   .cl-det{min-width:280px;line-height:1.55;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
   .cl-rk{display:inline-flex;align-items:center;gap:5px;font-weight:800;font-size:12.5px;white-space:nowrap}.cl-rk i{width:9px;height:9px;border-radius:50%;display:inline-block}
   .cl-r3{color:#c0392b}.cl-r3 i{background:#c0392b}.cl-r2{color:#b5600f}.cl-r2 i{background:#e08a00}.cl-r1{color:#1f7a3f}.cl-r1 i{background:#2e8b57}
@@ -46045,7 +46050,7 @@ f();setInterval(f,3000);})();</script>
   const H=(z,e)=>`<th>${z}<small>${e}</small></th>`;
   const COLS={
     x1:[["船名","Vessel",d=>`<td class="cl-ship"><b>${esc(shipFullLabel(d.ship))}</b></td>`],["檢查日期","Date",d=>`<td class="cl-mono">${esc(normDateSlash(d.date)||"")}</td>`],["來源","Source",d=>`<td><span class="cl-src">${esc(d.itype||"")}</span></td>`],
-      ["檢查員","Inspector",d=>`<td style="white-space:nowrap">${esc(d.inspector||"")}</td>`],["CODE","Ref.",d=>`<td class="cl-mono">${esc(d.code||"")}</td>`],["缺失內容","Finding",d=>`<td><div class="cl-det">${esc(d.detail||"")}</div></td>`],
+      ["檢查員","Inspector",d=>`<td style="white-space:nowrap">${esc(d.inspector||"")}</td>`],["CODE","Ref.",d=>`<td class="cl-mono">${esc(d.code||"")}</td>`],["缺失內容","Finding",d=>{let hint="";try{const kw=(($("#f-kw")||{}).value||"").trim().toLowerCase();if(kw){const terms=kw.split(/\s+/),dl=String(d.detail||"").toLowerCase();if(!terms.every(t=>dl.includes(t))){const h=defKwHits(d,terms).slice(0,2);if(h.length)hint=h.map(x=>`<div class="cl-kwhit"><b>🔎 ${esc(x.l)}</b>${esc(x.s)}</div>`).join("");}}}catch(e){}return `<td><div class="cl-det">${esc(d.detail||"")}</div>${hint}</td>`;}],
       ["風險","Risk",d=>{const r=RK[String(d.risk)];return `<td>${r?`<span class="cl-rk ${r[1]}"><i></i>${r[0]}</span>`:""}</td>`;}],["須關注","Focus",d=>`<td>${d.ncFocus==="是"?'<span class="cl-fc">⚑ 須關注</span>':""}</td>`]],
     x2:null};
   COLS.x2=[COLS.x1[0],COLS.x1[1],COLS.x1[2],COLS.x1[4],COLS.x1[5],["問題別","Type",d=>`<td>${tags(d.ncProb)}</td>`],["大類","Category",d=>`<td>${tags(d.ncMain)}</td>`],["具體名稱","Item",d=>`<td>${tags(d.ncLeaf)}</td>`],["根因","Root Cause",d=>`<td>${tags(d.ncRoot)}</td>`],COLS.x1[6],COLS.x1[7]];
@@ -49835,7 +49840,7 @@ html[data-fz] .ncref-side{max-height:calc((100vh - 40px) / var(--fz))}
   "清除全部":"Clear all","區間年月":"Year-month range","基本資訊":"Basic info","船型":"Vessel type","檢查類型":"Inspection type","檢查地點":"Port","檢查員":"Inspector","油公司/單位":"Oil major / org",
   "其他":"Other","扣船":"Detention","點年份＝整年全選/取消；按 ▾ 展開挑選個別月份（可複選）":"Click a year to select / clear it; ▾ to pick months (multi-select)",
   "快選年份":"Quick year","快選月份":"Quick month","展開/收合月份":"Expand / collapse months","打字搜尋（船名、地點、檢查員）":"Search (vessel, port, inspector)",
-  "關鍵字（船名/地點/檢查員/單位）":"Keyword (vessel / port / inspector / org)","打字搜尋（船名、CODE、內容）":"Search (vessel, CODE, content)",
+  "關鍵字（船名/地點/檢查員/單位）":"Keyword (vessel / port / inspector / org)","打字搜尋（船名、CODE、缺失、原因、改善措施、自述…全部欄位）":"Search all fields (vessel, CODE, finding, cause, action…)",
   "關鍵字（船名/檢查來源/地點/檢查員/責任人/缺失內容等全欄位）多詞以空格分隔":"Keyword in all fields (vessel, source, port, inspector, person, finding…); separate words with spaces",
   "高風險":"High risk","須關注":"Focus","近 3 個月":"Last 3 months","船名":"Vessel","風險":"Risk","只看須關注":"Focus only","更多條件：問題別、大類、責任人、督導…":"More: type, category, person, superintendent…",
   "年月":"Year-month","清除篩選":"Clear filters","內稽類別":"Audit category","督導":"Superintendent","分類":"Classification","問題別":"Type","大類":"Category","具體名稱":"Item","根因":"Root cause",
