@@ -50309,14 +50309,16 @@ html[data-fz] .ncref-side{max-height:calc((100vh - 40px) / var(--fz))}
   function schedulePublish(){if(!admin())return;clearTimeout(pubT);pubT=setTimeout(publish,3000);}
   async function publish(){
     if(typeof Cloud==="undefined"||!Cloud.enabled||!Cloud.enabled()||!admin())return false;
+    try{if(typeof Air!=="undefined"&&Air._loadExtReplyIds)await Air._loadExtReplyIds(true);}catch(e){} // 2026-12-10 船上 Follow Up 看到的矯正措施用雲端最新回覆
+    const rpOf=(d,i)=>(typeof Air!=="undefined"&&Air._drafts&&Air._drafts.get(`${d.id}|${i}`))||(d.reply&&d.reply.items&&d.reply.items[i])||{};
     const ships={};
     (App.air||[]).forEach(d=>(d.defects||[]).forEach((df,i)=>{
       const fu=df&&df.followUp;if(!fu||!fu.on)return;
       (ships[d.ship]=ships[d.ship]||[]).push({k:`${d.id}_${i}`,q:[].concat(d.importedFromQueueId||[],d.mergedQueueIds||[]).map(String),date:normDateSlash(d.date)||"",itype:d.itype||"",place:d.place||"",code:df.code||"",
         detail:String(df.detail||df.actual||"").slice(0,600),status:fu.status==="closed"?"closed":"open",closedAt:fu.closedAt||0,
         /* 2026-12-02 船上 Follow Up 頁顯示對外回覆的矯正措施（本船自己的回覆） */
-        corrCn:String(((d.reply&&d.reply.items&&d.reply.items[i])||{}).correctiveCn||df.corrective||"").slice(0,1500),
-        corrEn:String(((d.reply&&d.reply.items&&d.reply.items[i])||{}).correctiveEn||"").slice(0,1500),
+        corrCn:String(rpOf(d,i).correctiveCn||df.corrective||"").slice(0,1500),
+        corrEn:String(rpOf(d,i).correctiveEn||"").slice(0,1500),
         log:(fu.log||[]).map(l=>({at:l.at,note:l.note||"",src:l.src||"shore",sid:l.sid||undefined,files:(l.files||[]).filter(f=>f&&f.url).map(f=>({name:f.name||"",url:f.url,type:f.type||""}))}))});
     }));
     try{await Cloud.api("app_db?on_conflict=k",{method:"POST",headers:Object.assign(Cloud.hdr(),{"Prefer":"resolution=merge-duplicates"}),
@@ -50712,7 +50714,7 @@ body.tn #air-form-main.vrail #air-sub-view .av-nav{display:none!important}
   let OPEN=null;
   const adm=()=>typeof Role!=="undefined"&&Role.isAdmin&&Role.isAdmin();
   function refHtml(d,i){
-    const df=(d.defects||[])[i]||{},rp=(d.reply&&d.reply.items&&d.reply.items[i])||{};
+    const df=(d.defects||[])[i]||{},rp=(typeof Air!=="undefined"&&Air._drafts&&Air._drafts.get(`${d.id}|${i}`))||(d.reply&&d.reply.items&&d.reply.items[i])||{};
     const cn=rp.correctiveCn||df.corrective||"",en=rp.correctiveEn||"";
     return cn||en?`<div class="fu-ref"><b>矯正措施（參考）</b>${cn?`<div class="t">${esc(cn)}</div>`:""}${en?`<div class="t" style="color:#52606d">${esc(en)}</div>`:""}</div>`:"";
   }
@@ -51558,8 +51560,13 @@ html[data-fz] #airQuickModal.aq-side .modal{height:calc(100vh / var(--fz))!impor
     rows.forEach(r=>{const idx=r.defect_idx;if(idx==null)return;if(!d.reply.items[idx])d.reply.items[idx]={};const rp=d.reply.items[idx],it=(r.items&&r.items[0])||{};
       ["opComment","immediateCause","rootCause","corrective","preventive"].forEach(k=>{rp[k+"Cn"]=it[k+"Cn"]||"";rp[k+"En"]=it[k+"En"]||"";});
       rp._replyStage=r.stage;rp._confirmCount=r.confirm_count||0;rp._confirmedBy=r.confirmed_by||"";rp._confirmedAt=r.confirmed_at||"";});};
-  ["exportRecordPdf","exportCarDocx","exportShipDocx","exportReplyBilingualDocx"].forEach(fn=>{const o=Air[fn];if(typeof o!=="function")return;
+  /* 2026-12-10 補：單筆 Excel／Word（填單紀錄）也要先讀最新回覆 */
+  ["exportRecordPdf","exportCarDocx","exportShipDocx","exportReplyBilingualDocx","exportRecordXlsx","exportRecordDocx"].forEach(fn=>{const o=Air[fn];if(typeof o!=="function")return;
     Air[fn]=async function(id){try{toast("⏳ 讀取最新對外回覆中…");await Air.freshReply(id);}catch(e){console.warn("freshReply",e);}return o.apply(this,arguments);};});
+  /* 2026-12-10 編輯頁「匯出缺失明細 Excel」（沒有 id 參數，用目前編輯中的填單） */
+  {const o=Air.exportDefectsXlsx;if(typeof o==="function")Air.exportDefectsXlsx=async function(){try{if(Air.editId!=null){toast("⏳ 讀取最新對外回覆中…");await Air.freshReply(Air.editId);}}catch(e){console.warn("freshReply",e);}return o.apply(this,arguments);};}
+  /* 2026-12-10 打開填單編輯時，背景讀這一筆的最新回覆，讀到後重畫缺失明細（卡片裡「岸上對外回覆」參考才是最新的） */
+  {const o=Air.showForm;if(typeof o==="function")Air.showForm=function(id){const r=o.apply(this,arguments);if(id!=null)Air.freshReply(id).then(()=>{if(Air.editId===id&&Air.defRows&&Air.defRows.length)Air.renderDefectRows();}).catch(()=>{});return r;};}
 })();
 </script>
 
