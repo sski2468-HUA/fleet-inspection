@@ -198,13 +198,12 @@ nav#nv .nv-man{margin-bottom:4px}
 .sp-sub button.on{background:#1a4c75;border-color:#1a4c75;color:#fff;position:relative;padding-top:11px}
 @media(max-width:700px){.sp-sub .sp-subl{display:none}.sp-sub button{flex:1;padding:8px 8px;font-size:13px;white-space:normal}}
 /* 2026-12-09 船隊 HVPQ 總覽：左邊清單（彙總／各船待處理清單）；平板手機改成上方一排 */
-#pg-sum.on{display:grid;grid-template-columns:190px minmax(0,1fr);gap:16px;align-items:start}
-#pg-sum .stoc{position:sticky;top:96px;background:#fff;border:1px solid #d3dee8;border-radius:12px;padding:8px;display:flex;flex-direction:column;gap:4px}
-#pg-sum .stoc a{display:block;padding:9px 12px;border-radius:8px;color:#1a4c75;text-decoration:none;cursor:pointer;font-weight:700;font-size:14.5px;white-space:nowrap}
-#pg-sum .stoc a:hover{background:#eef3f8}
-#pg-sum .stoc a.on{background:#1a4c75;color:#fff;box-shadow:inset 3px 0 0 #d97a2b}
-#pg-sum[data-v="a"] .sv-b{display:none!important}#pg-sum[data-v="b"] #sumBody{display:none}
-@media(max-width:1100px){#pg-sum.on{display:block}#pg-sum .stoc{top:0;z-index:5;flex-direction:row;border-radius:10px;margin-bottom:12px}#pg-sum .stoc a{flex:1;text-align:center}}
+/* 2026-12-10 各船待處理清單表頭排序 */
+#shipth th.sk{cursor:pointer;user-select:none;white-space:nowrap}
+#shipth th.sk:hover{background:#e6edf4}
+#shipth th.sk::after{content:" " attr(data-ar);color:#9aa8b5;font-size:12px}
+#shipth th.sk.on{color:#1a4c75;box-shadow:inset 0 -3px 0 #d97a2b}
+#shipth th.sk.on::after{color:#d97a2b}
 </style></head><body>
 <div id="gate"><div>
   <h2 style="margin:0 0 6px;color:#1c3a5e;font-size:20px">⚓ HVPQ 分析</h2>
@@ -221,6 +220,8 @@ nav#nv .nv-man{margin-bottom:4px}
   <span class="nvg">檢查前</span>
   <button class="on" data-p="ship">✅ 確認事項</button>
   <button data-p="mx">🔍 同型船比對</button>
+  <!-- 2026-12-10 使用者：各船待處理清單拉出來當主要分頁，放在船隊總覽左邊 -->
+  <button data-p="todo">🗂 各船待處理清單</button>
   <span class="nvg">參考</span>
   <button data-p="sum">📊 船隊 HVPQ 總覽</button>
   <button data-p="top">⚠ 常見 HVPQ 缺失</button>
@@ -245,8 +246,8 @@ nav#nv .nv-man{margin-bottom:4px}
   </div>
   <div class="card" style="display:none"><h2>🚨 全船隊共同問題 <span class="hint" style="font-weight:400">同一題很多艘船都有問題，優先處理</span></h2><div id="fleet"></div></div>
   <div class="card"><h2>各船待處理 <span class="x"><label class="hint"><input type="checkbox" id="mine"> 只看我督導的船</label><button class="btn" onclick="Exp.ships()">⬇ 匯出 Excel</button></span></h2>
-    <div class="hint" style="margin-bottom:8px">依「需確認（空白）」多寡排序。點船名進入那艘船的檢查清單，可以直接複製成訊息給船上。</div>
-    <div style="overflow-x:auto"><table><thead><tr><th>船</th><th>船型</th><th>HVPQ 日期</th><th>🔴 需確認（空白）</th><th>🟠 需確認（不一樣）</th><th class="hide-m">優先處理（以前被開過的優先）</th><th>🚢 船上回覆</th><th>確認進度</th></tr></thead><tbody id="shiptb"></tbody></table></div>
+    <div class="hint" style="margin-bottom:8px">點表頭可以切換排序（船名、船型、日期、需確認）；再點一次反過來排。點船名進入那艘船的檢查清單，可以直接複製成訊息給船上。</div>
+    <div style="overflow-x:auto"><table><thead id="shipth"><tr><th data-sk="s">船</th><th data-sk="g">船型</th><th data-sk="d">HVPQ 日期</th><th data-sk="r">🔴 需確認（空白）</th><th data-sk="o">🟠 需確認（不一樣）</th><th class="hide-m">優先處理（以前被開過的優先）</th><th>🚢 船上回覆</th><th>確認進度</th></tr></thead><tbody id="shiptb"></tbody></table></div>
   </div>
   <div class="card"><h2>怎麼判斷的</h2><div class="why">
     同一型的船（例如 6 艘 VLCC）設備大多一樣，HVPQ 的答案也應該差不多。系統把同型船的答案排在一起比較：<br>
@@ -498,7 +499,7 @@ function paintTodo(){const ships=Object.keys(R.byShip);let r=0,o=0,d=0;ships.for
   const L=Object.values(agg).sort((a,b)=>(b.c-a.c)||(b.list.reduce((n,x)=>n+x.bad.length,0)-a.list.reduce((n,x)=>n+x.bad.length,0))).slice(0,10);
   $("#fleet").innerHTML=L.length?L.map(a=>`<div class="fleet"><span class="qn">${esc(a.k)}</span> ${esc(a.q)} ${a.c?`<span class="tag cit">被開過 ${a.c}</span>`:""}${noteHtml(a.k)}<br>${a.list.map(x=>`<b>${esc(x.g.label)}</b>：${x.all?"整組都"+(x.r?"沒填":"有問題"):x.bad.join("、")+(x.r?" 沒填／不同":" 跟姊妹船不同")}`).join("　｜　")}</div>`).join(""):`<div class="hint">${Object.keys(S.docs).length?"✓ 目前沒有多艘船共同的問題":"還沒有 HVPQ 資料，請到「📁 HVPQ 檔案」上傳"}</div>`;
   let list=ships;if($("#mine").checked){const m=myShips();list=ships.filter(s=>m.includes(s));}
-  $("#shiptb").innerHTML=list.length?list.sort((a,b)=>R.byShip[b].r.length-R.byShip[a].r.length||R.byShip[b].o.length-R.byShip[a].o.length).map(s=>{const b=R.byShip[s];const all=b.r.concat(b.o);const dn=all.filter(x=>isDone(s,x.k)).length;const pri=rank(all.filter(x=>!isDone(s,x.k))).slice(0,3);
+  $("#shiptb").innerHTML=list.length?TodoSort.sort(list).map(s=>{const b=R.byShip[s];const all=b.r.concat(b.o);const dn=all.filter(x=>isDone(s,x.k)).length;const pri=rank(all.filter(x=>!isDone(s,x.k))).slice(0,3);
     return `<tr><td><a href="#" onclick="event.preventDefault();Ship.open('${s}')"><b>${s}</b></a></td><td>${esc(b.g.label)}</td><td style="font-variant-numeric:tabular-nums">${esc(fmtD(S.docs[s].date))}</td><td><span class="pill ${b.r.length?"r":"z"}">${b.r.length}</span></td><td><span class="pill ${b.o.length?"o":"z"}">${b.o.length}</span></td>
     <td class="hide-m">${pri.map(x=>`<span class="tag ${x.cat}">${esc(x.k)}${x.cat==="r"?" 沒填":" 不同"}</span>`).join("")||'<span class="tag g">✓ 都處理了</span>'}</td><td>${(()=>{const c=ShipSync.count(s),fl=ShipSync.files(s);return `<span class="pill ${c?"g":"z"}">${c} / ${all.length}</span>${fl.length?` <span class="tag g" title="船上回傳了更新後的 HVPQ 檔案">📤 ${esc(fmtT(fl[0].at))}</span>`:""}`;})()}</td><td><span class="pill ${dn===all.length&&all.length?"g":"z"}">${dn} / ${all.length}</span></td></tr>`;}).join(""):`<tr><td colspan="8" class="empty">${$("#mine").checked?"船舶資料裡沒有找到您督導的船":"還沒有 HVPQ 資料"}</td></tr>`;}
 function noteHtml(k){const ck=citedKeyOf(k)||baseQ(k);const n=S.notes[ck]||S.notes[baseQ(k)];return n&&n.text?`<div class="tip"><b>公司說明：</b>${esc(n.text)}</div>`:"";}
@@ -1049,7 +1050,7 @@ document.addEventListener("keydown",e=>{if(e.key==="Escape"&&$("#side").classLis
 function modal(title,html,onOk,okText){const m=document.createElement("div");m.className="modal";m.innerHTML=`<div><div style="display:flex;gap:8px;align-items:center;margin-bottom:10px"><b style="font-size:16px;color:var(--navy)">${esc(title)}</b><span style="flex:1"></span><button class="btn" data-x>✕</button></div>${html}${onOk?`<div style="display:flex;gap:8px;justify-content:flex-end;margin-top:12px"><button class="btn" data-x>取消</button><button class="btn o" data-ok>${esc(okText||"確定")}</button></div>`:""}</div>`;
   document.body.appendChild(m);m.querySelectorAll("[data-x]").forEach(b=>b.onclick=()=>m.remove());m.onclick=e=>{if(e.target===m)m.remove();};const ok=m.querySelector("[data-ok]");if(ok)ok.onclick=async()=>{ok.disabled=true;const r=await onOk();if(r===false){ok.disabled=false;return;}m.remove();};}
 const ADM_P=[["top","⚠ 常見 HVPQ 缺失","船隊被檢查官開過的 HVPQ 題目"],["sum","📊 船隊總覽","重點摘要＋待處理總表"],["memo","📢 船隊提醒","給船隊的注意事項、各船確認進度"],["edit","✏️ 線上編輯器",""],["guide","📝 填寫說明",""],["files","📁 HVPQ 檔案","上傳 PDF、不用比、公司指定必填"]];
-function go(p){if(p==="todo")p="sum";if(p==="files"){p="ship";Ship.sub="hv";setTimeout(()=>Ship.paintSub(),0);}if(typeof EdFull!=="undefined"&&EdFull.on&&p!==EdFull.pg)EdFull.exit();document.querySelectorAll("#nv button").forEach(x=>x.classList.toggle("on",x.dataset.p===p));const ab=$("#admBtn");if(ab){const a=ADM_P.find(x=>x[0]===p);ab.classList.toggle("on",!!a);ab.textContent=a?`其他：${a[1].split(" ").slice(1).join(" ")} ▾`:"其他 ▾";}AdmMenu.close();{const ob=document.querySelector("#nv button.on"),nv=document.getElementById("nv");if(ob&&nv)nv.scrollLeft=Math.max(0,ob.offsetLeft-nv.clientWidth/2+ob.offsetWidth/2);}document.querySelectorAll(".pg").forEach(x=>x.classList.toggle("on",x.id==="pg-"+p));
+function go(p){if(p==="files"){p="ship";Ship.sub="hv";setTimeout(()=>Ship.paintSub(),0);}if(typeof EdFull!=="undefined"&&EdFull.on&&p!==EdFull.pg)EdFull.exit();document.querySelectorAll("#nv button").forEach(x=>x.classList.toggle("on",x.dataset.p===p));const ab=$("#admBtn");if(ab){const a=ADM_P.find(x=>x[0]===p);ab.classList.toggle("on",!!a);ab.textContent=a?`其他：${a[1].split(" ").slice(1).join(" ")} ▾`:"其他 ▾";}AdmMenu.close();{const ob=document.querySelector("#nv button.on"),nv=document.getElementById("nv");if(ob&&nv)nv.scrollLeft=Math.max(0,ob.offsetLeft-nv.clientWidth/2+ob.offsetWidth/2);}document.querySelectorAll(".pg").forEach(x=>x.classList.toggle("on",x.id==="pg-"+p));
   if(p==="tool"){const f=$("#toolFrame");if(!f.src)f.src=f.dataset.src;}
   if(p==="guide"&&typeof GuideP!=="undefined")GuideP.open();
   if(p==="live")Live.open();
@@ -1064,17 +1065,19 @@ const AdmMenu={el:null,
   close(){if(this.el)this.el.classList.remove("on");},
   toggle(){this.el&&this.el.classList.contains("on")?this.close():this.open();}};
 if($("#admBtn"))$("#admBtn").onclick=e=>{e.stopPropagation();AdmMenu.toggle();};
-/* 待處理總表併進「船隊總覽」（重點摘要下面） */
-(()=>{const a=$("#pg-todo"),b=$("#pg-sum");if(a&&b){while(a.firstChild)b.appendChild(a.firstChild);a.remove();}
-  /* 2026-12-09 使用者：總覽左邊清單只放兩項 1 彙總 2 各船待處理清單（怎麼判斷放在清單下面，不列在清單） */
-  if(!b)return;const w=document.createElement("div");w.className="sum-main";while(b.firstChild)w.appendChild(b.firstChild);
-  const toc=document.createElement("div");toc.className="stoc";toc.innerHTML='<a data-t="sumBody" class="on">📊 彙總</a><a data-t="sumT">🗂 各船待處理清單</a>';
-  b.appendChild(toc);b.appendChild(w);
-  /* 2026-12-09 使用者：彙總、待處理清單各佔一頁（切換顯示，不捲動跳轉） */
-  [...w.children].forEach(c=>{if(c.id!=="sumBody")c.classList.add("sv-b");});
-  const setV=v=>{b.dataset.v=v;toc.querySelectorAll("a").forEach(x=>x.classList.toggle("on",x.dataset.t===(v==="b"?"sumT":"sumBody")));try{localStorage.setItem("hvpq_sum_v",v);}catch(e){}window.scrollTo(0,0);};
-  toc.querySelectorAll("a").forEach(x=>x.onclick=()=>setV(x.dataset.t==="sumT"?"b":"a"));
-  let v0="a";try{v0=localStorage.getItem("hvpq_sum_v")||"a";}catch(e){}setV(v0);})();
+/* 2026-12-10 使用者：各船待處理清單恢復成獨立分頁（不再併進船隊總覽）；表頭可點選排序 */
+const TodoSort={k:"r",dir:1,
+  init(){try{const v=JSON.parse(localStorage.getItem("hvpq_todo_sort")||"null");if(v&&v.k){this.k=v.k;this.dir=v.dir===-1?-1:1;}}catch(e){}
+    document.querySelectorAll("#shipth th[data-sk]").forEach(th=>{th.classList.add("sk");th.title="點一下依這欄排序，再點一次反過來";th.onclick=()=>{if(this.k===th.dataset.sk)this.dir=-this.dir;else{this.k=th.dataset.sk;this.dir=1;}try{localStorage.setItem("hvpq_todo_sort",JSON.stringify({k:this.k,dir:this.dir}));}catch(e){}paintTodo();};});},
+  /* dir=1：船名／船型 A→Z、日期 新→舊、需確認 多→少 */
+  sort(list){const B=R.byShip,k=this.k,d=this.dir,nm=(a,b)=>a.localeCompare(b,"en",{numeric:true});
+    const by={s:(a,b)=>nm(a,b),g:(a,b)=>String(B[a].g.label).localeCompare(String(B[b].g.label),"zh-Hant")||nm(a,b),
+      d:(a,b)=>String((S.docs[b]||{}).date||"").localeCompare(String((S.docs[a]||{}).date||""))||nm(a,b),
+      r:(a,b)=>B[b].r.length-B[a].r.length||B[b].o.length-B[a].o.length||nm(a,b),
+      o:(a,b)=>B[b].o.length-B[a].o.length||B[b].r.length-B[a].r.length||nm(a,b)}[k]||((a,b)=>nm(a,b));
+    document.querySelectorAll("#shipth th[data-sk]").forEach(th=>{th.classList.toggle("on",th.dataset.sk===k);th.dataset.ar=th.dataset.sk===k?(d===1?(k==="s"||k==="g"?"▲":"▼"):(k==="s"||k==="g"?"▼":"▲")):"⇅";});
+    return list.slice().sort((a,b)=>d*by(a,b));}};
+TodoSort.init();
 $("#mine").onchange=()=>{try{localStorage.setItem("hvpq_mine",$("#mine").checked?"1":"");}catch(e){}paintTodo();};
 function renderAll(){compute();const ships=Object.keys(R.byShip).sort((a,b)=>GROUPS.findIndex(g=>g.ships.includes(a))-GROUPS.findIndex(g=>g.ships.includes(b))||a.localeCompare(b));
   $("#shipSel").innerHTML=ships.map(s=>`<option value="${s}">${s}　${esc(R.byShip[s].g.label)}</option>`).join("");if(!Ship.cur||!R.byShip[Ship.cur]){let pv="";try{pv=localStorage.getItem("hvpq_prep_ship")||"";}catch(e){}Ship.cur=(R.byShip[pv]&&pv)||myShips().find(s=>R.byShip[s])||ships[0]||"";}if(Ship.cur){$("#shipSel").value=Ship.cur;Ship.paint();}
