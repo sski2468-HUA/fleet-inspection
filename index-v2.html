@@ -13669,9 +13669,16 @@ function rankOptionsHtml(cur){
 function riskTag(code){try{return ShipRisk.tag(code);}catch(e){return "";}}
 function isHrs(code){try{const v=(ShipRisk.data.ships||{})[code];return !!v&&v.tmou==="HRS";}catch(e){return false;}}
 /* 2026-12-10 關鍵字搜尋涵蓋缺失的所有文字欄位（缺失內容、實際情況、直接／根本原因、改善／預防措施、船上自述、各回覆版本、追蹤…），並告訴使用者是在哪個欄位找到的 */
-const DEFKW_LBL={detail:"缺失內容",actual:"實際情況",immediateCause:"直接原因",immediateCauseReply:"直接原因（船上回覆）",rootCause:"根本原因",rootCauseReply:"根本原因（船上回覆）",corrective:"改善措施",correctiveReply:"改善措施（船上回覆）",preventive:"預防措施",preventiveReply:"預防措施（船上回覆）",opComment:"船上自述",opCommentReply:"船上自述（回覆）",ncOpinion:"評語",intAuditEvidence:"改善證據",followText:"追蹤說明",ncRoot:"原因分類",person:"責任人",rank:"職務"};
+const DEFKW_LBL={detail:"缺失內容",actual:"實際情況",immediateCause:"直接原因",immediateCauseReply:"直接原因（對外回覆版）",rootCause:"根本原因",rootCauseReply:"根本原因（對外回覆版）",corrective:"改善／矯正措施",correctiveReply:"改善／矯正措施（對外回覆版）",preventive:"預防措施",preventiveReply:"預防措施（對外回覆版）",opComment:"Initial Operator Comment",opCommentReply:"Initial Operator Comment（對外回覆版）",ncOpinion:"評語",intAuditEvidence:"改善證據",followText:"追蹤說明",ncRoot:"原因分類",person:"責任人",rank:"職務"};
 function defKwText(d){let s="";for(const k in d){const v=d[k];if(typeof v==="string"&&v&&v.length<20000&&!v.startsWith("data:"))s+=" "+v;else if(typeof v==="number"&&k!=="id")s+=" "+v;}return s;}
-function defKwHits(d,terms){const out=[];if(!terms||!terms.length)return out;for(const k in DEFKW_LBL){if(k==="detail")continue;const v=d[k];if(typeof v!=="string"||!v)continue;const lv=v.toLowerCase();const t=terms.find(t=>lv.includes(t));if(!t)continue;const i=lv.indexOf(t),a=Math.max(0,i-18);out.push({k,l:DEFKW_LBL[k],s:(a>0?"…":"")+v.slice(a,i+t.length+40).replace(/\s+/g," ")+(i+t.length+40<v.length?"…":""),t});}return out;}
+/* 2026-12-10 搜尋範圍：勾選要搜的欄位；都沒勾＝全部欄位 */
+const KWF={G:[{id:"detail",l:"缺失內容",k:["detail"]},{id:"actual",l:"實際情況",k:["actual"]},{id:"imm",l:"直接原因",k:["immediateCause","immediateCauseReply"]},{id:"root",l:"根本原因",k:["rootCause","rootCauseReply"]},{id:"corr",l:"改善／矯正措施",k:["corrective","correctiveReply"]},{id:"prev",l:"預防措施",k:["preventive","preventiveReply"]},{id:"self",l:"Initial Operator Comment",k:["opComment","opCommentReply"]},{id:"op",l:"評語",k:["ncOpinion"]},{id:"fu",l:"追蹤／改善證據",k:["followText","intAuditEvidence"]},{id:"cls",l:"分類（問題別、大類…）",k:["ncProb","ncMain","ncLeaf","ncRoot","ncFactor","ncMethod"]},{id:"ship",l:"船名",k:["ship"]},{id:"code",l:"CODE",k:["code"]},{id:"insp",l:"檢查員",k:["inspector"]},{id:"person",l:"責任人／職務",k:["person","rank"]}],
+  sel:new Set((()=>{try{return JSON.parse(localStorage.getItem("defs_kw_fields")||"[]");}catch(e){return [];}})()),
+  save(){try{localStorage.setItem("defs_kw_fields",JSON.stringify([...this.sel]));}catch(e){}},
+  keys(){const s=new Set();this.G.forEach(g=>{if(this.sel.has(g.id))g.k.forEach(k=>s.add(k));});return s;},
+  label(){return this.sel.size?this.G.filter(g=>this.sel.has(g.id)).map(g=>g.l.replace(/（.*）/,"")).join("、"):"全部欄位";},
+  text(d){let s="";this.G.forEach(g=>{if(!this.sel.has(g.id))return;g.k.forEach(k=>{const v=d[k];if(v!=null&&v!=="")s+=" "+v;});if(g.id==="ship"&&typeof shipFullLabel==="function")s+=" "+shipFullLabel(d.ship);});return s;}};
+function defKwHits(d,terms){const out=[];if(!terms||!terms.length)return out;const ks=KWF.sel.size?KWF.keys():null;for(const k in DEFKW_LBL){if(k==="detail")continue;if(ks&&!ks.has(k))continue;const v=d[k];if(typeof v!=="string"||!v)continue;const lv=v.toLowerCase();const t=terms.find(t=>lv.includes(t));if(!t)continue;const i=lv.indexOf(t),a=Math.max(0,i-18);out.push({k,l:DEFKW_LBL[k],s:(a>0?"…":"")+v.slice(a,i+t.length+40).replace(/\s+/g," ")+(i+t.length+40<v.length?"…":""),t});}return out;}
 function shipFullLabel(code){
   const s=SHIPINFO.find(x=>x.code===code);
   if(!s)return code||"";
@@ -18500,12 +18507,13 @@ const Defs={
     const opts="<option value=''>不限</option>"+yms.map(m=>`<option value="${m}">${m}</option>`).join("");
     s1.innerHTML=opts;s2.innerHTML=opts;
   },
-  clearFilters(){Object.values(this.ms).forEach(m=>m.clear());$("#f-kw").value="";$("#f-ymfrom").value="";$("#f-ymto").value="";if($("#f-hasphoto"))$("#f-hasphoto").value="";if($("#f-attn"))$("#f-attn").checked=false;if(typeof DefsGrid!=="undefined")DefsGrid.onlyMiss=false;if(typeof DefsAdvFilter!=="undefined")DefsAdvFilter.clearAll(true);this.page=1;this.render();},
+  clearFilters(){Object.values(this.ms).forEach(m=>m.clear());$("#f-kw").value="";if(typeof KWF!=="undefined"){KWF.sel.clear();KWF.save();if(window.KwfUI)KwfUI.sync();}$("#f-ymfrom").value="";$("#f-ymto").value="";if($("#f-hasphoto"))$("#f-hasphoto").value="";if($("#f-attn"))$("#f-attn").checked=false;if(typeof DefsGrid!=="undefined")DefsGrid.onlyMiss=false;if(typeof DefsAdvFilter!=="undefined")DefsAdvFilter.clearAll(true);this.page=1;this.render();},
   /* 目前篩選中：每次套用篩選（filtered）時一起更新，所以查看／列表／責任人等各分頁都會同步 */
   renderFilterSummary(){
     const items=[],re=()=>{this.page=1;this.render();};
     const kwEl=$("#f-kw"),kw=kwEl?kwEl.value.trim():"";
-    if(kw)items.push({label:"關鍵字",text:`「${kw}」`,clear:()=>{kwEl.value="";re();}});
+    if(kw)items.push({label:"關鍵字",text:`「${kw}」`+(KWF.sel.size?`（範圍：${KWF.label()}）`:""),clear:()=>{kwEl.value="";re();}});
+    else if(KWF.sel.size)items.push({label:"搜尋範圍",text:KWF.label(),clear:()=>{KWF.sel.clear();KWF.save();if(window.KwfUI)KwfUI.sync();re();}});
     const f=$("#f-ymfrom"),t=$("#f-ymto"),fv=f?f.value:"",tv=t?t.value:"";
     if(fv||tv)items.push({label:"區間年月",text:`${fv||"不限"} ～ ${tv||"不限"}`,clear:()=>{if(f)f.value="";if(t)t.value="";re();}});
     items.push(...FilterSummary.fromMs(this.ms,re));
@@ -18560,7 +18568,7 @@ const Defs={
         // ⚠ d.ship 存的是船舶代碼（如 B108），不是畫面上顯示的「中文＋英文」船名，
         // 單搜代碼使用者打真正看到的船名（例如「FPMC S AMBER」）會完全搜不到——
         // 這裡額外把 shipFullLabel(d.ship) 併進去，代碼、中文、英文都能搜到。
-        const hay=`${d.ship} ${shipFullLabel(d.ship)} ${d.itype} ${icatOf(d.itype)} ${d.date} ${d.place} ${d.inspector} ${d.oilco} ${d.code} ${d.psc||""} ${d.rank||""} ${d.person||""} ${d.ncProb||""} ${d.ncMain||""} ${d.ncLeaf||""} ${d.ncFactor||""} ${d.ncMethod||""} ${d.detail} ${d.actual} ${d.preventive} ${d.ncOpinion||""} ${defKwText(d)}`.toLowerCase();
+        const hay=(KWF.sel.size?KWF.text(d):`${d.ship} ${shipFullLabel(d.ship)} ${d.itype} ${icatOf(d.itype)} ${d.date} ${d.place} ${d.inspector} ${d.oilco} ${d.code} ${d.psc||""} ${d.rank||""} ${d.person||""} ${d.ncProb||""} ${d.ncMain||""} ${d.ncLeaf||""} ${d.ncFactor||""} ${d.ncMethod||""} ${d.detail} ${d.actual} ${d.preventive} ${d.ncOpinion||""} ${defKwText(d)}`).toLowerCase();
         if(!terms.every(t=>hay.includes(t)))return false;
       }
       if(typeof DefsAdvFilter!=="undefined"&&!DefsAdvFilter.pass(d))return false;
@@ -45606,7 +45614,7 @@ f();setInterval(f,3000);})();</script>
     [["#tab-ov",["#tab-ov .df-fgroups","#ov-months"]],["#tab-defs",["#tab-defs .df-fgroups"]]].forEach(([s,extra])=>{
       const sec=$(s);if(!sec||sec.dataset.mf)return;sec.dataset.mf=1;sec.classList.add("mf-sec");
       const tb=sec.querySelector(".toolbar");if(!tb)return;
-      [...tb.children].forEach(x=>{if(!x.classList.contains("kw"))x.classList.add("mf-hide");});
+      [...tb.children].forEach(x=>{if(!x.classList.contains("kw")&&!x.classList.contains("kwgrp"))x.classList.add("mf-hide");});
       extra.forEach(q=>document.querySelectorAll(q).forEach(x=>x.classList.add("mf-hide")));
       const b=document.createElement("button");b.type="button";b.className="mf-btn";b.textContent="🔍 篩選";
       b.onclick=()=>{const o=sec.classList.toggle("mf-open");b.textContent=o?"✕ 收起篩選":"🔍 篩選";};
@@ -45779,6 +45787,16 @@ f();setInterval(f,3000);})();</script>
   .ea-row{display:flex;gap:8px;align-items:center;flex-wrap:wrap;background:#fff;border:1px solid var(--line);border-radius:8px;padding:7px 10px;margin-bottom:8px}
   .ea-row .msel button,.ea-row select,.ea-row .ea-dd{border:1.5px solid #b9c6d2!important;border-radius:8px!important;background:#fff;padding:6px 10px!important;font-size:13px!important;min-height:0}
   .ea-row .msel button:hover,.ea-row .ea-dd:hover{border-color:#2f6690!important;background:#f3f8fe}
+  .kwf-b{font:inherit;font-size:13px;border:1.5px solid #b9c6d2;border-radius:8px;background:#fff;padding:6px 10px;cursor:pointer;color:#33424f;white-space:nowrap;max-width:100%;overflow:hidden;text-overflow:ellipsis}.kwf-b b{color:#1a4c75}.kwf-b.on{border-color:#d97a2b;background:#fff6ec}.kwf-b.on b{color:#a9561a}
+  #tab-defs .dfx-tabs #df-tab-proj-btn{display:none!important}
+  .kwf{position:relative;display:inline-flex}
+  .kwgrp{display:inline-flex;align-items:stretch;min-width:0}.kwgrp>input{border-top-right-radius:0!important;border-bottom-right-radius:0!important;margin:0!important}.kwgrp .kwf-b{height:100%;border-top-left-radius:0!important;border-bottom-left-radius:0!important;border-left-width:0!important;margin:0!important}
+  .toolbar .kwgrp{display:flex;width:100%;flex:1 1 100%}.toolbar .kwgrp>input{flex:1;min-width:0;width:auto!important}.toolbar .kwgrp .kwf-b{max-width:52%}.ea-row .kwf-b b{color:#1a4c75}.ea-row .kwf-b.on{border-color:#d97a2b!important;background:#fff6ec}.ea-row .kwf-b.on b{color:#a9561a}
+  .kwf-p{position:absolute;left:0;top:calc(100% + 6px);z-index:60;width:340px;background:#fff;border:1px solid #cfd8e0;border-radius:10px;box-shadow:0 10px 28px rgba(18,50,79,.2);padding:10px 12px}
+  .kwf-h{font-weight:800;color:#1a4c75;font-size:13.5px;margin-bottom:6px}.kwf-h small{display:block;font-weight:400;color:#6b7c88;font-size:12px}
+  .kwf-l{display:grid;grid-template-columns:1fr 1fr;gap:2px 10px}.kwf-l label{display:flex;align-items:center;gap:6px;font-size:13px;padding:5px 2px;cursor:pointer;border-radius:6px}.kwf-l label:hover{background:#f3f8fe}.kwf-l input{width:16px;height:16px;accent-color:#1a4c75}
+  .kwf-f{display:flex;justify-content:space-between;gap:8px;margin-top:8px;border-top:1px solid #eef1f4;padding-top:8px}.kwf-f button{font:inherit;font-size:12.5px;border-radius:7px;padding:5px 12px;border:1px solid #cfd8e0;background:#fff;color:#1a4c75;cursor:pointer}.kwf-f .kwf-ok{background:#1a4c75;color:#fff;border-color:#1a4c75;font-weight:700}
+  @media(max-width:600px){.kwf{position:static}.kwf-p{position:fixed;z-index:950;left:10px;right:10px;top:auto;bottom:calc(72px + env(safe-area-inset-bottom));max-height:calc(100vh - 150px)!important;box-shadow:0 -6px 30px rgba(18,50,79,.3);width:auto;max-height:75vh;overflow:auto}.kwf-l label{padding:8px 2px;font-size:14px}}
   .ea-row .ea-kw{border:1.5px solid #b9c6d2;border-radius:8px;padding:6px 10px;font-size:13px;width:220px;font-family:inherit}
   .ea-row .ea-grp{display:inline-flex;align-items:center;gap:4px;font-size:12.5px;color:#6b7c88}
   .ea-row .ea-grp select{padding:5px 6px!important}
@@ -45851,9 +45869,20 @@ f();setInterval(f,3000);})();</script>
     const kp=document.createElement("div");kp.className="dfx-kpis";tb.parentNode.insertBefore(kp,tb);
     // 篩選條件列
     const row=document.createElement("div");row.className="ea-row";
-    row.innerHTML=`<span class="ea-lbl">🔍 篩選條件：</span><input class="ea-kw" placeholder="打字搜尋（船名、CODE、缺失、原因、改善措施、自述…全部欄位）"><span class="ea-grp" data-g="ym">期間</span>`;
+    row.innerHTML=`<span class="ea-lbl">🔍 篩選條件：</span><input class="ea-kw" placeholder="打字搜尋（船名、CODE、缺失、原因、措施、Operator Comment…全部欄位）"><span class="ea-grp" data-g="ym">期間</span>`;
     tb.parentNode.insertBefore(row,tb);
     const kw=row.querySelector(".ea-kw"),fkw=$("#f-kw");if(fkw){kw.value=fkw.value;kw.oninput=()=>{fkw.value=kw.value;fkw.dispatchEvent(new Event("input",{bubbles:true}));};}
+    /* 2026-12-10 搜尋範圍（勾選欄位） */
+    if(typeof KWF!=="undefined"){const syncs=[];const mkKwf=anchor=>{if(!anchor)return;const w=document.createElement("span");w.className="kwf";w.innerHTML=`<button type="button" class="ea-dd kwf-b" aria-haspopup="true" aria-expanded="false"></button><div class="kwf-p" hidden><div class="kwf-h">只在勾選的欄位裡搜尋<small>都不勾＝全部欄位</small></div><div class="kwf-l">${KWF.G.map(g=>`<label><input type="checkbox" value="${g.id}"> ${g.l}</label>`).join("")}</div><div class="kwf-f"><button type="button" class="kwf-all">全部欄位（清除勾選）</button><button type="button" class="kwf-ok">完成</button></div></div>`;const grp=document.createElement("span");grp.className="kwgrp";anchor.before(grp);grp.appendChild(anchor);grp.appendChild(w);
+      const b=w.querySelector(".kwf-b"),p=w.querySelector(".kwf-p"),cks=[...p.querySelectorAll("input")];
+      const sync=()=>{b.innerHTML=`搜尋範圍：<b>${esc(KWF.label())}</b> ▾`;b.classList.toggle("on",KWF.sel.size>0);cks.forEach(c=>c.checked=KWF.sel.has(c.value));};
+      const apply=()=>{KWF.save();syncs.forEach(s=>s());Defs.page=1;Defs.render();};
+      const close=()=>{p.hidden=true;b.setAttribute("aria-expanded","false");};syncs.push(sync);
+      b.onclick=e=>{e.stopPropagation();p.hidden=!p.hidden;b.setAttribute("aria-expanded",String(!p.hidden));};
+      cks.forEach(c=>c.onchange=()=>{c.checked?KWF.sel.add(c.value):KWF.sel.delete(c.value);apply();});
+      p.querySelector(".kwf-all").onclick=()=>{KWF.sel.clear();apply();};p.querySelector(".kwf-ok").onclick=close;
+      p.addEventListener("click",e=>e.stopPropagation());document.addEventListener("click",close);document.addEventListener("keydown",e=>{if(e.key==="Escape")close();});
+      sync();};mkKwf(kw);mkKwf(fkw);window.KwfUI={sync:()=>syncs.forEach(s=>s())};}
     const ymg=row.querySelector('[data-g="ym"]');["f-ymfrom","f-ymto"].forEach((id,i)=>{const s=document.getElementById(id);if(s){if(i)ymg.append("～");ymg.appendChild(s);}});
     ["ms-f-ship","ms-f-itype","ms-f-risk"].forEach(id=>{const e=document.getElementById(id);if(e)row.appendChild(e);});
     const ck=document.createElement("label");ck.className="ea-ck";ck.innerHTML=`<input type="checkbox"> 只看須關注`;row.appendChild(ck);
@@ -45889,9 +45918,9 @@ f();setInterval(f,3000);})();</script>
       T.forEach(([k,l,e])=>{const b=document.createElement("button");b.className="btn sm df-tabbtn dfx-t";b.dataset.p=k;b.innerHTML=`${l}<small>${e}</small>`;b.onclick=()=>DefsX.go(k);frag.appendChild(b);});
       const sp=document.createElement("span");sp.className="dfx-sep";frag.appendChild(sp);
       tbar.insertBefore(frag,tbar.firstChild);
-      const m=document.createElement("span");m.className="dfx-more";m.innerHTML=`<button class="btn sm" type="button">⋯ 其他檢視</button><div class="dd"></div>`;tbar.appendChild(m);
-      const dd=m.querySelector(".dd");[["view","👁 查看模式（卡片）"],["listcompact","📑 列表模式2"],["list3","🚦 列表模式3（燈號）"],["edit","🗂 編輯模式"]].forEach(([k,l])=>{const b=document.createElement("button");b.textContent=l;b.dataset.k=k;b.onclick=()=>{m.classList.remove("open");DefsX.leave();Defs.setSubTab(k);};dd.appendChild(b);});
-      m.firstElementChild.onclick=e=>{e.stopPropagation();dd.querySelectorAll("button").forEach(b=>{const o=old[b.dataset.k];b.style.display=(b.dataset.k==="edit"&&o&&o.style.display==="none"&&!(Defs.canUseEditMode&&Defs.canUseEditMode()))?"none":"";});m.classList.toggle("open");};
+      const m=document.createElement("span");m.className="dfx-more";m.innerHTML=`<button class="btn sm" type="button">⋯ 其他</button><div class="dd"></div>`;tbar.appendChild(m);
+      const dd=m.querySelector(".dd");[["proj","📊 專案分析"],["view","👁 查看模式（卡片）"],["listcompact","📑 列表模式2"],["list3","🚦 列表模式3（燈號）"],["edit","🗂 編輯模式"]].forEach(([k,l])=>{const b=document.createElement("button");b.textContent=l;b.dataset.k=k;b.onclick=()=>{m.classList.remove("open");DefsX.leave();Defs.setSubTab(k);};dd.appendChild(b);});
+      m.firstElementChild.onclick=e=>{e.stopPropagation();dd.querySelectorAll("button").forEach(b=>{const o=old[b.dataset.k];b.style.display=(b.dataset.k==="edit"&&o&&o.style.display==="none"&&!(Defs.canUseEditMode&&Defs.canUseEditMode()))||(b.dataset.k==="proj"&&!(typeof DefsProj!=="undefined"&&DefsProj.canUse&&DefsProj.canUse()))?"none":"";});m.classList.toggle("open");};
       document.addEventListener("click",e=>{if(!e.target.closest(".dfx-more"))m.classList.remove("open");});
     }
     // ③ 對外回覆的容器
@@ -46050,7 +46079,7 @@ f();setInterval(f,3000);})();</script>
   const H=(z,e)=>`<th>${z}<small>${e}</small></th>`;
   const COLS={
     x1:[["船名","Vessel",d=>`<td class="cl-ship"><b>${esc(shipFullLabel(d.ship))}</b></td>`],["檢查日期","Date",d=>`<td class="cl-mono">${esc(normDateSlash(d.date)||"")}</td>`],["來源","Source",d=>`<td><span class="cl-src">${esc(d.itype||"")}</span></td>`],
-      ["檢查員","Inspector",d=>`<td style="white-space:nowrap">${esc(d.inspector||"")}</td>`],["CODE","Ref.",d=>`<td class="cl-mono">${esc(d.code||"")}</td>`],["缺失內容","Finding",d=>{let hint="";try{const kw=(($("#f-kw")||{}).value||"").trim().toLowerCase();if(kw){const terms=kw.split(/\s+/),dl=String(d.detail||"").toLowerCase();if(!terms.every(t=>dl.includes(t))){const h=defKwHits(d,terms).slice(0,2);if(h.length)hint=h.map(x=>`<div class="cl-kwhit"><b>🔎 ${esc(x.l)}</b>${esc(x.s)}</div>`).join("");}}}catch(e){}return `<td><div class="cl-det">${esc(d.detail||"")}</div>${hint}</td>`;}],
+      ["檢查員","Inspector",d=>`<td style="white-space:nowrap">${esc(d.inspector||"")}</td>`],["CODE","Ref.",d=>`<td class="cl-mono">${esc(d.code||"")}</td>`],["缺失內容","Finding",d=>{let hint="";try{const kw=(($("#f-kw")||{}).value||"").trim().toLowerCase();if(kw){const terms=kw.split(/\s+/),dl=String(d.detail||"").toLowerCase();if(!((!KWF.sel.size||KWF.sel.has("detail"))&&terms.every(t=>dl.includes(t)))){const h=defKwHits(d,terms).slice(0,2);if(h.length)hint=h.map(x=>`<div class="cl-kwhit"><b>🔎 ${esc(x.l)}</b>${esc(x.s)}</div>`).join("");}}}catch(e){}return `<td><div class="cl-det">${esc(d.detail||"")}</div>${hint}</td>`;}],
       ["風險","Risk",d=>{const r=RK[String(d.risk)];return `<td>${r?`<span class="cl-rk ${r[1]}"><i></i>${r[0]}</span>`:""}</td>`;}],["須關注","Focus",d=>`<td>${d.ncFocus==="是"?'<span class="cl-fc">⚑ 須關注</span>':""}</td>`]],
     x2:null};
   COLS.x2=[COLS.x1[0],COLS.x1[1],COLS.x1[2],COLS.x1[4],COLS.x1[5],["問題別","Type",d=>`<td>${tags(d.ncProb)}</td>`],["大類","Category",d=>`<td>${tags(d.ncMain)}</td>`],["具體名稱","Item",d=>`<td>${tags(d.ncLeaf)}</td>`],["根因","Root Cause",d=>`<td>${tags(d.ncRoot)}</td>`],COLS.x1[6],COLS.x1[7]];
@@ -46651,7 +46680,7 @@ body.tn .msel .panel .chip.op:hover{background:#eef3f8}
       const ymg=row.querySelector('[data-g="ym"]'),kw=row.querySelector(".ea-kw");
       const w=document.createElement("span");w.className="cpk";w.dataset.k=k;
       w.innerHTML=`<button type="button" class="cpk-b">📅 全部期間 ▾</button><div class="cpk-pop"></div>`;
-      if(kw)kw.after(w);else if(ymg)ymg.before(w);else row.appendChild(w);
+      if(kw)(kw.closest(".kwgrp")||kw).after(w);else if(ymg)ymg.before(w);else row.appendChild(w);
       w.querySelector(".cpk-b").onclick=e=>{e.stopPropagation();const p=w.querySelector(".cpk-pop");const open=p.classList.contains("show");this.close();if(!open){p.classList.add("show");this.st[k].pick=null;this.paint(k);this.place(w);}};
       w.querySelector(".cpk-pop").addEventListener("click",e=>{e.stopPropagation();this.click(k,e);});
       this.paint(k);
@@ -49840,7 +49869,7 @@ html[data-fz] .ncref-side{max-height:calc((100vh - 40px) / var(--fz))}
   "清除全部":"Clear all","區間年月":"Year-month range","基本資訊":"Basic info","船型":"Vessel type","檢查類型":"Inspection type","檢查地點":"Port","檢查員":"Inspector","油公司/單位":"Oil major / org",
   "其他":"Other","扣船":"Detention","點年份＝整年全選/取消；按 ▾ 展開挑選個別月份（可複選）":"Click a year to select / clear it; ▾ to pick months (multi-select)",
   "快選年份":"Quick year","快選月份":"Quick month","展開/收合月份":"Expand / collapse months","打字搜尋（船名、地點、檢查員）":"Search (vessel, port, inspector)",
-  "關鍵字（船名/地點/檢查員/單位）":"Keyword (vessel / port / inspector / org)","打字搜尋（船名、CODE、缺失、原因、改善措施、自述…全部欄位）":"Search all fields (vessel, CODE, finding, cause, action…)",
+  "關鍵字（船名/地點/檢查員/單位）":"Keyword (vessel / port / inspector / org)","打字搜尋（船名、CODE、缺失、原因、措施、Operator Comment…全部欄位）":"Search all fields (vessel, CODE, finding, cause, action…)",
   "關鍵字（船名/檢查來源/地點/檢查員/責任人/缺失內容等全欄位）多詞以空格分隔":"Keyword in all fields (vessel, source, port, inspector, person, finding…); separate words with spaces",
   "高風險":"High risk","須關注":"Focus","近 3 個月":"Last 3 months","船名":"Vessel","風險":"Risk","只看須關注":"Focus only","更多條件：問題別、大類、責任人、督導…":"More: type, category, person, superintendent…",
   "年月":"Year-month","清除篩選":"Clear filters","內稽類別":"Audit category","督導":"Superintendent","分類":"Classification","問題別":"Type","大類":"Category","具體名稱":"Item","根因":"Root cause",
@@ -51705,8 +51734,9 @@ body.air-max .asp-bar .amx{background:var(--orange,#d97a2b);border-color:var(--o
     let b=tb.querySelector('[data-p="xia"]');
     if(!b){b=document.createElement("button");b.className="btn sm df-tabbtn dfx-t";b.dataset.p="xia";b.innerHTML=`④ 改善單<small>IMPROVEMENT NOTICE</small>`;b.onclick=()=>DefsX.go("xia");xic.after(b);}
     const x3=tb.querySelector('.dfx-t[data-p="x3"]'),x4=tb.querySelector('.dfx-t[data-p="x4"]');
-    if(x4){b.after(x4);x4.innerHTML=x4.innerHTML.replace(/[④⑤]\s*自訂列表/,"⑤ 自訂列表");}
-    if(x3){(x4||b).after(x3);x3.innerHTML=x3.innerHTML.replace(/[③④⑤⑥]\s*對外回覆/,"⑥ 對外回覆");}
+    /* 2026-12-10 對外回覆放在自訂列表前面 */
+    if(x3){b.after(x3);x3.innerHTML=x3.innerHTML.replace(/[③④⑤⑥]\s*對外回覆/,"⑤ 對外回覆");}
+    if(x4){(x3||b).after(x4);x4.innerHTML=x4.innerHTML.replace(/[④⑤⑥]\s*自訂列表/,"⑥ 自訂列表");}
     if(DefsX.cur==="xia")b.classList.add("active");return true;}
   let tries=0;(function wait(){if(addTab()||tries++>60)return;setTimeout(wait,500);})();
 
