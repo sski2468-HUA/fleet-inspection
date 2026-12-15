@@ -32700,6 +32700,13 @@ const AirQueue={
      ① 同一筆正在匯入中就不再開始第二次；② 本機已有從這張匯入的填單就不再建；
      ③ 匯入前回抓雲端這張的狀態，別台電腦已經匯入過也擋下。回傳已存在的填單（或 true）＝不要匯入。 */
   _impBusy:new Set(),
+  /* 12/15：BK #153 匯入成功但雲端狀態沒改成「已匯入」（PATCH 失敗只寫 console），之後每次按匯入只在本機擋重複、雲端仍是待審核，一直跳出來。
+     改成：標記失敗再試 3 次、仍失敗跳提示；本機已有這張的填單時順便補標記。 */
+  async markImported(qid,note){
+    const by=(function(){try{return localStorage.getItem("vsm_user_v1")||"";}catch(e){return "";}})();
+    for(let i=0;i<3;i++){try{await Cloud.api(`${this.TABLE}?id=eq.${qid}`,{method:"PATCH",headers:Object.assign(Cloud.hdr(),{"Prefer":"return=minimal"}),body:JSON.stringify({status:"imported",imported_at:new Date().toISOString(),imported_by:note?by+"（"+note+"）":by})});return true;}catch(e){console.warn("AirQueue mark imported retry",e);await new Promise(r=>setTimeout(r,800*(i+1)));}}
+    toast("⚠ 已匯入，但雲端佇列狀態沒改成「已匯入」（網路問題）。請稍後再按一次「匯入」，系統會自動補標記，不會重複匯入",true);return false;
+  },
   async dupImported(ids){
     const S=new Set(ids.map(String));
     const hit=(App.air||[]).find(a=>S.has(String(a.importedFromQueueId))||(a.mergedQueueIds||[]).some(x=>S.has(String(x))));
@@ -32722,7 +32729,7 @@ const AirQueue={
     const r=this.rows.find(x=>x.id===id);if(!r)return;
     const b=(r.payload||{}).basic||{};
     if(!b.ship||!b.date){toast("⚠ 這筆資料缺少船名或日期，無法匯入");return;}
-    const dup=await this.dupImported([r.id]);if(dup){this.dupSkip([r.id],dup);return;}
+    const dup=await this.dupImported([r.id]);if(dup){if(dup.id!=null)await this.markImported(r.id,"補標記，已在填單紀錄 #"+dup.id);this.dupSkip([r.id],dup);return;}
     if(!this.rows.some(x=>x.id===id))return;
     const rec=this.buildAirRecFromQueueRow(r);
     App.air.push(rec);
@@ -32732,7 +32739,7 @@ const AirQueue={
     try{
       await Cloud.api(`${this.TABLE}?id=eq.${r.id}`,{method:"PATCH",headers:Object.assign(Cloud.hdr(),{"Prefer":"return=minimal"}),
         body:JSON.stringify({status:"imported",imported_at:new Date().toISOString(),imported_by:(function(){try{return localStorage.getItem("vsm_user_v1")||"";}catch(e){return "";}})()})});
-    }catch(e){console.warn("AirQueue mark imported failed",e);}
+    }catch(e){console.warn("AirQueue mark imported failed",e);await this.markImported(r.id);}
     toast("✓ 已匯入為線上填單記錄 #"+rec.id);
     this.rows=this.rows.filter(x=>x.id!==r.id);this.updateBadge();this.render();
   },
@@ -49188,6 +49195,8 @@ body.ic4-drag,body.ic4-drag *{cursor:cell!important}
   let busy=0;
   function apply(k,obj,want,rerender){
     const m=mode(k),per=m==="auto"?want:+m;
+    /* 12/15 修：自動模式每次換頁都依該頁列高重算筆數，頁碼被換算，上下頁沒反應或亂跳；同一視窗大小只算一次 */
+    if(m==="auto"){const lk=innerWidth+"x"+innerHeight+"|"+(obj===DefsX?DefsX.cur:"");if(obj._autoLock===lk)return;obj._autoLock=lk;}
     if(!per||per===obj.PER)return;
     const first=(obj.page-1)*obj.PER;obj.PER=per;obj.page=Math.floor(first/per)+1;
     if(busy<2){busy++;rerender();setTimeout(()=>busy=0,0);}
@@ -49240,7 +49249,7 @@ body.ic4-drag,body.ic4-drag *{cursor:cell!important}
   setInterval(()=>{try{const kk=innerWidth+"x"+innerHeight;Object.keys(G).forEach(k=>{const o=G[k],c=document.querySelector(o.box);if(c&&c.offsetParent&&c.querySelector("table")&&o.fitK!==kk){o.fitK=kk;o.re();}});}catch(e){}},700);
   /* 換每頁筆數 */
   document.addEventListener("change",e=>{const s=e.target.closest&&e.target.closest("select[data-fpk]");if(!s)return;
-    const k=s.dataset.fpk;pref[k]=s.value;save();
+    const k=s.dataset.fpk;pref[k]=s.value;save();{const o0=k==="ov"?Ov:k==="defs"?DefsX:G[k];if(o0)o0._autoLock=null;}
     if(s.value!=="auto"){const o=k==="ov"?Ov:k==="defs"?DefsX:G[k];const first=(o.page-1)*o.PER;o.PER=+s.value;o.page=Math.floor(first/o.PER)+1;}
     if(k==="ov")Ov.render();else if(k==="defs")reDefs();else G[k].re();});
   /* 分頁剛切過來（之前隱藏時沒量到）→ 補算一次 */
