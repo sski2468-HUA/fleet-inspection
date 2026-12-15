@@ -383,7 +383,7 @@ nav#nv .nv-man{margin-bottom:4px}
 <script src="hvpq-guide.js?v=20261204b"></script>
 <script src="hvpq-editor.js?v=20261208a"></script>
 <script src="hvpq6-fields.js?v=20261203"></script><script src="hvpq-date.js?v=20261209a"></script>
-<script src="hvpq-cmp.js?v=20261209g"></script>
+<script src="hvpq-cmp.js?v=20261215a"></script>
 <script src="hvpq-live.js?v=20261208p"></script>
 <script src="hvpq-memo.js?v=20261204c"></script>
 <script>
@@ -625,6 +625,8 @@ const Mx={gid:"VLCC",me:"",
   paint(){/* 2026-12-04 比對的船組：VLCC、油化（F27～F36 合併）、國輪、（MR、LR 有資料才出現），最後「全船隊（自訂）」再用「比較的船」勾要比哪幾艘 */const OC=GROUPS.filter(g=>g.id==="OCA"||g.id==="OCB").flatMap(g=>g.ships);const XG=GROUPS.filter(g=>g.id!=="OCA"&&g.id!=="OCB");XG.splice(1,0,{id:"OCALL",label:"油化（F27～F36）",ships:OC});XG.push({id:"ALL",label:"全船隊（自訂）",ships:GROUPS.flatMap(g=>g.ships)});if(this.gid==="OCA"||this.gid==="OCB")this.gid="OCALL";
     Cmp.mount($("#cmpRoot"),{groups:XG.filter(g=>g.ships.some(s=>S.docs[s])),gid:this.gid,docs:S.docs,me:this.me||"",meLabel:"（確認事項）",chg:S.chg,src:"co",ret:retOf,top:document.documentElement.classList.contains("emb")?48:50,skip:SKIPQ,fmtD,
     hint:"點格子可以標註「建議船上改成」，船上平台會看到",
+    /* 2026-12-15 「2 與上一版比對」直接顯示新版 PDF 修改清單（含對照船上送出），各船用分頁切換 */
+    verView:(el,C)=>PdfChg.inline(el,C.allShips().filter(s=>S.docs[s]&&S.docs[s].prev&&S.docs[s].prev.vals&&S.docs[s].prev.date!==S.docs[s].date),C.o.me),
     markNote:`✏ <b>這頁的標註只是記下「要改成什麼」，不會改到 HVPQ 本身。</b>標註會出現在船上平台當提醒；HVPQ 要由船上在 <b>OCIMF 編輯器</b>修改後回傳公司（線上編輯器送出，或桌機版 .ocimf 用 E-mail 寄回），公司上傳 OCIMF、更新 PDF 後這裡才會變。`,
     canMark:s=>Auth.canReview(),cited:k=>citedOf(k),
     /* 2026-12-08 送出中（還沒在 OCIMF PDF 生效）的修改，所有船都看得到 */
@@ -833,11 +835,20 @@ const PdfChg={f:{},ss:[],cur:"",
     return out.sort((a,b)=>a.k.localeCompare(b.k,"en",{numeric:true}));},
   async open(ss,title){ss=[].concat(ss).filter(s=>S.docs[s]);if(!ss.length){toast("這艘船還沒有上傳 PDF");return;}
     busy(true,"讀取修改清單中…");try{await Tbl.load(ss);}catch(e){}try{await HL.load(ss);}catch(e){}busy(false);
-    this.ss=ss;this.cur=ss[0];this.title=title||"";$("#side").style.setProperty("--sw","min(1040px,88vw)");this.paint();},
-  paint(){const ss=this.ss,cur=this.cur;
-    const tabs=ss.length>1?`<div class="pc-tabs">${ss.map(s=>{const n=this.rows(s).filter(x=>x.r==="ng").length;return `<button type="button" class="${s===cur?"on":""}" onclick="PdfChg.cur='${s}';PdfChg.paint()">${s}${n?` <span class="pc-bad">${n}</span>`:""}</button>`;}).join("")}</div>`:"";
-    Side.open(this.title||`📋 ${cur} 這一版改了什麼`,tabs+this.html(cur));},
-  flt(s,k){this.f[s]=k;const y=$("#sideB").scrollTop;this.paint();$("#sideB").scrollTop=y;},
+    this.host=null;this.ss=ss;this.cur=ss[0];this.title=title||"";$("#side").style.setProperty("--sw","min(1040px,88vw)");this.paint();},
+  /* 2026-12-15 比對頁「2 與上一版比對」：清單直接畫在比對頁裡（host），不開右邊視窗 */
+  host:null,_ld:{},
+  inline(el,ss,me){this.host=el;ss=ss.slice();if(me&&ss.includes(me))ss=[me].concat(ss.filter(s=>s!==me));
+    if(!ss.length){el.innerHTML='<div class="hint" style="padding:14px">這個船型還沒有上一版 PDF 可以比（公司上傳第二份 PDF 之後才有）。</div>';return;}
+    if(this.ss.join()!==ss.join()||!ss.includes(this.cur))this.cur=ss[0];this.ss=ss;
+    const need=ss.filter(s=>!this._ld[s]);if(need.length){need.forEach(s=>this._ld[s]=1);el.innerHTML='<div class="hint" style="padding:14px">讀取修改清單中…</div>';
+      Promise.all([Tbl.load(need).catch(()=>{}),HL.load(need).catch(()=>{})]).then(()=>{if(this.host===el&&document.body.contains(el))this.paint();});return;}
+    this.paint();},
+  paint(){const ss=this.ss,cur=this.cur,inl=this.host&&document.body.contains(this.host);
+    const tabs=ss.length>1?`<div class="pc-tabs">${ss.map(s=>{const L=this.rows(s),n=L.filter(x=>x.r==="ng").length;return `<button type="button" class="${s===cur?"on":""}" onclick="PdfChg.cur='${s}';PdfChg.paint()">${s}${inl?` <small style="font-weight:400">${L.length} 題</small>`:""}${n?` <span class="pc-bad">${n}</span>`:""}</button>`;}).join("")}</div>`:"";
+    if(inl){this.host.innerHTML=`<div style="padding:4px 2px">${tabs}${this.html(cur)}</div>`;return;}
+    this.host=null;Side.open(this.title||`📋 ${cur} 這一版改了什麼`,tabs+this.html(cur));},
+  flt(s,k){this.f[s]=k;const inl=this.host&&document.body.contains(this.host),y=inl?window.scrollY:$("#sideB").scrollTop;this.paint();if(inl)window.scrollTo(0,y);else $("#sideB").scrollTop=y;},
   html(s){const d=S.docs[s],e=esc,L=this.rows(s),f=this.f[s]||"all",n=k=>L.filter(x=>x.r===k).length,subs=this.sent(s,d).L,pv=d.prev&&d.prev.vals;
     const head=`<div class="pc-up">📄 <b>${e(s)}</b>　這一版 OCIMF ${e(fmtD(d.date))}${pv?`　vs　上一版 ${e(fmtD(d.prev.date))}`:"（沒有上一版可比）"}<br>對照船上送出：${subs.length?subs.map(x=>e(HL.VL(s,x))+`（${e(x.rank||"")} ${e(x.name||"")}${x.st==="done"?"・✓ 已生效":""}）`).join("、"):"這段期間船上沒有送出修改"}</div>`;
     const C=[["all","全部",L.length,"#1a4c75"],["ok","✓ 跟船上送的一樣",n("ok"),"#2e7d4f"],["ng","✗ 船上送了沒改到",n("ng"),"#b23b3b"],["nw","⚠ 船上沒送，但這版變了",n("nw"),"#d9a51c"]];
