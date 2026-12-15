@@ -6010,6 +6010,15 @@ https://github.com/nodeca/pako/blob/main/LICENSE
         </h3>
         <p class="hint" style="margin:4px 0 8px">記錄誰在何時新增／編輯／刪除／匯入了什麼（檢查紀錄、缺失、自檢任務、查核判定、結案）。維護者可在此查看<b>所有操作者</b>的操作紀錄。</p>
         <div id="au-body" style="display:none">
+          <!-- 2026-12-15 篩選：操作者／動作／日期／隱藏載入瀏覽；全公司模式下改條件會直接向雲端重查（不受最近 1000 筆限制） -->
+          <div class="au-flt" style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-bottom:8px">
+            <input id="au-f-u" list="au-f-ulist" placeholder="👤 操作者（姓名或船名）" style="flex:1 1 170px;max-width:240px" oninput="Audit.setF()"><datalist id="au-f-ulist"></datalist>
+            <select id="au-f-a" style="flex:1 1 120px;max-width:170px" onchange="Audit.setF()"><option value="">全部動作</option></select>
+            <span style="display:inline-flex;gap:4px;align-items:center;flex:1 1 260px;max-width:300px"><input type="date" id="au-f-from" style="flex:1;min-width:0" onchange="Audit.setF()" title="起"><span class="hint">～</span><input type="date" id="au-f-to" style="flex:1;min-width:0" onchange="Audit.setF()" title="迄"></span>
+            <label class="hint" style="white-space:nowrap;display:inline-flex;gap:4px;align-items:center"><input type="checkbox" id="au-f-hide" onchange="Audit.setF()"> 隱藏載入／瀏覽</label>
+            <button class="btn sm dark" onclick="Audit.pullCloud()">☁ 依條件查全公司</button>
+            <button class="btn sm" onclick="Audit.clearF()">清除條件</button>
+          </div>
           <div class="tblwrap" style="max-height:380px">
             <table class="tbl"><thead><tr>
               <th style="width:130px">時間</th><th style="width:90px">操作者</th><th style="width:70px">動作</th><th style="width:100px">對象</th><th>內容</th>
@@ -39780,14 +39789,31 @@ const Audit={
   },
   render(){
     const tb=$("#au-tbody");if(!tb)return;
-    tb.innerHTML=this.rowsHtml(this.list.slice(0,300));
-    if($("#au-stat"))$("#au-stat").textContent=`本機 ${this.list.length} 筆（顯示最近300）`;
+    this.opts();const L=this.filtered(this.list);
+    tb.innerHTML=this.rowsHtml(L.slice(0,300));
+    const st=$("#au-stat");if(st){const src=this.mode==="cloud"?`☁ 全公司${this.cloudNote||"最近"} ${this.list.length} 筆${this.list.length>=1000?"（已到上限 1000 筆，請縮小條件）":""}`:`本機 ${this.list.length} 筆`;
+      st.textContent=this.any()?`${src}，符合條件 ${L.length} 筆${L.length>300?"（顯示前 300）":""}`:`${src}${L.length>300?"（顯示最近 300）":""}`;}
   },
+  /* 2026-12-15 篩選：操作者（部分文字即可）、動作、日期起訖、隱藏載入／瀏覽 */
+  HIDE:["載入","瀏覽","開啟"],
+  F(){const v=id=>{const el=$(id);return el?String(el.value||"").trim():"";};return {u:v("#au-f-u"),a:v("#au-f-a"),from:v("#au-f-from"),to:v("#au-f-to"),hide:!!($("#au-f-hide")&&$("#au-f-hide").checked)};},
+  any(){const f=this.F();return !!(f.u||f.a||f.from||f.to||f.hide);},
+  t0(d){return d?new Date(d+"T00:00:00").getTime():0;},t1(d){return d?new Date(d+"T23:59:59.999").getTime():0;},
+  filtered(L){const f=this.F(),u=f.u.toLowerCase(),a=this.t0(f.from),b=this.t1(f.to);
+    return (L||[]).filter(e=>(!u||String(e.usr||"").toLowerCase().includes(u))&&(!f.a||e.action===f.a)&&(!f.hide||!this.HIDE.includes(e.action))&&(!a||+e.ts>=a)&&(!b||+e.ts<=b));},
+  opts(){const U=this._U=this._U||new Set(),A=this._A=this._A||new Set(["新增","編輯","修改","刪除","匯入","匯出","轉入","登入","載入","瀏覽"]);/* 累積記住出現過的人和動作，篩選後選單不會變少 */
+    (this.list||[]).forEach(e=>{if(e.usr)U.add(String(e.usr).replace(/（.*$/,""));if(e.action)A.add(e.action);});
+    try{(typeof GateIdentity!=="undefined"&&GateIdentity.loadRoster?GateIdentity.loadRoster()||[]:[]).forEach(r=>{if(r&&r.name)U.add(r.name);});}catch(e){}
+    const dl=$("#au-f-ulist");if(dl)dl.innerHTML=[...U].sort((x,y)=>x.localeCompare(y,"zh-Hant")).map(x=>`<option value="${esc(x)}">`).join("");
+    const s=$("#au-f-a");if(s){const cur=s.value;if(cur)A.add(cur);s.innerHTML='<option value="">全部動作</option>'+[...A].sort((x,y)=>x.localeCompare(y,"zh-Hant")).map(x=>`<option${x===cur?" selected":""}>${esc(x)}</option>`).join("");}},
+  /* 全公司模式：改條件直接向雲端重查；本機模式：只篩畫面 */
+  setF(){clearTimeout(this._ft);this._ft=setTimeout(()=>{if(this.mode==="cloud")this.pullCloud(true);else this.render();},this.mode==="cloud"?600:150);},
+  clearF(){["#au-f-u","#au-f-a","#au-f-from","#au-f-to"].forEach(id=>{const el=$(id);if(el)el.value="";});const h=$("#au-f-hide");if(h)h.checked=false;this.setF();},
   showLocal(){
     // ⚠ 跟 pullCloud() 的修正互相配合：現在「載入全公司紀錄」會把 this.list 換成全公司資料，
     // 所以「本機紀錄」這顆按鈕也要把 this.list 換回本機自己的資料，兩個按鈕才會真的各自
     // 顯示（也各自匯出）對應的內容，不會按了「本機紀錄」卻還在看全公司資料。
-    try{const s=localStorage.getItem(this.KEY);this.list=s?JSON.parse(s):[];}catch(e){this.list=[];}
+    try{const s=localStorage.getItem(this.KEY);this.list=s?JSON.parse(s):[];}catch(e){this.list=[];}this.mode="local";
     this.showBody();
     this.render();
   },
@@ -39797,24 +39823,26 @@ const Audit={
     if(body)body.style.display="";
     if(btn)btn.textContent="📂 隱藏紀錄列表";
   },
-  async pullCloud(){
+  async pullCloud(quiet){
     if(typeof Cloud==="undefined"||!Cloud.enabled()){toast("⚠ 請先於上方完成雲端同步設定");return;}
     try{
-      const rows=await Cloud.api("audit_log?select=ts,usr,action,target,summary&order=ts.desc&limit=1000");
-      // ⚠ 這裡原本只把抓回來的全公司紀錄塞進畫面表格的 HTML，沒有同步更新 this.list——
-      // 「⬇ Excel」匯出讀的正是 this.list，兩邊資料脫節，導致畫面上看得到全公司的紀錄，
-      // 匯出的 Excel 卻還是最早那份只有自己的本機清單。這裡把 this.list 也一併更新，
-      // 讓匯出的內容跟畫面上看到的一致。
-      this.list=rows||[];
-      this.showBody();
-      $("#au-tbody").innerHTML=this.rowsHtml(rows||[]);
-      $("#au-stat").textContent=`☁ 全公司最近 ${rows.length} 筆`;
-      toast(`☁ 已載入全公司操作紀錄 ${rows.length} 筆`);
+      /* 2026-12-15 依篩選條件直接向雲端查（操作者、動作、日期、隱藏載入／瀏覽），不再只抓最近 1000 筆再篩 */
+      const f=this.F(),q=["select=ts,usr,action,target,summary","order=ts.desc","limit=1000"];
+      if(f.u)q.push("usr=ilike."+encodeURIComponent("*"+f.u+"*"));
+      if(f.a)q.push("action=eq."+encodeURIComponent(f.a));else if(f.hide)q.push("action=not.in.("+this.HIDE.map(x=>encodeURIComponent('"'+x+'"')).join(",")+")");
+      if(f.from)q.push("ts=gte."+this.t0(f.from));if(f.to)q.push("ts=lte."+this.t1(f.to));
+      const seq=this._seq=(this._seq||0)+1;
+      const rows=await Cloud.api("audit_log?"+q.join("&"))||[];
+      if(seq!==this._seq)return; // 已經有更新的查詢
+      // ⚠ this.list 也一併換成雲端資料，讓「⬇ Excel」匯出的內容跟畫面一致
+      this.list=rows;this.mode="cloud";this.cloudNote=this.any()?"依條件":"最近";
+      this.showBody();this.render();
+      if(!quiet)toast(`☁ 已載入全公司操作紀錄 ${rows.length} 筆${this.any()?"（依條件）":""}`);
     }catch(e){toast("⚠ 載入失敗："+e.message+"（請確認已建立 audit_log 資料表）");}
   },
   exportXlsx(){
     if(!hasXLSX())return;
-    const rows=this.list.map(e=>({時間:this.fmt(e.ts),操作者:e.usr,動作:e.action,對象:e.target,內容:e.summary}));
+    const rows=this.filtered(this.list).map(e=>({時間:this.fmt(e.ts),操作者:e.usr,動作:e.action,對象:e.target,內容:e.summary}));
     const ws=XLSX.utils.json_to_sheet(rows),wb=XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb,ws,"操作紀錄");
     XlsxPretty.writeFile(wb,`操作紀錄_${todayStr()}.xlsx`,{title:"操作紀錄"});
