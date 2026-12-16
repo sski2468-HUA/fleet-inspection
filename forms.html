@@ -76,6 +76,23 @@ textarea,input[type=text],input[type=month]{width:100%;padding:8px;border:1.5px 
 #busy{position:fixed;inset:0;background:rgba(255,255,255,.7);z-index:40;display:none;align-items:center;justify-content:center;font-weight:700;color:var(--navy);font-size:15px}
 @media(max-width:1000px){.pv{grid-template-columns:1fr}.pvf iframe{height:55vh}.qrow{grid-template-columns:30px 110px 1fr 100px}.qrow .fl,.qrow .ops{grid-column:2/-1}}
 @media(max-width:600px){.wrap{padding:10px}.qrow{grid-template-columns:1fr}.qrow>*:first-child{display:none}.qrow .fl,.qrow .ops{grid-column:auto}.me{margin-left:0;width:100%}}
+/* 2026-12-16 使用者：看檔案畫面太小（督導眼睛不好、螢幕小）→ 視窗撐滿整個畫面、檔案佔最大；可全螢幕、可藏右欄、可另開新視窗 */
+.box.rv{max-width:none;height:calc(100vh - 16px);display:flex;flex-direction:column;padding:10px 14px}
+.pop.rvp{padding:8px}
+.rvh{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px}
+.rvh h3{margin:0;flex:1;min-width:240px;font-size:17px}
+.rvh .btn{white-space:nowrap}
+.box.rv .pv{flex:1;min-height:0;grid-template-columns:1fr 280px}
+.box.rv .pvf{min-height:0;height:100%;overflow:auto}
+.box.rv .pvf iframe{height:100%}
+.box.rv .pvs{overflow:auto;min-height:0}
+.box.rv .pvs .kv{font-size:14.5px}
+.box.rv .pvs .btn{font-size:15px;padding:10px 12px}
+.box.rv.nos .pv{grid-template-columns:1fr}.box.rv.nos .pvs{display:none}
+.rvmini{display:none;gap:6px}.box.rv.nos .rvmini{display:flex}
+.box.rv:fullscreen{height:100vh;border-radius:0;padding:8px 12px}
+@media(max-width:1000px){.box.rv{height:auto;min-height:calc(100vh - 16px)}.box.rv .pv{grid-template-columns:1fr}.box.rv .pvf{height:auto}.box.rv .pvf iframe{height:72vh}.rvnos{display:none}.box.rv.nos .pvs{display:block}.rvmini,.box.rv.nos .rvmini{display:none}}
+@media(max-width:600px){.rvh h3{font-size:15px;min-width:0;flex-basis:100%}.box.rv .pvf iframe{height:70vh}.rvfs{display:none}}
 </style>
 <script src="forms-core.js?v=20261210"></script>
 </head>
@@ -161,8 +178,13 @@ function findSub(c,id){return (S.subs[c]||[]).find(x=>x.id===id);}
 function openRv(c,id){const s=findSub(c,id);if(!s)return;const f=FC.formOf(s.code);const f0=(s.files||[])[0];
   const prev=f0?(FC.isPdfF(f0)?`<iframe src="${esc(f0.url)}"></iframe>`:`<img src="${esc(f0.url)}">`):`<p class="empty">沒有檔案</p>`;
   const can=s.st==="u"&&(ME.admin||mine(c,f));
-  $("popin").innerHTML=`<h3>${esc(shipName(c))}（${esc(c)}）　${esc(s.code)} ${esc(f.n)}　${FC.perLabel(f,s.per)} ${FC.pill(s.st)}</h3>
-   <div class="pv"><div class="pvf" id="pvf">${prev}</div><div>
+  $("popin").innerHTML=`<div class="rvh"><h3>${esc(shipName(c))}（${esc(c)}）　${esc(s.code)} ${esc(f.n)}　${FC.perLabel(f,s.per)} ${FC.pill(s.st)}</h3>
+    ${can?`<span class="rvmini"><button class="btn org sm" data-rv="rvSign">✍ 核簽</button><button class="btn green sm" data-rv="rvOk">✓ 確認</button><button class="btn red sm" data-rv="rvRej">↩ 退回</button></span>`:""}
+    <button class="btn sm rvnos" id="rvNos" title="把右邊說明欄收起來，檔案更大">◧ 收起右欄</button>
+    <button class="btn sm rvfs" id="rvFs" title="整個螢幕只顯示這張表單（按 Esc 回來）">⛶ 全螢幕</button>
+    ${f0?`<a class="btn sm" href="${esc(f0.url)}" target="_blank" rel="noopener" title="用瀏覽器新分頁開檔案，可用瀏覽器自己的放大">↗ 新視窗開啟</a>`:""}
+    <button class="btn sm" id="rvX2">✕ 關閉</button></div>
+   <div class="pv"><div class="pvf" id="pvf">${prev}</div><div class="pvs">
     <div class="kv"><div><b>檔案</b>${FC.fileLinks(s.files)}</div><div><b>上傳</b>${esc(s.by||"")} ${FC.fmtT(s.at)}</div>${s.note?`<div><b>備註</b>${esc(s.note)}</div>`:""}
      <div><b>督導</b>${FC.WHO[f.who]}・${esc(supTxt(c,f.who))}</div>
      ${s.sign?`<div style="color:#1f7a44"><b>核簽</b>✍ ${esc(s.sign.by)} ${FC.fmtT(s.sign.at)}</div><div><b>原始檔</b>${FC.fileLinks(s.orig)}</div>`:""}
@@ -173,7 +195,14 @@ function openRv(c,id){const s=findSub(c,id);if(!s)return;const f=FC.formOf(s.cod
      <button class="btn green" id="rvOk">✓ 確認（不蓋章，直接結案）</button>
      <button class="btn red" id="rvRej">↩ 退回船上補件</button></div>`:s.st==="u"?`<p class="mt" style="margin-top:12px">這張由 ${esc(supTxt(c,f.who))} 確認。</p>`:""}
     <div style="text-align:right;margin-top:14px"><button class="btn" id="rvX">關閉</button></div></div></div>`;
-  $("pop").classList.add("on");$("rvX").onclick=()=>$("pop").classList.remove("on");
+  $("popin").classList.add("rv");if(localStorage.getItem("forms_rv_nos")==="1")$("popin").classList.add("nos");$("pop").classList.add("on","rvp");
+  const rvClose=()=>{if(document.fullscreenElement)try{document.exitFullscreen();}catch(e){}$("pop").classList.remove("on","rvp");$("popin").classList.remove("rv","nos");};
+  $("rvX").onclick=rvClose;$("rvX2").onclick=rvClose;
+  const nosLbl=()=>{$("rvNos").textContent=$("popin").classList.contains("nos")?"◨ 展開右欄":"◧ 收起右欄";};nosLbl();
+  $("rvNos").onclick=()=>{const on=$("popin").classList.toggle("nos");try{localStorage.setItem("forms_rv_nos",on?"1":"0");}catch(e){}nosLbl();};
+  $("rvFs").onclick=()=>{const b=$("popin");if(document.fullscreenElement){document.exitFullscreen();return;}if(b.requestFullscreen)b.requestFullscreen().catch(()=>toast("⚠ 這個瀏覽器不能全螢幕，請按「↗ 新視窗開啟」",true));};
+  document.onfullscreenchange=()=>{const x=document.getElementById("rvFs");if(x)x.textContent=document.fullscreenElement?"⛶ 離開全螢幕":"⛶ 全螢幕";};
+  $("popin").querySelectorAll("[data-rv]").forEach(b=>b.onclick=()=>{const t=document.getElementById(b.dataset.rv);if(t)t.click();});
   if(!can)return;
   $("rvOk").onclick=async()=>{busy("存檔中…");try{await change(c,id,x=>{x.st="k";x.ok={by:ME.name,at:Date.now()};});audit("表單確認",`${c} ${s.code}`,FC.perLabel(f,s.per));$("pop").classList.remove("on");toast("✓ 已確認，這一期結案");}catch(e){toast("⚠ "+e.message,true);}busy();};
   $("rvRej").onclick=()=>rejDlg(c,id);
@@ -181,7 +210,7 @@ function openRv(c,id){const s=findSub(c,id);if(!s)return;const f=FC.formOf(s.cod
 }
 /* 讀最新 → 確認還是「待確認」才改（避免兩位督導同時處理） */
 async function change(c,id,fn){let hit=null;const list=await FC.mutate(c,list=>{const x=list.find(y=>y.id===id);if(!x)throw new Error("找不到這筆（可能船上已撤回或重傳），請重新整理");if(x.st!=="u")throw new Error("這筆已經被處理過了（"+FC.ST[x.st][0]+"），請重新整理");fn(x);hit=x;},ME.name);S.subs[c]=list;paint();return hit;}
-function rejDlg(c,id){const R=["檔案不清楚／拍歪，請重新掃描","缺少簽名（船長／大副）","期別或表單選錯","頁數不完整","內容填寫不完整"];
+function rejDlg(c,id){if(document.fullscreenElement)try{document.exitFullscreen();}catch(e){}$("popin").classList.remove("rv","nos");$("pop").classList.remove("rvp");const R=["檔案不清楚／拍歪，請重新掃描","缺少簽名（船長／大副）","期別或表單選錯","頁數不完整","內容填寫不完整"];
   $("popin").innerHTML=`<h3>↩ 退回船上補件</h3><div class="mt">常用原因（點一下帶入）</div><div class="chips">${R.map(r=>`<span>${r}</span>`).join("")}</div>
    <textarea id="rjW" rows="3" placeholder="寫給船上看的原因"></textarea><div style="display:flex;gap:8px;justify-content:flex-end;margin-top:12px"><button class="btn" id="rjX">取消</button><button class="btn red" id="rjGo">↩ 退回</button></div>`;
   document.querySelector(".chips").onclick=e=>{if(e.target.tagName==="SPAN"){const t=$("rjW");t.value=(t.value?t.value+"；":"")+e.target.textContent;}};
