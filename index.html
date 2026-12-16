@@ -52291,3 +52291,178 @@ const CertUp={
 };
 CertUp.init();
 </script>
+
+<!-- ════════ 2026-12-16 檢查紀錄：批量上傳報告（依檔名對到檢查紀錄） ════════
+     檔名格式例：Internal audit report_20261204_CM_SHEN ZHEN_Pan Xian Bo.pdf
+     → 日期 20261204、船 CM、地點 SHEN ZHEN；找同船、日期落在檢查期間（或最接近，7 天內）的那一筆。
+     只有海技管理員／Owner 看得到按鈕；上傳走 RefDl.uploadFile（跟單筆「＋ 上傳報告」一樣），存在 insp.reports。 -->
+<style>
+#orp-pop{position:fixed;inset:0;background:rgba(20,35,50,.45);z-index:9000;display:none;align-items:flex-start;justify-content:center;padding:10px;overflow:auto}
+#orp-pop.on{display:flex}
+#orp-pop .bx{background:#fff;border-radius:12px;width:100%;max-width:1200px;padding:14px 16px;margin:auto 0}
+#orp-pop h3{margin:0 0 6px;color:#1a4c75}
+#orp-pop .hint{font-size:12.5px;color:#6b7a88}
+#orp-pop table{width:100%;border-collapse:collapse;font-size:13px;margin-top:8px}
+#orp-pop th,#orp-pop td{border-bottom:1px solid #eef1f4;padding:6px;text-align:left;vertical-align:top}
+#orp-pop th{background:#f6f8fa;color:#1a4c75;font-size:12.5px;white-space:nowrap}
+#orp-pop td.fn{word-break:break-all;max-width:320px}
+#orp-pop select{padding:5px 6px;border:1.5px solid #dbe2e8;border-radius:6px;font:inherit;font-size:12.5px;width:100%;max-width:420px}
+#orp-pop .rd{font-size:12px;color:#44515c;line-height:1.6}
+#orp-pop .rd b{color:#1a4c75}
+#orp-pop .st{display:inline-block;border-radius:999px;padding:1px 9px;font-size:12px;font-weight:700;white-space:nowrap}
+#orp-pop .st.ok{background:#e7f4ec;color:#2e7d4f}#orp-pop .st.chk{background:#fff4e6;color:#a35a12}
+#orp-pop .st.err{background:#fdecea;color:#b3261e}#orp-pop .st.same{background:#eef1f4;color:#5f6b76}
+#orp-pop .st.done{background:#1a4c75;color:#fff}
+#orp-pop tr.off td{opacity:.55}
+#orp-pop .ft{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:12px;position:sticky;bottom:0;background:#fff;padding-top:8px;border-top:1px solid #eef1f4}
+#orp-pop .sum{display:flex;gap:6px;flex-wrap:wrap;margin:6px 0}
+#orp-btn{white-space:nowrap}
+@media (max-width:760px){
+  #orp-pop{padding:0}
+  #orp-pop .bx{border-radius:0;min-height:100%;padding:12px}
+  #orp-pop thead{display:none}
+  #orp-pop tr{display:block;border:1px solid #dbe2e8;border-radius:10px;margin:8px 0;padding:6px}
+  #orp-pop td{display:block;border:0;padding:3px 4px;max-width:none}
+  #orp-pop select{max-width:100%;font-size:14px;padding:8px}
+  #orp-pop .ft .btn{flex:1}
+}
+</style>
+<div id="orp-pop"><div class="bx" id="orp-b"></div></div>
+<input type="file" id="orp-in" multiple hidden accept=".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.jpg,.jpeg,.png,.zip">
+<script>
+const OvRepUp={
+  FMAX:20*1024*1024,rows:[],busy:false,
+  admin(){return typeof Role!=="undefined"&&Role.isAdmin&&Role.isAdmin();},
+  esc(s){return typeof esc==="function"?esc(s):String(s==null?"":s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;"}[c]));},
+  norm(s){return String(s||"").toLowerCase().replace(/[^a-z0-9一-鿿]/g,"");},
+  iso(d){return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");},
+  /* 從檔名讀出：類型文字、日期、船、地點、檢查員 */
+  parse(name){
+    const base=String(name).replace(/\.[^.]+$/,"");const tk=base.split(/_+/).map(s=>s.trim()).filter(Boolean);
+    const out={type:"",date:"",ship:"",loc:"",who:""};let di=-1,si=-1;
+    tk.forEach((t,i)=>{if(di<0){const m=t.match(/^(20\d{2})[-.\/]?(\d{1,2})[-.\/]?(\d{1,2})$/);if(m){const d=new Date(+m[1],+m[2]-1,+m[3]);if(!isNaN(d)&&d.getMonth()===+m[2]-1){out.date=this.iso(d);di=i;}}}});
+    if(!out.date){const m=base.match(/(20\d{2})[-.\/]?(\d{2})[-.\/]?(\d{2})/);if(m){const d=new Date(+m[1],+m[2]-1,+m[3]);if(!isNaN(d))out.date=this.iso(d);}}
+    const SH=typeof SHIPINFO!=="undefined"?SHIPINFO:[];
+    const byTok=t=>{const n=this.norm(t);if(!n)return null;return SH.find(s=>this.norm(s.code)===n)||SH.find(s=>this.norm(s.name)===n||this.norm(s.zh)===n)||null;};
+    tk.forEach((t,i)=>{if(si<0&&i!==di){const s=byTok(t);if(s){out.ship=s.code;si=i;}}});
+    if(!out.ship){const nb=this.norm(base);const s=[...SH].sort((a,b)=>String(b.name||"").length-String(a.name||"").length).find(s=>s.name&&this.norm(s.name).length>5&&nb.includes(this.norm(s.name)));if(s)out.ship=s.code;}
+    const first=Math.min(...[di,si].filter(i=>i>=0).concat([tk.length]));
+    out.type=tk.slice(0,first).join(" ");
+    const rest=tk.filter((t,i)=>i>Math.max(di,si));
+    if(di>=0||si>=0){out.loc=rest[0]||"";out.who=rest.slice(1).join(" ");}
+    return out;
+  },
+  days(r,date){
+    const D=typeof parseDate==="function"?parseDate:(s=>s?new Date(s):null);
+    const a=D(r.date),b=D(r.dateTo)||a,d=D(date);if(!a||!d)return 9999;
+    if(d>=a&&d<=b)return 0;return Math.round(Math.min(Math.abs(d-a),Math.abs(d-b))/864e5);
+  },
+  typeHit(r,type){const t=String(type||"").toLowerCase(),it=String(r.itype||"").toLowerCase();if(!t||!it)return false;
+    if(t.includes(it)||it.includes(t.replace(/\s*report\s*/,"").trim()))return true;
+    const w=it.split(/[^a-z0-9]+/).filter(x=>x.length>2);return w.length>0&&w.every(x=>t.includes(x));},
+  cands(p){
+    const L=(typeof App!=="undefined"&&App.insp)||[];
+    let c=L.filter(r=>r&&(!p.ship||r.ship===p.ship));
+    if(!p.ship){if(!p.date)return [];c=c.filter(r=>this.days(r,p.date)<=30);}
+    const nl=this.norm(p.loc);
+    return c.map(r=>{const d=p.date?this.days(r,p.date):9999,th=this.typeHit(r,p.type),lh=!!(nl&&nl.length>2&&this.norm(r.loc).includes(nl));
+      const ex=!!(p.type&&this.norm(p.type.replace(/report/i,""))===this.norm(r.itype));
+      return {r,d,th,lh,sc:Math.min(d,999)*10-(th?6:0)-(ex?2:0)-(lh?3:0)};}).sort((a,b)=>a.sc-b.sc||String(b.r.date).localeCompare(String(a.r.date))).slice(0,20);
+  },
+  lbl(r){const dt=typeof inspDateText==="function"?inspDateText(r):r.date;return `${dt}　${r.ship}　${r.itype||""}${r.loc?"　"+r.loc:""}${r.inspector?"　"+r.inspector:""}`;},
+  stOf(x){
+    if(x.done)return x.done;
+    if(x.f.size>this.FMAX)return ["err",`超過 20MB（${(x.f.size/1048576).toFixed(1)}MB）`];
+    const r=this.rec(x);if(!r)return x.cs.length?["chk","請選擇要放到哪一筆"]:["err","找不到對應的檢查紀錄"];
+    if((r.reports||[]).some(f=>f.name===x.f.name))return ["same","這筆已有同名檔案"];
+    if(x.manual)return ["ok","已手動指定"];
+    const best=x.cs.find(c=>c.r===r);
+    if(best&&best.d===0)return ["ok","日期吻合"];
+    if(best&&best.d<=7)return ["chk",`日期差 ${best.d} 天，請確認`];
+    return ["chk","請確認是不是這一筆"];
+  },
+  rec(x){return x.rid?((App.insp||[]).find(r=>String(r.id)===x.rid)||null):null;},
+  pick(files){
+    if(!this.admin()){toast("⚠ 只有海技管理員／Owner 可以上傳");return;}
+    for(const f of files){
+      if(this.rows.some(x=>x.f.name===f.name&&x.f.size===f.size))continue;
+      const p=this.parse(f.name),cs=this.cands(p);
+      const top=cs[0],auto=top&&top.d<=7&&!(cs[1]&&cs[1].sc===top.sc&&cs[1].d===top.d)?String(top.r.id):"";
+      const x={f,p,cs,rid:auto,manual:false,on:true,done:null};
+      const r=this.rec(x);if(!r||(r.reports||[]).some(q=>q.name===f.name)||f.size>this.FMAX)x.on=false;
+      this.rows.push(x);
+    }
+    this.paint();$("#orp-pop").classList.add("on");
+  },
+  paint(){
+    const B=$("#orp-b"),E=s=>this.esc(s),sz=n=>n>=1048576?(n/1048576).toFixed(1)+" MB":Math.max(1,Math.round(n/1024))+" KB";
+    const st=this.rows.map(x=>this.stOf(x)),cnt=k=>st.filter(s=>s[0]===k).length;
+    const sel=this.rows.filter((x,i)=>x.on&&!x.done&&this.rec(x)&&st[i][0]!=="err").length;
+    B.innerHTML=`<h3>📂 批量上傳檢查報告</h3>
+      <div class="hint">依檔名自動對到檢查紀錄：<b>類型_日期_船名代碼_地點_檢查員</b>，例如 <code>Internal audit report_20261204_CM_SHEN ZHEN_Pan Xian Bo.pdf</code>。對不到或不確定的，請在「放到哪一筆檢查」選擇。每檔 20MB 以內。</div>
+      <div class="sum"><span class="st ok">吻合 ${cnt("ok")}</span><span class="st chk">請確認 ${cnt("chk")}</span><span class="st same">已有同名 ${cnt("same")}</span><span class="st err">無法上傳 ${cnt("err")}</span>${cnt("done")?`<span class="st done">已上傳 ${cnt("done")}</span>`:""}</div>
+      <table><thead><tr><th style="width:30px"></th><th>檔案</th><th>從檔名讀到</th><th>放到哪一筆檢查</th><th>狀態</th></tr></thead><tbody>
+      ${this.rows.map((x,i)=>{const s=st[i],r=this.rec(x);
+        const opts=`<option value="">${x.cs.length?"— 選擇檢查紀錄 —":"— 沒有可選的紀錄 —"}</option>`+x.cs.map(c=>`<option value="${E(String(c.r.id))}" ${String(c.r.id)===x.rid?"selected":""}>${E(this.lbl(c.r))}${c.d<9999&&c.d>0?`（差 ${c.d} 天）`:""}</option>`).join("");
+        return `<tr class="${x.on?"":"off"}" data-orp="${i}">
+          <td><input type="checkbox" data-orp-on="${i}" ${x.on?"checked":""} ${x.done||s[0]==="err"?"disabled":""} aria-label="上傳這個檔案"></td>
+          <td class="fn"><b>${E(x.f.name)}</b><div class="hint">${sz(x.f.size)}</div></td>
+          <td class="rd">日期 <b>${E(x.p.date||"—")}</b>　船 <b>${E(x.p.ship||"—")}</b>${x.p.loc?`<br>地點 ${E(x.p.loc)}`:""}${x.p.type?`<br>類型 ${E(x.p.type)}`:""}</td>
+          <td>${x.done?E(r?this.lbl(r):""):`<select data-orp-sel="${i}" aria-label="放到哪一筆檢查">${opts}</select>`}${r&&(r.reports||[]).length&&!x.done?`<div class="hint">這筆目前有 ${(r.reports||[]).length} 個檔案</div>`:""}</td>
+          <td><span class="st ${s[0]}">${E(s[1])}</span></td></tr>`;}).join("")}
+      </tbody></table>
+      <div class="ft"><label class="btn">＋ 再加檔案<input type="file" multiple hidden data-orp-more accept=".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.jpg,.jpeg,.png,.zip"></label><span style="flex:1"></span>
+        <button class="btn" data-orp-close>${cnt("done")?"關閉":"取消"}</button>
+        <button class="btn primary" data-orp-go ${sel&&!this.busy?"":"disabled"}>${this.busy?"上傳中…":`⬆ 上傳勾選的 ${sel} 個`}</button></div>`;
+  },
+  async go(){
+    if(this.busy)return;
+    if(typeof Cloud==="undefined"||!Cloud.cfg||!Cloud.cfg.url){toast("⚠ 需要連上雲端才能上傳");return;}
+    const list=this.rows.filter(x=>x.on&&!x.done&&this.rec(x)&&this.stOf(x)[0]!=="err");if(!list.length)return;
+    this.busy=true;this.paint();let ok=0,bad=0;let who="";try{who=(Role.name&&Role.name())||"";}catch(e){}
+    for(const x of list){
+      const r=this.rec(x);x.done=["chk","上傳中…"];this.paint();
+      try{
+        const p=await RefDl.uploadFile.call({FILE_MAX:this.FMAX},x.f);
+        r.reports=Array.isArray(r.reports)?r.reports:[];
+        if(!r.reports.some(q=>q.path===p.path))r.reports.push(Object.assign(p,{by:who,at:Date.now()}));
+        r.updatedAt=Date.now();App.saveAll();x.done=["done","✓ 已上傳"];x.on=false;ok++;
+      }catch(e){x.done=null;x.err=e;bad++;toast(`⚠「${x.f.name}」沒有上傳：${e.message||e}`,true);}
+      this.paint();
+    }
+    this.busy=false;this.paint();
+    try{if(typeof Audit!=="undefined")Audit.log("新增","檢查紀錄",`批量上傳報告 ${ok} 個檔案`);}catch(e){}
+    try{Ov.renderTable(Ov._lastFiltered||[]);}catch(e){}
+    toast(bad?`上傳完成 ${ok} 個，${bad} 個失敗（可再按上傳重試）`:`✓ 已上傳 ${ok} 個報告`);
+  },
+  close(){if(this.busy){toast("上傳中，請稍候");return;}$("#orp-pop").classList.remove("on");this.rows=[];},
+  addBtn(){
+    if(!this.admin()||$("#orp-btn"))return;
+    const dl=[...document.querySelectorAll("#tab-ov .tbx > button")].find(b=>/下載/.test(b.textContent));
+    const b=document.createElement("button");b.type="button";b.className="btn sm";b.id="orp-btn";b.textContent="📂 批量上傳報告";b.title="一次選多個報告檔，依檔名（類型_日期_船名代碼_地點_檢查員）自動放到對應的檢查紀錄";
+    b.onclick=()=>{const i=$("#orp-in");i.value="";i.click();};
+    if(dl)dl.parentElement.before(b);else{const t=document.querySelector("#tab-ov h3 span[style*='margin-left:auto']");if(t)t.appendChild(b);}
+  },
+  init(){
+    const self=this;
+    $("#orp-in").addEventListener("change",e=>{if(e.target.files.length)self.pick([...e.target.files]);});
+    $("#orp-pop").addEventListener("change",e=>{const t=e.target;
+      if(t.matches("[data-orp-sel]")){const x=self.rows[+t.dataset.orpSel];x.rid=t.value;x.manual=true;const r=self.rec(x);x.on=!!r&&self.stOf(x)[0]!=="err"&&self.stOf(x)[0]!=="same";self.paint();return;}
+      if(t.matches("[data-orp-on]")){self.rows[+t.dataset.orpOn].on=t.checked;self.paint();return;}
+      if(t.matches("[data-orp-more]")&&t.files.length){self.pick([...t.files]);}
+    });
+    $("#orp-pop").addEventListener("click",e=>{const t=e.target;
+      if(t.closest("[data-orp-go]")){self.go();return;}
+      if(t.closest("[data-orp-close]")||t.id==="orp-pop"){self.close();return;}
+    });
+    document.addEventListener("keydown",e=>{if(e.key==="Escape"&&$("#orp-pop").classList.contains("on"))self.close();});
+    /* 拖曳多個檔案到檢查紀錄列表也可以 */
+    const tab=document.getElementById("tab-ov");
+    if(tab){tab.addEventListener("dragover",e=>{if(self.admin()&&e.target.closest&&e.target.closest(".ovx-tbl,#orp-btn")&&e.dataTransfer&&[...e.dataTransfer.types].includes("Files"))e.preventDefault();});
+      tab.addEventListener("drop",e=>{if(!self.admin()||!e.dataTransfer||!e.dataTransfer.files.length)return;if(!(e.target.closest&&e.target.closest(".ovx-tbl,#orp-btn")))return;e.preventDefault();self.pick([...e.dataTransfer.files]);});}
+    if(typeof Ov!=="undefined"){const R=Ov.render;Ov.render=function(){const r=R.apply(this,arguments);try{self.addBtn();}catch(e){}return r;};}
+    setInterval(()=>{try{if(document.querySelector("#tab-ov.show"))self.addBtn();}catch(e){}},2500);
+  }
+};
+OvRepUp.init();
+</script>
