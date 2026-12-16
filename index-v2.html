@@ -51919,3 +51919,284 @@ body.air-max .asp-bar .amx{background:var(--orange,#d97a2b);border-color:var(--o
 })();
 </script>
 <script>/* 2026-12-10 ④ 轉入／下載：按轉入後，上方「已轉入／對外回覆未轉入」狀態跟著更新 */(function(){if(typeof Air==="undefined")return;["pushAllFromRecord","pushToInsp","pushDefRowsToDefs"].forEach(k=>{const o=Air[k];if(typeof o!=="function"||o._atw)return;const w=async function(){const r=await o.apply(this,arguments);try{const t=document.getElementById("air-sub-tools");if(t&&t.style.display!=="none")Air.showMainSubTab("tools");}catch(e){}return r;};w._atw=1;Air[k]=w;});})();</script>
+
+<!-- 2026-12-16 海技證書管控：上傳證書檔案（只給海技組 Owner／管理員；不用 AI，只讀檔名和 PDF 本身的文字）
+     ① 點格子 → 明細「📎 證書檔案」；建立／編輯證書時可選檔，讀到的日期先填好、按儲存才寫入
+     ② ＋新增 →「📂 批量上傳證書檔案」：一次選很多檔，依檔名／PDF 文字分配到各船各證書，看過對照表按確認才寫入
+     資料：App.inspCtrl 證書那一筆多 certFile={name,url,path,type,size,by,at}；換檔時舊的放 certFileHist（最多 5 筆，畫面不顯示） -->
+<style>
+.cu-box{border:1px solid var(--line-2,#dbe2e8);border-radius:8px;padding:10px;margin:10px 0;background:#fbfcfd}
+.cu-box>b{display:block;color:var(--navy,#1a4c75);margin-bottom:6px}
+.cu-file{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.cu-file .n{flex:1;min-width:140px;overflow-wrap:anywhere;font-size:13px}
+.cu-drop{border:2px dashed #b8c6d2;border-radius:8px;padding:12px;text-align:center;color:#6b7a88;cursor:pointer;font-size:13px;background:#fff}
+.cu-drop:hover,.cu-drop.over{border-color:#d97a2b;background:#fff7ec}
+.cu-read{border-color:#7fb08f!important;background:#f0f8f3!important}
+.cu-tip{font-size:12px;color:#6b7a88;margin-top:4px;line-height:1.6}
+.cu-warn{background:#fff4e6;border:1px solid #f0cfa8;border-radius:6px;padding:6px 8px;font-size:12.5px;color:#7a4510;margin-top:6px}
+td.c .cu-clip{position:absolute;right:2px;top:1px;font-size:10px;line-height:1}
+td.c{position:relative}
+#cu-pop{position:fixed;inset:0;background:rgba(20,35,50,.45);z-index:9000;display:none;align-items:flex-start;justify-content:center;padding:10px;overflow:auto}
+#cu-pop.on{display:flex}
+#cu-pop .bx{background:#fff;border-radius:12px;width:100%;max-width:1200px;padding:14px 16px}
+#cu-pop h3{margin:0 0 6px;color:#1a4c75}
+#cu-pop table{width:100%;border-collapse:collapse;font-size:13px}
+#cu-pop th,#cu-pop td{border-bottom:1px solid #eef1f4;padding:6px;text-align:left;vertical-align:top}
+#cu-pop th{background:#f6f8fa;color:#1a4c75;font-size:12.5px;white-space:nowrap}
+#cu-pop select,#cu-pop input[type=text],#cu-pop input[type=date]{padding:4px 6px;border:1.5px solid #dbe2e8;border-radius:6px;font:inherit;font-size:12.5px;max-width:170px}
+#cu-pop .how{font-size:12px;color:#6b7a88;min-width:140px}
+.cu-p{display:inline-block;border-radius:10px;padding:1px 8px;font-size:12px;font-weight:700;white-space:nowrap}
+.cu-new{background:#e6f0fa;color:#1a4c75}.cu-up{background:#fff4e6;color:#a4520f}.cu-same{background:#eef1f4;color:#6b7a88}.cu-err{background:#fdecea;color:#b63a2b}.cu-ok{background:#e6f4ec;color:#1f7a44}
+#cu-view{position:fixed;inset:0;background:rgba(20,35,50,.55);z-index:9100;display:none;padding:8px}
+#cu-view.on{display:flex}
+#cu-view .bx{background:#fff;border-radius:12px;flex:1;display:flex;flex-direction:column;padding:8px 12px}
+#cu-view .hd{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:6px}
+#cu-view .hd b{flex:1;color:#1a4c75;min-width:200px}
+#cu-view .bd{flex:1;min-height:0;border:1px solid #dbe2e8;border-radius:8px;overflow:auto;background:#f6f8fa}
+#cu-view iframe{width:100%;height:100%;border:0;display:block}
+#cu-view img{max-width:100%;display:block;margin:0 auto}
+@media(max-width:700px){#cu-pop thead{display:none}#cu-pop tr{display:block;border:1px solid #dbe2e8;border-radius:10px;margin:6px 0;padding:4px}#cu-pop td{display:block;border:0;padding:3px 6px}#cu-pop select,#cu-pop input{max-width:100%}}
+</style>
+<div id="cu-pop"><div class="bx" id="cu-popb"></div></div>
+<div id="cu-view"><div class="bx"><div class="hd"><b id="cu-vt"></b><a class="btn sm" id="cu-vn" target="_blank" rel="noopener">↗ 新視窗開啟</a><button class="btn sm" id="cu-vfs" type="button">⛶ 全螢幕</button><button class="btn sm" type="button" onclick="CertUp.closeView()">✕ 關閉</button></div><div class="bd" id="cu-vb"></div></div></div>
+<input type="file" id="cu-one" accept="application/pdf,image/*" style="display:none">
+<input type="file" id="cu-many" accept="application/pdf,image/*" multiple style="display:none">
+<script>
+const CertUp={
+  MAX:10*1024*1024,
+  /* 證書名稱對照（檔名、PDF 文字都用這份；大小寫、空白、底線、橫線都不管） */
+  AL:{PCR:["PCR","國籍","REGISTRY","NATIONALITY","PERMANENTCERTIFICATEOFREGISTRY","CERTIFICATEOFREGISTRY"],
+      RSL:["RSL","無線電","RADIOSTATION","SHIPRADIO","STATIONLICEN"],
+      MSMC:["MSMC","最低安全","SAFEMANNING","MINIMUMSAFE"],
+      BLUECARDS:["BLUECARD","BCLC","BUNKER","CLC","WRC","WRECK","民事責任","CIVILLIABILITY"],
+      CSR:["CSR","CONTINUOUSSYNOPSIS"],FFEA:["FFEA","FIXEDFIREEXTINGUISH"],
+      CACOFR:["CACOFR","CALIFORNIA","CACOFR"],USCOFR:["USCOFR","USCGCOFR","COFR"],RRDA:["RRDA"]},
+  cols(){return InspCtrl2.CERT_COLS;},
+  colName(k){const c=this.cols().find(x=>x[0]===k);return c?c[1]:k;},
+  ships(){return (typeof SHIPINFO!=="undefined"?SHIPINFO:[]).filter(s=>s&&s.code);},
+  norm(s){return String(s||"").toUpperCase().replace(/[\s_\-\.()（）\/]+/g,"");},
+  admin(){try{return InspCtrl2.isAdmin();}catch(e){return false;}},
+  rec(ship,k){const c=this.cols().find(x=>x[0]===k);if(!c)return null;return (App.inspCtrl||[]).find(x=>x&&x.cat==="cert"&&x.ship===ship&&x.itype===c[3])||null;},
+  /* ── 讀檔：PDF 前 3 頁文字；照片／掃描檔讀不到 ── */
+  async text(file){
+    if(!(PhotoCloud.isPdfFile(file)&&window.pdfjsLib))return "";
+    try{const doc=await pdfjsLib.getDocument({data:await file.arrayBuffer()}).promise;let t="";
+      for(let i=1;i<=Math.min(3,doc.numPages);i++){const pg=await doc.getPage(i);const tc=await pg.getTextContent();t+=tc.items.map(x=>x.str).join(" ")+"\n";}
+      return t.replace(/\s+/g," ").trim();}catch(e){console.warn("讀 PDF 文字失敗",e);return "";}
+  },
+  MON:{JAN:1,FEB:2,MAR:3,APR:4,MAY:5,JUN:6,JUL:7,AUG:8,SEP:9,SEPT:9,OCT:10,NOV:11,DEC:12,JANUARY:1,FEBRUARY:2,MARCH:3,APRIL:4,JUNE:6,JULY:7,AUGUST:8,SEPTEMBER:9,OCTOBER:10,NOVEMBER:11,DECEMBER:12},
+  ymd(y,m,d){y=+y;m=+m;d=+d;if(y<100)y+=2000;if(!(y>1990&&y<2100&&m>=1&&m<=12&&d>=1&&d<=31))return "";return `${y}-${String(m).padStart(2,"0")}-${String(d).padStart(2,"0")}`;},
+  /* 字串裡所有日期（依出現順序） */
+  dates(s){const out=[];s=String(s||"");const M=this.MON;let m;
+    const re=/(\d{4})[\/\-\.年](\d{1,2})[\/\-\.月](\d{1,2})日?|(\d{1,2})(?:st|nd|rd|th)?[\s\-\/\.]*(JAN(?:UARY)?|FEB(?:RUARY)?|MAR(?:CH)?|APR(?:IL)?|MAY|JUNE?|JULY?|AUG(?:UST)?|SEPT?(?:EMBER)?|OCT(?:OBER)?|NOV(?:EMBER)?|DEC(?:EMBER)?)[\s,\-\/\.]*(\d{4})|(JAN(?:UARY)?|FEB(?:RUARY)?|MAR(?:CH)?|APR(?:IL)?|MAY|JUNE?|JULY?|AUG(?:UST)?|SEPT?(?:EMBER)?|OCT(?:OBER)?|NOV(?:EMBER)?|DEC(?:EMBER)?)\.?\s+(\d{1,2})(?:st|nd|rd|th)?,?\s+(\d{4})|(\d{1,2})[\/\.](\d{1,2})[\/\.](\d{4})|(?<!\d)(20\d{2})(\d{2})(\d{2})(?!\d)/gi;
+    while((m=re.exec(s))){let v="";
+      if(m[1])v=this.ymd(m[1],m[2],m[3]);
+      else if(m[4])v=this.ymd(m[6],M[m[5].toUpperCase()],m[4]);
+      else if(m[7])v=this.ymd(m[9],M[m[7].toUpperCase()],m[8]);
+      else if(m[10])v=this.ymd(m[12],m[11],m[10]); // 日/月/年（國際證書慣例）
+      else if(m[13])v=this.ymd(m[13],m[14],m[15]);
+      if(v)out.push({v,i:m.index});}
+    return out;},
+  /* 關鍵字後面最近的日期 */
+  after(t,kw){const U=t.toUpperCase();const ds=this.dates(t);let best="";
+    for(const k of kw){let i=U.indexOf(k);while(i>=0){const d=ds.find(x=>x.i>i&&x.i-i<120);if(d){best=d.v;break;}i=U.indexOf(k,i+1);}if(best)break;}
+    return best;},
+  /* 從檔名＋PDF 文字猜：船、證書、到期日、簽發日、證號 */
+  guess(name,text){
+    const base=String(name||"").replace(/\.[a-z0-9]+$/i,"");const N=this.norm(base),T=this.norm(text),how=[];
+    const ships=this.ships();let ship="";
+    // 檔名：船代碼（整段比對，避免 B10 撞到 B105）
+    const tok=base.toUpperCase().split(/[\s_\-\.()（）]+/).filter(Boolean);
+    const byCode=ships.filter(s=>{const c=String(s.code).toUpperCase();return tok.some(t=>t===c||(/\d$/.test(c)&&t.startsWith(c)&&/^[A-Z]+$/.test(t.slice(c.length))));});
+    if(byCode.length===1){ship=byCode[0].code;how.push("檔名");}
+    if(!ship){const z=ships.find(s=>s.zh&&base.includes(s.zh));if(z){ship=z.code;how.push("檔名（中文船名）");}}
+    if(!ship&&text){const im=ships.filter(s=>s.imo&&text.includes(String(s.imo)));if(im.length===1){ship=im[0].code;how.push("PDF 文字（IMO）");}
+      if(!ship){const nm=ships.filter(s=>s.name&&T.includes(this.norm(s.name))).sort((a,b)=>String(b.name).length-String(a.name).length);if(nm.length){ship=nm[0].code;how.push("PDF 文字（船名）");}}}
+    // 證書
+    const ORD=["CACOFR","USCOFR","FFEA","RRDA","CSR","MSMC","RSL","PCR","BLUECARDS"]; // 先比長的、專門的；CLC 最後（避免「CL-CACOFR」被當成 CLC）
+    const pick=src=>{for(const k of ORD){const al=this.AL[k];if(k==="USCOFR"&&/CA(LIFORNIA)?COFR|CALIFORNIA/.test(src))continue;if(al.some(a=>src.includes(this.norm(a))))return k;}return "";};
+    const shipC=ship?String(ship).toUpperCase():"";const N2=this.norm(tok.filter(x=>x!==shipC).join(" ").replace(shipC&&/\d$/.test(shipC)?new RegExp("^"+shipC):/^$/,""));
+    let k=pick(N2);if(k)how.push("檔名（證書）");else if(T){k=pick(T);if(k)how.push("PDF 文字（證書）");}
+    // 日期：檔名裡的日期當到期日；PDF 文字找「到期／有效至」「簽發」後面的日期
+    let due="",issue="",no="";const fd=this.dates(base);if(fd.length){due=fd[fd.length-1].v;how.push("檔名（日期）");}
+    if(text){
+      const d2=this.after(text,["DATE OF EXPIRY","EXPIRY DATE","EXPIRES ON","EXPIRES","EXPIRY","VALID UNTIL","VALID TILL","VALID TO","UNTIL","有效期限","有效至","有效日期"]);
+      if(d2&&!due){due=d2;how.push("PDF 文字（到期日）");}
+      issue=this.after(text,["DATE OF ISSUE","ISSUED ON","ISSUED AT","ISSUE DATE","DATE ISSUED","簽發日期","發證日期","登記日期"]);
+      const nm=/(?:CERTIFICATE|CERT\.?|LICEN[CS]E)\s*(?:NO|NUMBER|NUM)\.?\s*[:：]?\s*([A-Z0-9][A-Z0-9\-\/]{3,24})/i.exec(text)||/證書(?:號碼|編號)\s*[:：]?\s*([A-Z0-9][A-Z0-9\-\/]{3,24})/.exec(text);
+      if(nm)no=nm[1];}
+    return {ship,k,due,issue,no,how,hasText:!!text};
+  },
+  /* ── 上傳：PDF 直接傳；照片縮到長邊 2000 再傳（Storage defect-photos，內容雜湊當檔名，同一份只存一份） ── */
+  async upload(file){
+    try{if(typeof Cloud!=="undefined"&&Cloud.cfg&&Cloud.cfg.url)PhotoCloud.init({url:Cloud.cfg.url,key:Cloud.cfg.key});}catch(e){} // PhotoCloud 平常只在同步時設定，上傳前先設一次
+    if(!(typeof Cloud!=="undefined"&&Cloud.cfg&&Cloud.cfg.url))throw new Error("還沒連上雲端，請先按「載入最新資料」再上傳");
+    if(file.size>this.MAX)throw new Error(`檔案超過 10MB（${(file.size/1048576).toFixed(1)}MB），請壓縮或拆檔`);
+    if(PhotoCloud.isPdfFile(file))return await PhotoCloud.uploadPdf(file,this.MAX);
+    if(!/^image\//.test(file.type||""))throw new Error("只能上傳 PDF 或照片");
+    const url=await new Promise((ok,ng)=>{const fr=new FileReader();fr.onload=()=>ok(fr.result);fr.onerror=()=>ng(new Error("讀不到照片"));fr.readAsDataURL(file);});
+    const img=await new Promise((ok,ng)=>{const i=new Image();i.onload=()=>ok(i);i.onerror=()=>ng(new Error("照片格式讀不到"));i.src=url;});
+    const sc=Math.min(1,2000/Math.max(img.width,img.height));const cv=document.createElement("canvas");cv.width=Math.round(img.width*sc);cv.height=Math.round(img.height*sc);
+    cv.getContext("2d").drawImage(img,0,0,cv.width,cv.height);
+    const o={p:{name:file.name||"證書.jpg",dataUrl:cv.toDataURL("image/jpeg",0.85)}};const r=await PhotoCloud.externalize(o);
+    if(r.fail||!o.p.url)throw new Error(r.first||"照片上傳失敗");
+    return {name:o.p.name,url:o.p.url,path:o.p.path,type:"image/jpeg"};
+  },
+  /* ③ 換新證：舊的日期、證號、檔案整組放進歷史（新的在前，最多 20 筆） */
+  snap(src,why){const h={due:src.dueDate||"",issue:src.issueDate||"",no:src.certNo||"",ver:src.certVer||"",file:src.certFile||null,at:Date.now(),by:(InspCtrl2.me&&InspCtrl2.me())||"",why:why||"換新證"};
+    if(!h.due&&!h.issue&&!h.no&&!h.file)return;src.certHist=[h,...(src.certHist||[])].slice(0,20);},
+  attach(src,meta,renewed){
+    if(renewed){src.certFile={...meta,by:(InspCtrl2.me&&InspCtrl2.me())||"",at:Date.now()};return;}
+    if(src.certFile&&src.certFile.path!==meta.path){src.certFileHist=[src.certFile,...(src.certFileHist||[])].slice(0,5);}
+    src.certFile={...meta,by:(InspCtrl2.me&&InspCtrl2.me())||"",at:Date.now()};
+  },
+  publish(){App.saveAll();if(typeof Cloud!=="undefined")Cloud.queueAutoPublish("inspctrl");},
+  fileHtml(f,ship,k,canEdit){
+    if(!f)return `<div class="cu-tip">還沒有上傳證書檔案。</div>`;
+    const t=f.at?new Date(f.at):null;
+    return `<div class="cu-file"><span>${PhotoCloud.isPdf(f)?"📄":"🖼"}</span><span class="n">${esc(f.name||"證書")}</span>
+      <button class="btn sm primary" type="button" data-cu-view="${esc(ship)}|${k}">👁 看檔案</button>
+      ${canEdit?`<button class="btn sm" type="button" data-cu-del="${esc(ship)}|${k}">🗑 移除</button>`:""}</div>
+      <div class="cu-tip">${esc(f.by||"")} ${t?t.getFullYear()+"/"+(t.getMonth()+1)+"/"+t.getDate()+" 上傳":""}</div>`;
+  },
+  histHtml(x){const H=(x&&x.certHist)||[],F2=(x&&x.certFileHist)||[];if(!H.length&&!F2.length)return "";
+    const d=v=>v?String(v).replace(/-/g,"/"):"—",t=ms=>{const z=new Date(ms);return `${z.getFullYear()}/${z.getMonth()+1}/${z.getDate()}`;};
+    const fl=(f,i,kind)=>f&&f.url?`<a href="${esc(f.url)}" target="_blank" rel="noopener">${PhotoCloud.isPdf(f)?"📄":"🖼"} ${esc(f.name||"檔案")}</a>`:'<span class="cu-tip">（當時沒有檔案）</span>';
+    return `<div class="cu-box"><b>🕘 歷史</b>${H.map((h,i)=>`<div style="border-top:1px dashed #e3e8ed;padding:6px 0;font-size:12.5px"><div><b style="color:#22313f">${i===0?"前一張":"更早"}</b>　到期 ${d(h.due)}${h.issue?"・簽發 "+d(h.issue):""}${h.no?"・證號 "+esc(h.no):""}${h.ver?"・No."+esc(h.ver):""}</div><div>${fl(h.file)}</div><div class="cu-tip">${esc(h.by||"")} ${t(h.at)} ${esc(h.why||"")}</div></div>`).join("")}
+      ${F2.length?`<details style="margin-top:4px"><summary class="cu-tip">被換掉／移除的檔案（${F2.length}）</summary>${F2.map(f=>`<div style="font-size:12.5px;padding:3px 0">${fl(f)} <span class="cu-tip">${esc(f.by||"")} ${f.at?t(f.at):""}</span></div>`).join("")}</details>`:""}
+      <div class="cu-tip">歷史只能看、不能改。</div></div>`;},
+  /* ── 看檔案（大視窗） ── */
+  view(ship,k){const r=this.rec(ship,k),f=r&&r.certFile;if(!f)return;
+    $("#cu-vt").textContent=`${ship}　${this.colName(k)}　${f.name||""}`;$("#cu-vn").href=f.url;
+    $("#cu-vb").innerHTML=PhotoCloud.isPdf(f)?`<iframe src="${esc(f.url)}"></iframe>`:`<img src="${esc(f.url)}" alt="">`;
+    $("#cu-view").classList.add("on");
+    $("#cu-vfs").onclick=()=>{const b=$("#cu-view");if(document.fullscreenElement){document.exitFullscreen();return;}if(b.requestFullscreen)b.requestFullscreen().catch(()=>toast("⚠ 這個瀏覽器不能全螢幕，請按「↗ 新視窗開啟」"));};},
+  closeView(){if(document.fullscreenElement)try{document.exitFullscreen();}catch(e){}$("#cu-view").classList.remove("on");$("#cu-vb").innerHTML="";},
+  remove(ship,k){if(!this.admin())return;const r=this.rec(ship,k);if(!r||!r.certFile)return;
+    const b=document.querySelector(`[data-cu-del="${ship}|${k}"]`);if(b&&b.dataset.armed!=="1"){b.dataset.armed="1";b.textContent="再按一次確認移除";return;}
+    r.certFileHist=[r.certFile,...(r.certFileHist||[])].slice(0,5);delete r.certFile;this.publish();
+    if(typeof Audit!=="undefined")Audit.log("刪除","檢查管控",`（海技管理證書）${ship} ${r.itype} 移除證書檔案`);
+    toast("已移除證書檔案（日期資料不受影響）");InspCtrl.render();InspCtrl2.openCell(ship,k);},
+  /* ── ① 建立／編輯證書時選檔 ── */
+  pend:null,
+  renewing:null,
+  formBox(ship,k){const r=this.rec(ship,k);const f=r&&r.certFile;const rn=this.renewing&&this.renewing.ship===ship&&this.renewing.k===k;
+    if(rn)return `<div class="cu-box" id="cu-fbox" style="border-color:#d97a2b;background:#fff7ec"><b>🔄 換新證</b><div class="cu-tip">目前這張（到期 ${esc((InspCtrl.normDate((r||{}).dueDate||"")||"—").replace(/-/g,"/"))}${f?"、檔案 "+esc(f.name||""):""}）按「儲存」後會整組放進<b>歷史</b>，不會被蓋掉。請上傳新證書並填新日期。</div>
+      <div class="cu-drop" id="cu-fdrop" data-cu-pick="${esc(ship)}|${k}" style="margin-top:6px">📎 選新證書檔案（PDF 或照片，10MB 以內）</div><div id="cu-fmsg"></div></div>`;
+    return `<div class="cu-box" id="cu-fbox"><b>📎 證書檔案</b>${f?this.fileHtml(f,ship,k,false):""}
+      <div class="cu-drop" id="cu-fdrop" data-cu-pick="${esc(ship)}|${k}">${f?"🔁 換檔：":""}📎 拖檔案到這裡，或點這裡選檔<div class="cu-tip">PDF 或照片（10MB 以內）；手機可直接拍照。讀得到的日期會先填好，按「儲存」才寫入。</div></div><div id="cu-fmsg"></div></div>`;},
+  async pickOne(file,ship,k){
+    const msg=$("#cu-fmsg");if(!msg)return;msg.innerHTML=`<div class="cu-tip">⏳ 上傳中…</div>`;
+    try{const [meta,text]=await Promise.all([this.upload(file),this.text(file)]);this.pend={ship,k,meta};
+      const g=this.guess(file.name,text),cur=this.rec(ship,k),fill=[];
+      const set=(id,v)=>{const e=$(id);if(e&&v&&e.value!==v){e.value=v;e.classList.add("cu-read");fill.push(id);}};
+      const curDue=cur?InspCtrl.normDate(cur.dueDate||""):"";
+      set("#ic2-ce-due",g.due);set("#ic2-ce-issue",g.issue);set("#ic2-ce-no",g.no);
+      const warn=[];if(g.ship&&g.ship!==ship)warn.push(`檔案看起來是 <b>${esc(g.ship)}</b> 的證書，不是 ${esc(ship)}`);
+      if(g.k&&g.k!==k)warn.push(`檔案看起來是「${esc(this.colName(g.k))}」，不是「${esc(this.colName(k))}」`);
+      if(g.due&&curDue&&g.due!==curDue)warn.push(`檔案上的到期日是 <b>${g.due.replace(/-/g,"/")}</b>，系統原本登記 <b>${curDue.replace(/-/g,"/")}</b>（已先帶入，請確認）`);
+      msg.innerHTML=`<div class="cu-file" style="margin-top:8px"><span>${PhotoCloud.isPdf(meta)?"📄":"🖼"}</span><span class="n">${esc(meta.name)}</span><span class="cu-p cu-ok">已上傳，按儲存才存進這張證書</span></div>
+        <div class="cu-tip">${fill.length?'<span style="color:#1f7a44">綠框</span>＝從檔名／PDF 文字讀到的值，請看過；可以直接改。':g.hasText?"PDF 裡沒有找到日期，請手動填。":"這個檔案沒有文字（掃描檔或照片），請手動填日期。"}</div>${warn.map(w=>`<div class="cu-warn">⚠ ${w}</div>`).join("")}`;
+    }catch(e){this.pend=null;msg.innerHTML=`<div class="cu-warn">⚠ 上傳失敗：${esc(e.message)}</div>`;}
+  },
+  /* ── ② 批量上傳 ── */
+  rows:[],
+  async batch(files){
+    files=[...files];if(!files.length)return;
+    this.rows=[];this.paintBatch(`⏳ 讀取 ${files.length} 個檔案…`);$("#cu-pop").classList.add("on");
+    for(const f of files){const text=await this.text(f);const g=this.guess(f.name,text);this.rows.push({file:f,...g,on:true});}
+    this.paintBatch();
+  },
+  stOf(r){
+    if(r.file.size>this.MAX)return ["err","超過 10MB"];
+    if(!r.ship||!r.k)return ["err","請選船和證書"];
+    const s=this.ships().find(x=>x.code===r.ship)||{};
+    const cur=this.rec(r.ship,r.k),cd=cur?InspCtrl.normDate(cur.dueDate||""):"";
+    if(!cur)return ["new",r.due?"新增證書資料＋檔案":"新增（沒有到期日）"];
+    if(r.due&&r.due!==cd)return ["up",`換新證（舊的放進歷史）：${cd?cd.replace(/-/g,"/"):"（空白）"} → ${r.due.replace(/-/g,"/")}`];
+    return ["same",cur.certFile?"日期一樣，換檔案":"日期一樣，只補檔案"];
+  },
+  paintBatch(loading){
+    const B=$("#cu-popb");if(loading){B.innerHTML=`<h3>📂 批量上傳證書檔案</h3><p>${loading}</p>`;return;}
+    const ships=this.ships().slice().sort((a,b)=>String(a.code).localeCompare(String(b.code),"en",{numeric:true}));
+    const cnt={new:0,up:0,same:0,err:0};let n=0;
+    const rows=this.rows.map((r,i)=>{const [st,lb]=this.stOf(r);cnt[st]++;if(r.on&&st!=="err")n++;
+      return `<tr data-i="${i}"><td><input type="checkbox" data-f="on" ${r.on?"checked":""} ${st==="err"?"":""}></td>
+        <td>${PhotoCloud.isPdfFile(r.file)?"📄":"🖼"} ${esc(r.file.name)}<div class="cu-tip">${(r.file.size/1048576).toFixed(1)}MB</div></td>
+        <td><select data-f="ship"><option value="">（請選）</option>${ships.map(s=>`<option value="${esc(s.code)}" ${s.code===r.ship?"selected":""}>${esc(s.code)} ${esc(s.zh||"")}</option>`).join("")}</select></td>
+        <td><select data-f="k"><option value="">（請選）</option>${this.cols().map(c=>`<option value="${c[0]}" ${c[0]===r.k?"selected":""}>${esc(c[1])}</option>`).join("")}</select></td>
+        <td><input type="date" data-f="due" value="${esc(r.due||"")}"></td>
+        <td><input type="date" data-f="issue" value="${esc(r.issue||"")}"></td>
+        <td><input type="text" data-f="no" value="${esc(r.no||"")}" placeholder="證號" style="width:110px"></td>
+        <td class="how">${r.how.length?esc(r.how.join("、")):(r.hasText?"PDF 有文字但沒找到":"沒有文字（掃描檔／照片）")}</td>
+        <td><span class="cu-p cu-${st}">${esc(lb)}</span></td></tr>`;}).join("");
+    B.innerHTML=`<h3>📂 批量上傳證書檔案</h3>
+      <div class="cu-tip">系統先看<b>檔名</b>（船代碼、證書名稱、日期，例如 <code>B105 RSL 2027-05-31.pdf</code>），看不出來再讀 PDF 裡的船名、IMO、證書名稱和日期。認錯的可以直接改；不要上傳的取消勾選。<b>按「確認」才會上傳並寫入</b>。日期、證號空白的不會蓋掉原本的資料。</div>
+      <div style="display:flex;gap:6px;flex-wrap:wrap;margin:8px 0"><span class="cu-p cu-new">新增 ${cnt.new}</span><span class="cu-p cu-up">換新證 ${cnt.up}</span><span class="cu-p cu-same">只補／換檔案 ${cnt.same}</span><span class="cu-p cu-err">要手動選 ${cnt.err}</span></div>
+      <div style="overflow:auto"><table><thead><tr><th></th><th>檔案</th><th>船</th><th>證書</th><th>到期日</th><th>簽發日</th><th>證號</th><th>怎麼認出來的</th><th>結果</th></tr></thead><tbody>${rows}</tbody></table></div>
+      <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:12px;flex-wrap:wrap"><button class="btn" type="button" id="cu-bx">取消</button><button class="btn primary" type="button" id="cu-bok" ${n?"":"disabled"}>✓ 確認上傳並更新（${n} 筆）</button></div>`;
+    B.querySelectorAll("tr[data-i]").forEach(tr=>{const r=this.rows[+tr.dataset.i];
+      tr.querySelectorAll("[data-f]").forEach(el=>el.onchange=()=>{const f=el.dataset.f;r[f]=f==="on"?el.checked:el.value.trim();this.paintBatch();});});
+    $("#cu-bx").onclick=()=>{$("#cu-pop").classList.remove("on");this.rows=[];};
+    $("#cu-bok").onclick=()=>this.commit();
+  },
+  async commit(){
+    const todo=this.rows.filter(r=>r.on&&this.stOf(r)[0]!=="err");if(!todo.length)return;
+    const btn=$("#cu-bok");btn.disabled=true;let ok=0,fail=[];
+    for(const [i,r] of todo.entries()){btn.textContent=`上傳中… ${i+1}/${todo.length}`;
+      try{const meta=await this.upload(r.file);const c=this.cols().find(x=>x[0]===r.k);let src=this.rec(r.ship,r.k);
+        if(!src){const s=this.ships().find(x=>x.code===r.ship)||{};src={ship:r.ship,itype:c[3],cat:"cert",na:InspCtrl2.naDefault(r.k,s),dueDate:"",issueDate:"",certVer:"",certNo:"",owner:InspCtrl2.me(),note:"",validityMonths:"",id:Date.now()+i};App.inspCtrl.push(src);}
+        const rnw=!!(r.due&&src.dueDate&&InspCtrl.normDate(src.dueDate)!==r.due); // 到期日變了＝換新證：舊的整組放進歷史
+        if(rnw)this.snap(src,"換新證（批量上傳）");
+        if(r.due&&!InspCtrl2.noDue(r.k,this.ships().find(x=>x.code===r.ship)))src.dueDate=r.due;if(r.issue)src.issueDate=r.issue;if(r.no)src.certNo=r.no;
+        this.attach(src,meta,rnw);ok++;
+        if(typeof Audit!=="undefined")Audit.log("編輯","檢查管控",`（海技管理證書）${r.ship} ${c[3]} 上傳證書檔案 ${meta.name}${r.due?"，到期 "+r.due:""}`);
+      }catch(e){fail.push(`${r.file.name}：${e.message}`);}}
+    if(ok)this.publish();
+    $("#cu-pop").classList.remove("on");this.rows=[];InspCtrl.render();
+    toast(fail.length?`⚠ ${ok} 筆完成，${fail.length} 筆失敗：${fail[0]}`:`✓ ${ok} 筆證書檔案已上傳並更新`);
+  },
+  init(){
+    if(typeof InspCtrl2==="undefined"||InspCtrl2._cu)return;InspCtrl2._cu=1;const I=InspCtrl2,self=this;
+    const isCert=k=>I.CERT_COLS.some(c=>c[0]===k);
+    /* 格子加 📎 */
+    const MX=I.matrix;if(MX)I.matrix=function(){const r=MX.apply(this,arguments);try{document.querySelectorAll("#ic2-mx td[data-ship][data-k]").forEach(td=>{const k=td.dataset.k;if(!isCert(k))return;const x=self.rec(td.dataset.ship,k);if(x&&x.certFile&&!td.querySelector(".cu-clip"))td.insertAdjacentHTML("beforeend",'<span class="cu-clip" title="已有證書檔案">📎</span>');});}catch(e){}return r;};
+    /* 明細加「📎 證書檔案」 */
+    const OC=I.openCell;I.openCell=function(ship,k){const r=OC.apply(this,arguments);try{if(isCert(k)){const d=$("#ic2-drawer"),x=self.rec(ship,k),adm=self.admin();
+      const h=`<div class="cu-box"><b>📎 證書檔案</b>${self.fileHtml(x&&x.certFile,ship,k,adm)}${adm?`<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px"><button class="btn sm" type="button" data-cert-edit="${esc(ship)}|${k}" data-cu-up="1" title="同一張證書換一個檔案（例如掃描不清楚重掃），日期不變">${x&&x.certFile?"🔁 換檔":"📎 上傳證書檔案"}</button>${x?`<button class="btn sm" type="button" data-cu-renew="${esc(ship)}|${k}" style="border-color:#d97a2b;color:#a4520f" title="拿到新證書：舊的日期和檔案放進歷史，填新的">🔄 換新證</button>`:""}</div>`:""}</div>`;
+      const kv=d&&d.querySelector("dl.kv");if(kv)kv.insertAdjacentHTML("beforebegin",h);
+      const hh=self.histHtml(x);if(hh){const br=d.querySelector(".btnrow");if(br)br.insertAdjacentHTML("beforebegin",hh);else d.insertAdjacentHTML("beforeend",hh);}}}catch(e){console.warn(e);}return r;};
+    /* 建立／編輯證書：加選檔 */
+    const OF=I.openCertForm;I.openCertForm=function(ship,k){self.pend=null;if(!self._rn)self.renewing=null;self._rn=0;const r=OF.apply(this,arguments);try{const fm=$("#ic2-drawer .form");if(fm&&isCert(k)){fm.insertAdjacentHTML("beforebegin",self.formBox(ship,k));
+      if(self.renewing){["#ic2-ce-due","#ic2-ce-issue","#ic2-ce-no","#ic2-ce-ver"].forEach(id=>{const e=$(id);if(e)e.value="";});const sv=$("#ic2-ce-save");if(sv)sv.textContent="💾 儲存新證書";const dl=$("#ic2-ce-del");if(dl)dl.style.display="none";}}}catch(e){}return r;};
+    /* 儲存時把剛選的檔案掛上去 */
+    const SC=I.saveCert;I.saveCert=function(ship,k,del){const p=self.pend;const rn=!del&&self.renewing&&self.renewing.ship===ship&&self.renewing.k===k;
+      let old=null;if(rn){const s0=self.rec(ship,k);if(s0)old=JSON.parse(JSON.stringify(s0));}
+      const r=SC.apply(this,arguments);
+      try{if(rn&&old){const src=self.rec(ship,k);if(src){self.snap(old,"換新證");src.certHist=old.certHist;if(!p){delete src.certFile;}self.renewing=null;self.publish();
+        if(typeof Audit!=="undefined")Audit.log("編輯","檢查管控",`（海技管理證書）${ship} ${src.itype} 換新證：舊的到期 ${old.dueDate||"-"} 放進歷史，新的到期 ${src.dueDate||"-"}`);}}
+        if(!del&&p&&p.ship===ship&&p.k===k){const src=self.rec(ship,k);if(src){self.attach(src,p.meta,rn);self.publish();self.pend=null;
+        if(typeof Audit!=="undefined")Audit.log("編輯","檢查管控",`（海技管理證書）${ship} ${src.itype} 上傳證書檔案 ${p.meta.name}`);InspCtrl.render();}}}catch(e){console.warn(e);}return r;};
+    /* ＋新增 選單：批量上傳 */
+    const AM=I.addMenu;I.addMenu=function(){const r=AM.apply(this,arguments);try{if(self.admin()){const p=$("#ic2-pop");const box=p&&p.firstElementChild;if(box)box.insertAdjacentHTML("beforeend",`<div style="background:#fff7ec;border-radius:6px;padding:8px"><b style="color:var(--navy)">📂 批量上傳證書檔案</b><div class="ic2-lbl">一次選很多個 PDF／照片，系統依檔名、PDF 文字分配到各船各證書；看過對照表按確認才寫入</div><button class="btn sm" type="button" data-cu-many="1" style="margin-top:6px">選檔案…</button></div>`);}}catch(e){}return r;};
+    /* 事件 */
+    document.addEventListener("click",e=>{const t=e.target;
+      const v=t.closest("[data-cu-view]");if(v){const[a,b]=v.dataset.cuView.split("|");self.view(a,b);return;}
+      const d=t.closest("[data-cu-del]");if(d){e.stopPropagation();const[a,b]=d.dataset.cuDel.split("|");self.remove(a,b);return;}
+      const rw=t.closest("[data-cu-renew]");if(rw){e.stopPropagation();e.preventDefault();const[a,b]=rw.dataset.cuRenew.split("|");self.renewing={ship:a,k:b};self._rn=1;I.openCertForm(a,b);return;}
+      const up=t.closest("[data-cu-up]");if(up){setTimeout(()=>{const z=$("#cu-fdrop");if(z)z.click();},50);return;}
+      const pk=t.closest("[data-cu-pick]");if(pk){const inp=$("#cu-one");inp.dataset.t=pk.dataset.cuPick;inp.value="";inp.click();return;}
+      const mn=t.closest("[data-cu-many]");if(mn){$("#ic2-pop").style.display="none";const inp=$("#cu-many");inp.value="";inp.click();return;}
+      if(t.id==="cu-view")self.closeView();
+    },true);
+    $("#cu-one").addEventListener("change",e=>{const f=e.target.files[0];if(!f)return;const[a,b]=(e.target.dataset.t||"|").split("|");self.pickOne(f,a,b);});
+    $("#cu-many").addEventListener("change",e=>{if(e.target.files.length)self.batch(e.target.files);});
+    /* 拖曳檔案到選檔框 */
+    document.addEventListener("dragover",e=>{const z=e.target.closest&&e.target.closest("#cu-fdrop");if(z){e.preventDefault();z.classList.add("over");}});
+    document.addEventListener("dragleave",e=>{const z=e.target.closest&&e.target.closest("#cu-fdrop");if(z)z.classList.remove("over");});
+    document.addEventListener("drop",e=>{const z=e.target.closest&&e.target.closest("#cu-fdrop");if(!z)return;e.preventDefault();z.classList.remove("over");const f=e.dataTransfer.files[0];if(!f)return;const[a,b]=z.dataset.cuPick.split("|");self.pickOne(f,a,b);});
+    document.addEventListener("keydown",e=>{if(e.key==="Escape"){if($("#cu-view").classList.contains("on"))self.closeView();else if($("#cu-pop").classList.contains("on")){$("#cu-pop").classList.remove("on");self.rows=[];}}});
+  }
+};
+CertUp.init();
+</script>
