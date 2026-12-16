@@ -51928,7 +51928,13 @@ body.air-max .asp-bar .amx{background:var(--orange,#d97a2b);border-color:var(--o
 .cu-read{border-color:#7fb08f!important;background:#f0f8f3!important}
 .cu-tip{font-size:12px;color:#6b7a88;margin-top:4px;line-height:1.6}
 .cu-warn{background:#fff4e6;border:1px solid #f0cfa8;border-radius:6px;padding:6px 8px;font-size:12.5px;color:#7a4510;margin-top:6px}
-td.c .cu-clip{position:absolute;right:2px;top:1px;font-size:10px;line-height:1}
+/* 2026-12-16 使用者選 A：有檔案的格子放「📄 證書」小按鈕，點了直接預覽 */
+.cu-chip{display:inline-flex;align-items:center;gap:3px;margin-top:2px;background:#1a4c75;color:#fff;border-radius:9px;padding:0 8px;font:700 11px/18px inherit;font-family:inherit;cursor:pointer;border:0;white-space:nowrap}
+.cu-chip:hover,.cu-chip:focus-visible{background:#d97a2b;outline:none}.cu-chip.part{background:#fff;color:#a4520f;border:1.5px solid #d97a2b;line-height:15px}
+body.mob .cu-chip{font-size:12px;line-height:22px;padding:0 10px}
+#cu-vtabs{display:flex;gap:4px;flex-wrap:wrap;margin-bottom:6px}#cu-vtabs:empty{display:none}
+#cu-vtabs button{border:1.5px solid #dbe2e8;background:#fff;border-radius:7px;padding:3px 10px;font:inherit;font-size:12.5px;cursor:pointer;color:#1a4c75}
+#cu-vtabs button.on{background:#1a4c75;color:#fff;border-color:#1a4c75}#cu-vtabs button:disabled{color:#9aa6b2;cursor:default}
 td.c{position:relative}
 #cu-pop{position:fixed;inset:0;background:rgba(20,35,50,.45);z-index:9000;display:none;align-items:flex-start;justify-content:center;padding:10px;overflow:auto}
 #cu-pop.on{display:flex}
@@ -51952,7 +51958,7 @@ td.c{position:relative}
 @media(max-width:700px){#cu-pop thead{display:none}#cu-pop tr{display:block;border:1px solid #dbe2e8;border-radius:10px;margin:6px 0;padding:4px}#cu-pop td{display:block;border:0;padding:3px 6px}#cu-pop select,#cu-pop input{max-width:100%}}
 </style>
 <div id="cu-pop"><div class="bx" id="cu-popb"></div></div>
-<div id="cu-view"><div class="bx"><div class="hd"><b id="cu-vt"></b><a class="btn sm" id="cu-vn" target="_blank" rel="noopener">↗ 新視窗開啟</a><button class="btn sm" id="cu-vfs" type="button">⛶ 全螢幕</button><button class="btn sm" type="button" onclick="CertUp.closeView()">✕ 關閉</button></div><div class="bd" id="cu-vb"></div></div></div>
+<div id="cu-view"><div class="bx"><div class="hd"><b id="cu-vt"></b><button class="btn sm primary" id="cu-vdl" type="button">⬇ 下載</button><a class="btn sm" id="cu-vn" target="_blank" rel="noopener">↗ 新視窗開啟</a><button class="btn sm" id="cu-vfs" type="button">⛶ 全螢幕</button><button class="btn sm" type="button" onclick="CertUp.closeView()">✕ 關閉</button></div><div id="cu-vtabs"></div><div class="bd" id="cu-vb"></div></div></div>
 <input type="file" id="cu-one" accept="application/pdf,image/*" style="display:none">
 <input type="file" id="cu-many" accept="application/pdf,image/*" multiple style="display:none">
 <script>
@@ -52073,11 +52079,17 @@ const CertUp={
       ${F2.length?`<details style="margin-top:4px"><summary class="cu-tip">被換掉／移除的檔案（${F2.length}）</summary>${F2.map(f=>`<div style="font-size:12.5px;padding:3px 0">${f.slot?esc(f.slot)+"：":""}${fl(f)} <span class="cu-tip">${esc(f.by||"")} ${f.at?t(f.at):""}</span></div>`).join("")}</details>`:""}
       <div class="cu-tip">歷史只能看、不能改。</div></div>`;},
   /* ── 看檔案（大視窗） ── */
-  view(ship,k,slot){const r=this.rec(ship,k),f=this.getF(r,slot);if(!f)return;
+  view(ship,k,slot){const r=this.rec(ship,k),sl=this.slots(ship,k);if(slot==null||slot===""&&sl[0]!=="")slot=sl.find(s=>this.getF(r,s))||sl[0];const f=this.getF(r,slot);if(!f)return;
+    $("#cu-vtabs").innerHTML=sl.length>1?sl.map(s=>{const g=this.getF(r,s);return `<button type="button" class="${s===slot?"on":""}" ${g?`data-cu-view="${esc(ship)}|${k}|${s}"`:"disabled"}>${esc(this.SLOTS[s])}${g?"":"（未上傳）"}</button>`;}).join(""):"";
+    $("#cu-vdl").onclick=()=>this.download(f);
     $("#cu-vt").textContent=`${ship}　${slot?this.SLOTS[slot]:this.colName(k)}　${f.name||""}`;$("#cu-vn").href=f.url;
     $("#cu-vb").innerHTML=PhotoCloud.isPdf(f)?`<iframe src="${esc(f.url)}"></iframe>`:`<img src="${esc(f.url)}" alt="">`;
     $("#cu-view").classList.add("on");
     $("#cu-vfs").onclick=()=>{const b=$("#cu-view");if(document.fullscreenElement){document.exitFullscreen();return;}if(b.requestFullscreen)b.requestFullscreen().catch(()=>toast("⚠ 這個瀏覽器不能全螢幕，請按「↗ 新視窗開啟」"));};},
+  async download(f){const b=$("#cu-vdl");try{if(b){b.disabled=true;b.textContent="⏳ 下載中…";}
+      const res=await fetch(f.url);if(!res.ok)throw new Error(res.status);const bl=await res.blob();const u=URL.createObjectURL(bl);const a=document.createElement("a");a.href=u;a.download=f.name||"證書.pdf";document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),5000);}
+    catch(e){window.open(f.url,"_blank","noopener");toast("⚠ 沒辦法直接下載，已用新視窗開啟，請在檔案上按右鍵另存");}
+    finally{if(b){b.disabled=false;b.textContent="⬇ 下載";}}},
   closeView(){if(document.fullscreenElement)try{document.exitFullscreen();}catch(e){}$("#cu-view").classList.remove("on");$("#cu-vb").innerHTML="";},
   remove(ship,k,slot){slot=slot||"";if(!this.admin())return;const r=this.rec(ship,k),f0=this.getF(r,slot);if(!f0)return;
     const b=document.querySelector(`[data-cu-del="${ship}|${k}|${slot}"]`);if(b&&b.dataset.armed!=="1"){b.dataset.armed="1";b.textContent="再按一次確認移除";return;}
@@ -52202,7 +52214,10 @@ const CertUp={
     if(typeof InspCtrl2==="undefined"||InspCtrl2._cu)return;InspCtrl2._cu=1;const I=InspCtrl2,self=this;
     const isCert=k=>I.CERT_COLS.some(c=>c[0]===k)||self.is60(k);
     /* 格子加 📎 */
-    const MX=I.matrix;if(MX)I.matrix=function(){const r=MX.apply(this,arguments);try{document.querySelectorAll("#ic2-mx td[data-ship][data-k]").forEach(td=>{const k=td.dataset.k;if(!isCert(k))return;const sh=td.dataset.ship,x=self.rec(sh,k),n=self.nFiles(x,sh,k),tot=self.slots(sh,k).length;if(x&&n&&!td.querySelector(".cu-clip"))td.insertAdjacentHTML("beforeend",`<span class="cu-clip" title="已有證書檔案 ${n}/${tot}">📎${n<tot?n+"/"+tot:""}</span>`);});}catch(e){}return r;};
+    const MX=I.matrix;if(MX)I.matrix=function(){const r=MX.apply(this,arguments);try{document.querySelectorAll("#ic2-mx td[data-ship][data-k]").forEach(td=>{const k=td.dataset.k;if(!isCert(k))return;const sh=td.dataset.ship,x=self.rec(sh,k),n=self.nFiles(x,sh,k),tot=self.slots(sh,k).length;if(x&&n&&!td.querySelector(".cu-chip"))td.insertAdjacentHTML("beforeend",`<div><button type="button" class="cu-chip ${n<tot?"part":""}" data-cu-view="${esc(sh)}|${k}" title="${n<tot?`已上傳 ${n} 張，還差 ${tot-n} 張；`:""}點這裡看證書">📄 ${n<tot?n+"/"+tot:"證書"}</button></div>`);});}catch(e){}return r;};
+    /* 手機卡片檢視：項目後面也放「📄 證書」 */
+    const RD=I.render;I.render=function(){const r=RD.apply(this,arguments);try{document.querySelectorAll("#ic3-mcards .it[data-cell]").forEach(b=>{if(b.querySelector(".cu-chip"))return;const[sh,k]=b.dataset.cell.split("|");if(!isCert(k))return;const x=self.rec(sh,k),n=self.nFiles(x,sh,k),tot=self.slots(sh,k).length;
+      if(x&&n)b.insertAdjacentHTML("beforeend",`<span role="button" tabindex="0" class="cu-chip ${n<tot?"part":""}" data-cu-view="${esc(sh)}|${k}" style="margin:0 0 0 6px">📄 ${n<tot?n+"/"+tot:"證書"}</span>`);});}catch(e){}return r;};
     /* 明細加「📎 證書檔案」 */
     const OC=I.openCell;I.openCell=function(ship,k){const r=OC.apply(this,arguments);try{if(isCert(k)){const d=$("#ic2-drawer"),x=self.rec(ship,k),adm=self.admin();
       const sl=self.slots(ship,k),hasF=self.nFiles(x,ship,k)>0;
@@ -52224,7 +52239,7 @@ const CertUp={
     const AM=I.addMenu;I.addMenu=function(){const r=AM.apply(this,arguments);try{if(self.admin()){const p=$("#ic2-pop");const box=p&&p.firstElementChild;if(box)box.insertAdjacentHTML("beforeend",`<div style="background:#fff7ec;border-radius:6px;padding:8px"><b style="color:var(--navy)">📂 批量上傳證書檔案</b><div class="ic2-lbl">一次選很多個 PDF／照片，系統依檔名、PDF 文字分配到各船各證書；看過對照表按確認才寫入</div><button class="btn sm" type="button" data-cu-many="1" style="margin-top:6px">選檔案…</button></div>`);}}catch(e){}return r;};
     /* 事件 */
     document.addEventListener("click",e=>{const t=e.target;
-      const v=t.closest("[data-cu-view]");if(v){const[a,b,c]=v.dataset.cuView.split("|");self.view(a,b,c||"");return;}
+      const v=t.closest("[data-cu-view]");if(v){e.stopPropagation();e.preventDefault();const[a,b,c]=v.dataset.cuView.split("|");self.view(a,b,c);return;}
       const d=t.closest("[data-cu-del]");if(d){e.stopPropagation();const[a,b,c]=d.dataset.cuDel.split("|");self.remove(a,b,c||"");return;}
       const p6=t.closest("[data-cu-p60]");if(p6){e.stopPropagation();const[a,b,c]=p6.dataset.cuP60.split("|");self.p60want={renew:c==="1"};const inp=$("#cu-one");inp.dataset.t=a+"|"+b+"|";inp.value="";inp.click();return;}
       if(t.closest("[data-cu-s60]")){e.stopPropagation();self.save60();return;}
