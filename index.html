@@ -46693,6 +46693,11 @@ body.tn .msel .panel .chip.op:hover{background:#eef3f8}
   .ovx-mtx td.v{font-family:var(--mono,Consolas,monospace);font-size:14px;font-weight:700}
   .ovx-mtx td.avg{color:#6b7c88;font-weight:600}.ovx-mtx td.nil{color:#c3ccd4;font-weight:400}
   .ovx-mtx .gsep{border-left:2px solid #c9d5e0!important}
+  .ovx-cmpbar{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:0 0 8px}.ovx-cmpbar .seg{display:inline-flex;border:1px solid #c9d5e0;border-radius:8px;overflow:hidden}
+  .ovx-cmpbar .seg button{border:0;border-right:1px solid #c9d5e0;background:#fff;color:#41566b;font-weight:700;font-size:12.5px;padding:5px 12px;cursor:pointer;min-height:32px}.ovx-cmpbar .seg button:last-child{border-right:0}
+  .ovx-cmpbar .seg button.on{background:#1a4c75;color:#fff}.ovx-cmpbar .hint{font-size:12px;color:#6b7c88}
+  .ovx-mtx td.yr.mo{font-size:13.5px;white-space:nowrap}.ovx-mtx td.mk{white-space:nowrap}.ovx-mtx tr.ymh td{background:#eef3f8;color:#1a4c75;font-weight:800;text-align:left;padding:5px 10px;border-top:2px solid #c9d5e0}
+  @media(max-width:700px){.ovx-cmpbar .hint{display:none}.ovx-mtx td.yr{position:sticky;left:0;z-index:1}}
   /* 依月份分組 */
   #ov-tbody tr.ovx-mh td{background:#eef3f8!important;font-weight:800;color:#1a4c75;padding:6px 10px;font-size:13px}
   #ov-tbody tr.ovx-mh td span{font-weight:500;color:#6b7c88;margin-left:10px}
@@ -46817,13 +46822,21 @@ body.tn .msel .panel .chip.op:hover{background:#eef3f8}
   function cmpTable(){
     const box=$("#ovx-cmp");if(!box||!box.classList.contains("show"))return;
     const b=baseRows(),G=groups(stat(b));
-    const ys=[...new Set(b.map(r=>String(ymOf(r.date)).slice(0,4)).filter(Boolean))].sort().reverse();
+    /* 2026-12-17 使用者：想看每月的紀錄 → 逐年／逐月切換＋只看次數／缺失／平均 */
+    const CM=cmpTable.mode||"y",CK=cmpTable.met||"all",L=CM==="m"?7:4;
+    const ys=[...new Set(b.map(r=>String(ymOf(r.date)).slice(0,L)).filter(v=>v&&v.length===L))].sort().reverse();
+    const MET=[["n","次數"],["d","缺失"],["avg","平均"]].filter(x=>CK==="all"||x[0]===CK);
+    const plab=y=>CM==="m"?`${+y.slice(5)} 月`:y;
+    const bar=`<div class="ovx-cmpbar"><span class="seg">${[["y","逐年"],["m","逐月"]].map(([k,l])=>`<button type="button" data-cm="${k}" class="${CM===k?"on":""}">${l}</button>`).join("")}</span><span class="seg">${[["all","全部"],["n","次數"],["d","缺失"],["avg","平均"]].map(([k,l])=>`<button type="button" data-ck="${k}" class="${CK===k?"on":""}">${l}</button>`).join("")}</span><span class="hint">${CM==="m"?"依目前篩選的期間，列出有檢查紀錄的月份":"依目前篩選的期間，每年一列"}</span></div>`;
     const ex=(G.find(g=>g[1]==="ext")||[,,[]])[2],inn=(G.find(g=>g[1]==="int")||[,,[]])[2],cols=[...ex,...inn];
     const cell=(t,y,k)=>{const a=b.filter(r=>r.itype===t&&String(ymOf(r.date)).startsWith(y));const sep=t===inn[0]?"gsep":"";if(!a.length)return `<td class="nil ${sep}">–</td>`;const n=a.reduce((s,r)=>s+(+r.ndef||0),0);
       return `<td class="v ${k==="avg"?"avg":""} ${sep}">${k==="n"?a.length:k==="d"?n:(n/a.length).toFixed(1)}</td>`;};
-    box.innerHTML=cols.length?`<table class="ovx-mtx"><tr><th rowspan="2" colspan="2">年份</th>${ex.length?`<th colspan="${ex.length}" class="gext">外部</th>`:""}${inn.length?`<th colspan="${inn.length}" class="gint gsep">內部</th>`:""}</tr>
+    box.innerHTML=cols.length?`${bar}<table class="ovx-mtx"><tr><th rowspan="2" colspan="${MET.length>1?2:1}">${CM==="m"?"月份":"年份"}</th>${ex.length?`<th colspan="${ex.length}" class="gext">外部</th>`:""}${inn.length?`<th colspan="${inn.length}" class="gint gsep">內部</th>`:""}</tr>
       <tr>${cols.map(t=>`<th class="src ${t===inn[0]?"gsep":""}">${esc(t)}</th>`).join("")}</tr>
-      ${ys.map(y=>[["n","次數"],["d","缺失"],["avg","平均"]].map(([k,l],i)=>`<tr class="${i===0?"ytop":""}">${i===0?`<td rowspan="3" class="yr">${y}</td>`:""}<td class="mk">${l}</td>${cols.map(t=>cell(t,y,k)).join("")}</tr>`).join("")).join("")}</table>`:"";
+      ${ys.map((y,yi)=>{const yh=CM==="m"&&(yi===0||ys[yi-1].slice(0,4)!==y.slice(0,4))?`<tr class="ymh"><td colspan="${cols.length+(MET.length>1?2:1)}">${y.slice(0,4)} 年</td></tr>`:"";
+        return yh+MET.map(([k,l],i)=>`<tr class="${i===0?"ytop":""}">${i===0?`<td rowspan="${MET.length}" class="yr${CM==="m"?" mo":""}">${plab(y)}</td>`:""}${MET.length>1?`<td class="mk">${l}</td>`:""}${cols.map(t=>cell(t,y,k)).join("")}</tr>`).join("");}).join("")}</table>`:"";
+    box.querySelectorAll("[data-cm]").forEach(x=>x.onclick=()=>{cmpTable.mode=x.dataset.cm;cmpTable();});
+    box.querySelectorAll("[data-ck]").forEach(x=>x.onclick=()=>{cmpTable.met=x.dataset.ck;cmpTable();});
   }
   function summary(){
     const el=$("#ovx-sumline");if(!el)return;const R=Ov._lastFiltered||[];
@@ -46855,7 +46868,7 @@ body.tn .msel .panel .chip.op:hover{background:#eef3f8}
         if(tools){
           const mk=(id,txt,title,fn)=>{const b=document.createElement("button");b.className="btn sm";b.id=id;b.type="button";b.textContent=txt;b.title=title;b.onclick=fn;return b;};
           const bg=mk("ovx-grp","📅 依月份分組","每個月一個小標題（依日期排序時）",()=>{grp=!grp;if(grp){Ov.sortKey="date";Ov.sortAsc=false;}bg.classList.toggle("primary",grp);Ov.render();});
-          const bc=mk("ovx-cmpb","📊 各來源逐年統計","各檢查來源每一年的次數、缺失、平均",()=>{const c=$("#ovx-cmp");c.classList.toggle("show");bc.classList.toggle("primary",c.classList.contains("show"));cmpTable();});
+          const bc=mk("ovx-cmpb","📊 各來源統計（年／月）","各檢查來源每一年或每個月的次數、缺失、平均",()=>{const c=$("#ovx-cmp");c.classList.toggle("show");bc.classList.toggle("primary",c.classList.contains("show"));cmpTable();});
           const br=mk("ovx-risk","⚠ 船隊風險清單","Tokyo MOU Ship Risk Profile",()=>{Ov.setSubTab("risk");});
           const badge=$("#risk-badge");if(badge)br.appendChild(badge);
           tools.prepend(bg,bc,br);
@@ -49992,7 +50005,7 @@ html[data-fz] .ncref-side{max-height:calc((100vh - 40px) / var(--fz))}
   "檢查次數":"Inspections","檢查缺失數":"Findings","平均缺失數":"Avg findings","扣船數":"Detentions","租家檢查":"Charterer inspection","其他問題":"Other issues",
   "各檢查來源統計（外部／內部）":"Statistics by source (external / internal)","次數":"Count","缺失數":"Findings","平均缺失":"Avg findings",
   "點表格裡的來源（或數字）＝只看那種檢查，可以點好幾個；再點一次取消。統計跟著上面的篩選（船舶、期間…）變動。":"Click a source (or number) to show only that type; multi-select; click again to clear. Stats follow the filters above.",
-  "次檢查":"inspections","項缺失":"findings","平均缺失／次":"avg findings / inspection","次扣船":"detentions","依月份分組":"Group by month","各來源逐年統計":"Yearly stats by source",
+  "次檢查":"inspections","項缺失":"findings","平均缺失／次":"avg findings / inspection","次扣船":"detentions","依月份分組":"Group by month","各來源逐年統計":"Yearly stats by source","📊 各來源統計（年／月）":"📊 Stats by source (year / month)","各來源統計（年／月）":"Stats by source (year / month)","逐年":"Yearly","逐月":"Monthly",
   "選取":"Select","全選（含其他頁）":"Select all (all pages)","清除選取":"Clear selection","批量編輯（維護者）":"Batch edit (maintainer)","下載":"Download","匯出 Excel":"Export Excel",
   "匯出主管會 Word":"Export management meeting Word","日期":"Date","地點":"Port","檢查單位／油公司":"Inspecting org / oil major","FLAG 項目":"FLAG items","註記":"Notes","第三方檢查":"Third party","公司":"Company",
   "報告":"Report","專項檢查":"Special inspection","每個月一個小標題（依日期排序時）":"A heading per month (when sorted by date)","各檢查來源每一年的次數、缺失、平均":"Count, findings and average per source per year",
