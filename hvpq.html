@@ -232,6 +232,8 @@ nav#nv .nv-man{margin-bottom:4px}
 #shipth th.sk::after{content:" " attr(data-ar);color:#9aa8b5;font-size:12px}
 #shipth th.sk.on{color:#1a4c75;box-shadow:inset 0 -3px 0 #d97a2b}
 #shipth th.sk.on::after{color:#d97a2b}
+.lv-mg{background:#eef4fa;border:1px solid #c9d8e6;border-radius:10px;padding:8px 12px;margin:0 0 8px;font-size:14px;color:#1a4c75}.lv-mg.o{background:#fff6ec;border-color:#f0cfa8;color:#8a4a14}
+.mg-tip{margin-top:8px;background:#eef4fa;border-color:#c9d8e6}.mg-bad{color:#b23b3b;margin-top:4px}.mg-warn{margin-top:8px;background:#fff6ec;border-color:#f0cfa8}
 </style></head><body>
 <div id="gate"><div>
   <h2 style="margin:0 0 6px;color:#1c3a5e;font-size:20px">⚓ HVPQ 分析</h2>
@@ -1073,7 +1075,8 @@ const Live={view:"list",ship:"",only:"new",page:1,per:20,spage:1,sper:30,sall:fa
     const act=[];this.allShips().forEach(s=>HL.subsOf(s).filter(x=>HL.act(x)).forEach(x=>act.push({s,x})));act.sort((a,b)=>b.x.at-a.x.at);const shown=new Set();
     const cards=act.map(({s,x})=>{const n=(x.chg||[]).length,first=!shown.has(s);shown.add(s);
       return `<div class="card lv-card"><div class="lv-h"><b>${s}　${esc(HL.VL(s,x))}</b><span class="hint">${esc(x.rank||"")} ${esc(x.name||"")}・${n?`改了 ${n} 個欄位`:"整份檔案"}・${esc(HL.t(x.at))}</span>${HL.ST(x)}</div>
-        ${first?HL.flowHtml(s,S.docs[s],{fmtD}):""}${x.note?`<div class="hint" style="margin-bottom:6px">說明：${esc(x.note)}</div>`:""}
+        ${first?HL.flowHtml(s,S.docs[s],{fmtD}):""}${x.st==="new"?(()=>{const inc=Live.olderNew(s,x).filter(y=>Live.chainHas(s,x,y)),up=Live.newerPend(s,x).find(y=>Live.chainHas(s,y,x));
+          return (inc.length?`<div class="lv-mg">📦 這一版已含 <b>${inc.map(y=>esc(HL.VL(s,y))).join("、")}</b> 的修改：只要下載這一版上傳 OCIMF，按一次「✔ 已上傳 OCIMF 網站」就<b>一起確認</b>。</div>`:"")+(up?`<div class="lv-mg o">⤴ 已包含在 <b>${esc(HL.VL(s,up))}</b> 裡，不用另外上傳；請在 ${esc(HL.VL(s,up))} 一起確認。</div>`:"");})():""}${x.mergedInto?`<div class="hint" style="margin-bottom:6px">📦 已併入 ${esc(HL.VLn(s,x.mergedInto))} 一起確認</div>`:""}${x.note?`<div class="hint" style="margin-bottom:6px">說明：${esc(x.note)}</div>`:""}
         <div class="lv-b"><button class="btn" type="button" data-chg="${s}|${x.v}">👁 改了哪${n?` ${n} `:""}題</button>${canR?`<button class="btn o" type="button" data-dl="${s}|${x.v}">⬇ 下載 .ocimf（上傳 OCIMF 用）</button>${x.st==="new"?`<button class="btn g" type="button" data-ok="${s}|${x.v}">✔ 已上傳 OCIMF 網站</button><button class="btn r" type="button" data-ret="${s}|${x.v}">↩ 退回船上</button>`:""}`:""}<button class="btn" type="button" onclick="HL.open('${s}','','adv')">📌 給建議</button><button class="btn" type="button" data-ed="${s}|${x.v}">✏️ 編輯器開</button></div>
         ${canR&&x.st==="ok"?`<div class="lv-next">✔ 已上傳 OCIMF 網站。下一步：從 OCIMF 網站下載更新後的 PDF，到「📂 各輪 HVPQ 檔案」上傳（上傳後自動核對${n?`這 ${n} 題`:""}有沒有改到）<button class="btn o" type="button" onclick="Ship.sub='hv';go('ship');Ship.paintSub()">📄 前往上傳更新後的 PDF</button></div>`:""}
         ${x.chk&&x.chk.miss&&x.chk.miss.length?`<div class="hint" style="color:#b23b3b;margin-top:6px">⚠ ${esc(fmtD(x.chk.date))} 更新後的 PDF 還有 ${x.chk.miss.length} 題沒改到：${esc(x.chk.miss.slice(0,8).join("、"))}，請回 OCIMF 網站補改後再上傳 PDF</div>`:""}</div>`;}).join("");
@@ -1105,14 +1108,44 @@ const Live={view:"list",ship:"",only:"new",page:1,per:20,spage:1,sper:30,sall:fa
   async dl(s,v){const x=HL.sub(s,v);if(!x||!x.file)return;try{busy(true,"下載中…");const t=await HL.fetchText(x.file.url);const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([t],{type:"application/xml"}));a.download=x.file.name||s+".ocimf";a.click();setTimeout(()=>URL.revokeObjectURL(a.href),3000);}catch(e){toast("⚠ 下載失敗："+e.message,true);}finally{busy(false);}},
   async openEd(s,v){const x=HL.sub(s,v);if(!x||!x.file)return;Side.close();go("edit");try{await Ed.loadT();busy(true,"讀取船上送出的 .ocimf…");const t=await HL.fetchText(x.file.url);busy(false);Ed.init();Ed.useDoc(Ed.parse(t),`${s} ${HL.VL(s,x)}（船上送出）`);toast(`已在編輯器打開 ${s} ${HL.VL(s,x)}，可以看整份或「🖨 下載 PDF」`);}catch(e){busy(false);toast("⚠ "+e.message,true);}},
   /* ✅ 確認：這版設成公司雲端最新 .ocimf（hvpq_index），同型船對照按「🔄 更新」才套用到比對 */
-  askOk(s,v){if(!Auth.isAdmin()){toast("⚠ 「已上傳 OCIMF 網站」限海技人員",true);return;}const x=HL.sub(s,v);if(!x)return;
-    modal(`✔ ${s} ${HL.VL(s,x)} 已上傳 OCIMF 網站`,`<div class="hint">${esc(HL.t(x.at))}　${esc(x.rank||"")} ${esc(x.name||"")}${x.note?`｜${esc(x.note)}`:""}</div>${this.chgTable(x)}
-      <div class="tip" style="margin-top:8px">請先在 OCIMF 網站依這版完成修改再按。按了之後：① 船上看到「✔ 已上傳 OCIMF，等更新後的 PDF」；② 這版設成 ${s} 的「雲端最新 .ocimf」；③ <b>接著從 OCIMF 網站下載更新後的 PDF，到「📁 HVPQ 檔案」上傳</b>，比對表才會換新，系統也會自動核對這版的修改是不是都在更新後的 PDF 裡（全部生效就自動結案）。</div>`,
-      async()=>{try{let okd=false;await HL.mutSub(s,cur=>{const y=cur.list.find(z=>z.v===v);if(!y||y.st!=="new")return false;Object.assign(y,{st:"ok",by:Auth.name(),byAt:Date.now()});okd=true;});
+  /* 2026-12-17 使用者：船上分開送好幾次 → 合併確認（最新一版已含前面幾版的修改，按一次一起確認）＋防呆（確認舊版不會把雲端最新 .ocimf 換回舊檔） */
+  olderNew(s,x){return HL.subsOf(s).filter(y=>y.st==="new"&&y.v!==x.v&&y.at<x.at);},
+  newerPend(s,x){return HL.subsOf(s).filter(y=>y.st==="new"&&y.v!==x.v&&y.at>x.at);},
+  newerDone(s,x){return HL.subsOf(s).filter(y=>(y.st==="ok"||y.st==="done")&&y.v!==x.v&&y.at>x.at);},
+  /* x 是不是在 y 的檔案上接著改的（送出時記的 base 一路往回找） */
+  chainHas(s,x,y){const L=HL.subsOf(s);let c=x,i=0;while(c&&c.base&&c.base.src==="sub"&&c.base.url&&i++<40){if(y.file&&c.base.url===y.file.url)return true;const u=c.base.url;c=L.find(z=>z.file&&z.file.url===u);}return false;},
+  /* 逐題核對：前面幾版改的每一題，在 x 的 .ocimf 裡是不是都還是那個值（之後的版本又改同一題的不算） */
+  async mergeCheck(s,x,older){const L=HL.subsOf(s),R=older.map(y=>({y,chain:this.chainHas(s,x,y),miss:[],later:0}));
+    let P=null;try{await Ed.loadT();P=Ed.parse(await HL.fetchText(x.file.url));}catch(e){console.warn("mergeCheck",e);}
+    R.forEach(r=>{const y=r.y;
+      if(!(y.chg||[]).length){if(!r.chain)r.miss.push("整份檔案（無法逐題核對）");}
+      else y.chg.forEach(c=>{if(L.some(z=>z.v!==y.v&&z.at>y.at&&z.at<=x.at&&(z.chg||[]).some(d=>(d.id&&d.id===c.id)||d.n===c.n))){r.later++;return;}
+        if(!P||!c.id||!Ed.ix.c[c.id]){if(!r.chain)r.miss.push(c.n);return;}
+        if(NZ(HL.disp(Ed,Ed.ix.c[c.id],P.resp[c.id]))!==NZ(c.v))r.miss.push(c.n);});
+      r.ok=!r.miss.length;});
+    return R;},
+  async askOk(s,v){if(!Auth.isAdmin()){toast("⚠ 「已上傳 OCIMF 網站」限海技人員",true);return;}const x=HL.sub(s,v);if(!x)return;
+    const older=this.olderNew(s,x),nP=this.newerPend(s,x),nD=this.newerDone(s,x),VL=y=>esc(HL.VL(s,y));
+    let R=[];if(older.length){busy(true,"核對前面幾版的修改是不是都在這一版…");try{R=await this.mergeCheck(s,x,older);}catch(e){toast("⚠ 核對失敗："+e.message,true);}finally{busy(false);}}
+    const M=R.filter(r=>r.ok),bad=R.filter(r=>!r.ok);
+    const mg=R.length?`<div class="tip mg-tip">📦 <b>合併確認</b>${M.length?`：這一版的檔案已含 ${M.map(r=>`<b>${VL(r.y)}</b>（${(r.y.chg||[]).length||"整份"} 題${r.later?`，其中 ${r.later} 題後來又改，以這一版為準`:""}）`).join("、")} 的修改，按下去會<b>一起標記</b>「已上傳 OCIMF」，之後上傳更新後的 PDF 會一起核對。`:""}
+      ${bad.map(r=>`<div class="mg-bad">⚠ ${VL(r.y)} 有 ${r.miss.length} 題不在這一版的檔案裡（${esc(r.miss.slice(0,10).join("、"))}${r.miss.length>10?"…":""}）→ <b>不合併</b>，維持「等海技審核」，請另外處理或退回船上。</div>`).join("")}</div>`:"";
+    const wn=(nP.length?`<div class="tip mg-warn">⚠ 後面還有 ${nP.map(VL).join("、")} 還沒處理。建議改在<b>最新那一版</b>按「✔ 已上傳 OCIMF 網站」，前面的會一起確認。</div>`:"")
+      +(nD.length?`<div class="tip mg-warn">🔒 比較新的 ${nD.map(VL).join("、")} 已經確認過了：這次只改這一版的狀態，<b>雲端最新 .ocimf 不會換回這份舊檔</b>。</div>`:"");
+    modal(`✔ ${s} ${HL.VL(s,x)} 已上傳 OCIMF 網站`,`<div class="hint">${esc(HL.t(x.at))}　${esc(x.rank||"")} ${esc(x.name||"")}${x.note?`｜${esc(x.note)}`:""}</div>${this.chgTable(x)}${mg}${wn}
+      <div class="tip" style="margin-top:8px">請先在 OCIMF 網站依這版完成修改再按。按了之後：① 船上看到「✔ 已上傳 OCIMF，等更新後的 PDF」；② 這版設成 ${s} 的「雲端最新 .ocimf」${nD.length?"（這次不會，見上面 🔒）":""}；③ <b>接著從 OCIMF 網站下載更新後的 PDF，到「📁 HVPQ 檔案」上傳</b>，比對表才會換新，系統也會自動核對這版的修改是不是都在更新後的 PDF 裡（全部生效就自動結案）。</div>`,
+      async()=>{try{let okd=false,nm=0;const by=Auth.name(),now=Date.now(),mv=M.map(r=>r.y.v);
+          await HL.mutSub(s,cur=>{const y=cur.list.find(z=>z.v===v);if(!y||y.st!=="new")return false;Object.assign(y,{st:"ok",by,byAt:now});okd=true;
+            mv.forEach(w=>{const z=cur.list.find(q=>q.v===w);if(z&&z.st==="new"){Object.assign(z,{st:"ok",by,byAt:now,mergedInto:v});nm++;}});});
           if(!okd){toast("這版已經被處理過了");this.paint();return;}
-          try{const ix=await getKey("hvpq_index")||{ships:{}};ix.ships=ix.ships||{};const cur=ix.ships[s]=ix.ships[s]||{};const oh=(cur.ocimfHist||[]).slice();if(cur.ocimf)oh.unshift(cur.ocimf);
-            cur.ocimf={name:x.file.name,url:x.file.url,path:x.file.path,at:Date.now(),by:`${Auth.name()}（確認船上 ${HL.VL(s,x)}）`,changes:(x.chg||[]).length,from:"ship",subV:v};cur.ocimfHist=oh.slice(0,20);await setKey("hvpq_index",ix);S.index=ix;}catch(e){toast("⚠ 已確認，但沒有設成雲端最新 .ocimf："+e.message,true);}
-          toast(`✔ 已標記 ${s} ${HL.VL(s,x)} 已上傳 OCIMF；記得下載更新後的 PDF 上傳平台`);this.paint();this.paintBar();}catch(e){toast("⚠ 沒有存進雲端："+e.message,true);return false;}},"✔ 已上傳 OCIMF 網站");},
+          let kept=false;
+          try{const ix=await getKey("hvpq_index")||{ships:{}};ix.ships=ix.ships||{};const cur=ix.ships[s]=ix.ships[s]||{};
+            const cv=cur.ocimf&&cur.ocimf.from==="ship"&&cur.ocimf.subV!=null?HL.sub(s,cur.ocimf.subV):null;
+            if((cv&&cv.v!==v&&cv.at>x.at)||nD.length){kept=true;}
+            else{const oh=(cur.ocimfHist||[]).slice();if(cur.ocimf)oh.unshift(cur.ocimf);
+              cur.ocimf={name:x.file.name,url:x.file.url,path:x.file.path,at:now,by:`${by}（確認船上 ${HL.VL(s,x)}${nm?`，併 ${M.map(r=>HL.VL(s,r.y)).join("、")}`:""}）`,changes:(x.chg||[]).length,from:"ship",subV:v,merged:mv};cur.ocimfHist=oh.slice(0,20);await setKey("hvpq_index",ix);S.index=ix;}
+          }catch(e){toast("⚠ 已確認，但沒有設成雲端最新 .ocimf："+e.message,true);}
+          toast(`✔ 已標記 ${s} ${HL.VL(s,x)}${nm?`（併 ${nm} 版一起確認）`:""} 已上傳 OCIMF${kept?"；雲端最新 .ocimf 維持比較新的那一版":""}；記得下載更新後的 PDF 上傳平台`);this.paint();this.paintBar();}catch(e){toast("⚠ 沒有存進雲端："+e.message,true);return false;}},"✔ 已上傳 OCIMF 網站");},
   /* ↩ 退回：整體建議（建議事項・整份）＋逐題建議（建議事項，船上該題下面顯示） */
   askRet(s,v){if(!Auth.isAdmin()){toast("⚠ 退回限海技人員；督導請用「📌 建議事項」",true);return;}const x=HL.sub(s,v);if(!x)return;
     modal(`↩ 退回 ${s} ${HL.VL(s,x)}`,`<div class="hint">${esc(HL.t(x.at))}　${esc(x.rank||"")} ${esc(x.name||"")}｜整體建議會顯示在船上「督導建議事項」（整份）；逐題建議會顯示在船上該題下面，船上改了該題重送就自動變已處理。</div>
