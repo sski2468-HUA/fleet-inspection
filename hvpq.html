@@ -464,7 +464,7 @@ table.o1-t{width:100%;border-collapse:separate;border-spacing:0;font-size:13px}
 <script src="hvpq-editor.js?v=20261216a"></script>
 <script src="hvpq6-fields.js?v=20261203"></script><script src="hvpq-date.js?v=20261209a"></script>
 <script src="hvpq-cmp.js?v=20261217a"></script>
-<script src="hvpq-live.js?v=20261217a"></script>
+<script src="hvpq-live.js?v=20261217b"></script>
 <script src="hvpq-memo.js?v=20261204c"></script>
 <script>
 /* ════════ HVPQ 分析（2026-12-03）════════
@@ -824,7 +824,7 @@ const Tbl={cache:{},
       const missRows=d&&d.miss.length?`<tr><td colspan="${hd.length}" style="color:var(--bad);background:#fde8e8;white-space:normal">本船沒列（姊妹船多數有）：${d.miss.map(id=>esc(lab(id))).join("、")}</td></tr>`:"";
       return `<details ${s===focus?"open":""} style="margin:8px 0"><summary><b>${s}</b> 填的內容（${L.length-1} 列）</summary><div style="overflow-x:auto;margin-top:4px"><table class="rt"><thead><tr>${hd.map(c=>`<th>${esc(c)}</th>`).join("")}</tr></thead><tbody>${body}${missRows}</tbody></table></div></details>`;};
     Side.open(`${k} ${q}（表格）`,`<div class="hint" style="margin-bottom:6px">用每列第一欄（例：艙名、泵名、纜繩編號）比對同型船。「少了」＝多數姊妹船有、本船沒有；「只有本船有」＝其他船都沒有（橘底）。點船名展開看那艘船填的整張表。</div>
-      <table class="rt"><thead><tr><th>船</th><th>列數</th><th>比姊妹船少了</th><th>只有本船有</th></tr></thead><tbody>${sum}</tbody></table>${order.map(tbl).join("")}`,el&&el.closest("tr"));}
+      ${(HvGrid.css(),HvGrid.html(k,order,doc,r=>this.idOf(r),order[0]))}<table class="rt"><thead><tr><th>船</th><th>列數</th><th>比姊妹船少了</th><th>只有本船有</th></tr></thead><tbody>${sum}</tbody></table>${order.map(tbl).join("")}`,el&&el.closest("tr"));}
 };
 
 /* ── 不用比 ── */
@@ -1068,6 +1068,10 @@ const Live={view:"list",ship:"",only:"new",page:1,per:20,spage:1,sper:30,sall:fa
     this._inPrep=false;if(this.view==="ship")this.view="list";seg.innerHTML=""; /* 2026-12-09 打開各船 HVPQ 移到 受檢準備 ② */
     seg.querySelectorAll("button").forEach(b=>b.onclick=()=>{this.view=b.dataset.v;this.paint();});
     if(this.view==="ship")this.paintShip();else this.paintList();this.badge();},
+  /* 2026-12-17 使用者：選一艘船直接列出改過哪些項目（HvList 在 hvpq-live.js，船上平台送出紀錄也用同一份） */
+  paintHvl(){const el=document.getElementById("hvlMain");if(!el)return;HvList.css();const last=s=>Math.max(0,...HL.subsOf(s).map(x=>x.at||0));const ships=this.allShips().filter(s=>HL.subsOf(s).length).sort((a,b)=>last(b)-last(a));
+    if(!ships.length){el.innerHTML='<div class="empty">船上還沒有用線上編輯器送出過</div>';return;}if(!ships.includes(this.hvShip))this.hvShip=ships[0];const s=this.hvShip;
+    const rp=()=>{el.innerHTML=HvList.html(s,HvList.st,{pick:true,ships});HvList.bind(el,s,HvList.st,rp,{onShip:v=>{this.hvShip=v;this.paintHvl();}});};rp();},
   /* ── 🗂 送出紀錄（真分頁） ── */
   paintList(){const rows=[];this.allShips().forEach(s=>HL.subsOf(s).forEach(x=>rows.push({s,x})));rows.sort((a,b)=>b.x.at-a.x.at);
     const F=this.only==="new"?rows.filter(r=>r.x.st==="new"):rows;const pages=Math.max(1,Math.ceil(F.length/this.per));if(this.page>pages)this.page=pages;const show=F.slice((this.page-1)*this.per,this.page*this.per);const canR=Auth.isAdmin(); /* 2026-12-08 上傳 OCIMF／退回只有海技（督導只看＋給建議） */
@@ -1081,8 +1085,8 @@ const Live={view:"list",ship:"",only:"new",page:1,per:20,spage:1,sper:30,sall:fa
         ${canR&&x.st==="ok"?`<div class="lv-next">✔ 已上傳 OCIMF 網站。下一步：從 OCIMF 網站下載更新後的 PDF，到「📂 各輪 HVPQ 檔案」上傳（上傳後自動核對${n?`這 ${n} 題`:""}有沒有改到）<button class="btn o" type="button" onclick="Ship.sub='hv';go('ship');Ship.paintSub()">📄 前往上傳更新後的 PDF</button></div>`:""}
         ${x.chk&&x.chk.miss&&x.chk.miss.length?`<div class="hint" style="color:#b23b3b;margin-top:6px">⚠ ${esc(fmtD(x.chk.date))} 更新後的 PDF 還有 ${x.chk.miss.length} 題沒改到：${esc(x.chk.miss.slice(0,8).join("、"))}，請回 OCIMF 網站補改後再上傳 PDF</div>`:""}</div>`;}).join("");
     Live.B().innerHTML=(act.length?`<h3 style="margin:0 0 8px;color:var(--navy)">⏳ 還沒生效的送出（${act.length}）</h3>${cards}`:`<div class="card" style="color:var(--ok)">✓ 目前沒有還沒生效的船上送出</div>`)+`<h3 style="margin:14px 0 6px;color:var(--navy)">🗂 全部送出紀錄</h3><div class="hint" style="margin-bottom:8px">流程：船上送出 → 海技 ⬇ 下載 .ocimf、上傳 OCIMF 網站、按 ✔ → 從 OCIMF 網站下載更新後的 PDF 上傳 → 系統自動核對，全部生效就結案。督導只看＋用「📌 給建議」。</div>
-      <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:8px"><span class="seg"><button type="button" class="${this.only==="new"?"on":""}" data-o="new">⏳ 等海技處理（${rows.filter(r=>r.x.st==="new").length}）</button><button type="button" class="${this.only==="all"?"on":""}" data-o="all">全部（${rows.length}）</button></span>${canR?"":'<span class="hint">（上傳 OCIMF／退回限海技；督導請用「📌 建議事項」）</span>'}</div>
-      ${F.length?`<div style="overflow-x:auto"><table class="act lvt"><thead><tr><th>船</th><th>版本</th><th>送出時間</th><th>送出人</th><th>改了哪些</th><th>檔案</th><th>處理</th></tr></thead><tbody>${show.map(({s,x})=>{const qs=[...new Set((x.chg||[]).map(c=>c.q))];const inUse=false;
+      <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:8px"><span class="seg"><button type="button" class="${this.only==="new"?"on":""}" data-o="new">⏳ 等海技處理（${rows.filter(r=>r.x.st==="new").length}）</button><button type="button" class="${this.only==="all"?"on":""}" data-o="all">全部（${rows.length}）</button><button type="button" class="${this.only==="byship"?"on":""}" data-o="byship" title="選一艘船，列出這艘船改過的所有項目">📋 依船總清單</button></span>${canR?"":'<span class="hint">（上傳 OCIMF／退回限海技；督導請用「📌 建議事項」）</span>'}</div>
+      ${this.only==="byship"?'<div id="hvlMain"></div>':F.length?`<div style="overflow-x:auto"><table class="act lvt"><thead><tr><th>船</th><th>版本</th><th>送出時間</th><th>送出人</th><th>改了哪些</th><th>檔案</th><th>處理</th></tr></thead><tbody>${show.map(({s,x})=>{const qs=[...new Set((x.chg||[]).map(c=>c.q))];const inUse=false;
         return `<tr class="${x.st==="new"?"nw":""}"><td data-l="船"><b>${s}</b> <a class="lnk" data-os="${s}">📂 打開</a></td><td data-l="版本" class="vtag">${esc(HL.VL(s,x))}${x.revOf?`<div class="hint" style="font-weight:400">依 ${esc(HL.VLn(s,x.revOf))} 退回修改</div>`:""}</td>
           <td data-l="送出時間" style="white-space:nowrap">${esc(HL.t(x.at))}</td><td data-l="送出人">${esc(x.rank||"")} ${esc(x.name||"")}${x.note?`<div class="hint">${esc(x.note)}</div>`:""}</td>
           <td data-l="改了哪些"><a class="lnk" data-chg="${s}|${x.v}">${(x.chg||[]).length?`改了 ${x.chg.length} 個欄位 ▸`:"整份檔案 ▸"}</a><div class="hint">${esc(qs.slice(0,8).join("、"))}${qs.length>8?"…":""}</div></td>
@@ -1092,6 +1096,7 @@ const Live={view:"list",ship:"",only:"new",page:1,per:20,spage:1,sper:30,sall:fa
       :`<div class="empty">${this.only==="new"?"沒有待確認的船上送出版本 👍":"船上還沒有用線上編輯器送出過"}</div>`}`;
     const B=Live.B(),sv=v=>{const [s,n]=v.split("|");return [s,+n];};
     B.querySelectorAll("[data-o]").forEach(b=>b.onclick=()=>{this.only=b.dataset.o;this.page=1;this.paint();});
+    if(this.only==="byship")this.paintHvl();
     B.querySelectorAll("[data-pg]").forEach(b=>b.onclick=()=>{this.page=+b.dataset.pg;this.paint();});
     B.querySelectorAll("[data-os]").forEach(a=>a.onclick=()=>{this.ship=a.dataset.os;this.view="ship";this.spage=1;this.paint();});
     B.querySelectorAll("[data-chg]").forEach(a=>a.onclick=()=>this.showChg(...sv(a.dataset.chg),a));
