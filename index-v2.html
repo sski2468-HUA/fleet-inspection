@@ -52706,8 +52706,9 @@ const DupChk={
   k(a){return a.map(x=>String(x==null?"":x).trim()).join("‖");},
   scan(type){
     const arr=type==="defs"?(App.defs||[]):(App.insp||[]);
-    const exK=type==="defs"?d=>String(d.detail||"").trim()?this.k([d.ship,d.date,d.itype,d.detail]):null:d=>this.k([d.ship,d.date,d.itype,d.inspector,d.loc]);
-    const suK=type==="defs"?d=>this.nz(d.detail)?this.k([d.ship,this.dk(d.date),this.nz(d.itype),this.nz(d.detail)]):null:d=>this.k([d.ship,this.dk(d.date),this.nz(d.itype)]);
+    const exK=type==="defs"?d=>String(d.detail||"").trim()?this.k([d.ship,d.date,d.itype,d.code,d.detail]):null:d=>this.k([d.ship,d.date,d.itype,d.inspector,d.loc]);
+    /* 2026-12-17 使用者：CODE 不同＝不同位置／不同項目，連疑似重複也不列 */
+    const suK=type==="defs"?d=>this.nz(d.detail)?this.k([d.ship,this.dk(d.date),this.nz(d.itype),this.nz(d.code),this.nz(d.detail)]):null:d=>this.k([d.ship,this.dk(d.date),this.nz(d.itype)]);
     const grp=f=>{const m=new Map();arr.forEach(d=>{const k=f(d);if(!k)return;if(!m.has(k))m.set(k,[]);m.get(k).push(d);});return [...m.values()].filter(g=>g.length>1);};
     const ex=grp(exK),exSet=new Set(ex.map(g=>exK(g[0])));
     const su=grp(suK).filter(g=>!(new Set(g.map(exK)).size===1&&exSet.has(exK(g[0]))));
@@ -52734,7 +52735,7 @@ const DupChk={
     document.body.appendChild(m);
     m.addEventListener("click",e=>{const b=e.target.closest("[data-dt]");if(b){this.tab=b.dataset.dt;this.paint();}});
   },
-  fields(d){const T=this.type;return T==="defs"?[["內容",String(d.detail||"").slice(0,160)+(String(d.detail||"").length>160?"…":"")],["日期",d.date],["來源",d.itype],["檢查員",d.inspector],["改善單",d.intAuditId?"有":""]]
+  fields(d){const T=this.type,cl=s=>String(s||"").slice(0,60)+(String(s||"").length>60?"…":"");return T==="defs"?[["內容",String(d.detail||"").slice(0,160)+(String(d.detail||"").length>160?"…":"")],["CODE",d.code],["日期",d.date],["來源",d.itype],["檢查員",d.inspector],["改善單",d.intAuditId?(d.intAuditStatus||"有"):""],["矯正措施",cl(d.corrective)],["分類",cl(d.ncMain)]]
     :[["檢查員",d.inspector],["地點",d.loc],["日期",d.date],["來源",d.itype],["缺失數",d.ndef||"0"],["扣船",String(d.detain||"").toUpperCase().startsWith("Y")?"是":""]];},
   paint(){
     const T=this.type,G=this.G,L=G[this.tab],own=this.isOwner(),name=T==="defs"?"缺失紀錄":"檢查紀錄";
@@ -52743,16 +52744,23 @@ const DupChk={
     const desc=this.tab==="ex"?(T==="defs"?"船名、日期、檢查來源、缺失內容<b>逐字相同</b>，幾乎都是同一批資料<b>重複匯入</b>。":"船名、日期、檢查來源、檢查員、地點<b>全部相同</b>，幾乎都是<b>重複匯入或重複登錄</b>。")
       :(T==="defs"?"同船、同日、同來源，缺失內容去掉空白和標點後一樣（例如只差一個逗號或換行）。<b>請自己判斷</b>是不是同一筆。":"同船、同日、同檢查來源，但檢查員或地點寫法不同（例如同一次 PSC 登錄兩次）。也可能真的是同一天兩次檢查，<b>請自己判斷</b>。");
     const grp=(g,gi)=>{const F=g.map(d=>this.fields(d));const diff=F[0].map((_,i)=>new Set(F.map(f=>String(f[i][1]||""))).size>1);
-      return `<div class="dupc-g ${this.tab}"><div class="dupc-h"><span>${esc(typeof shipFullLabel==="function"?shipFullLabel(g[0].ship):g[0].ship)}</span><span>${esc(g[0].date||"")}</span><span>${esc(g[0].itype||"")}</span><span class="hint">${g.length} 筆</span></div>
+      return `<div class="dupc-g ${this.tab}"><div class="dupc-h"><span>${esc(typeof shipFullLabel==="function"?shipFullLabel(g[0].ship):g[0].ship)}</span><span>${esc(g[0].date||"")}</span><span>${esc(g[0].itype||"")}</span><span class="hint">${g.length} 筆</span><button type="button" class="btn sm" style="margin-left:auto" onclick="DupChk.look(${gi})">📋 在列表中看</button></div>
       ${g.map((d,i)=>`<label class="dupc-r">${own?`<input type="checkbox" class="dupc-chk" data-gi="${gi}" data-id="${esc(String(d.id))}">`:""}<div class="f"><span class="hint">#${esc(String(d.id))}</span>${F[i].filter((f,j)=>f[1]!==""&&f[1]!=null||diff[j]).map((f,j0)=>{const j=F[i].indexOf(f);return `<span class="${diff[j]?"df":""}">${f[0]}：${esc(String(f[1]||"（空白）"))}</span>`;}).join("")}<span class="hint">${d._impAt?`匯入 ${esc(new Date(d._impAt).toLocaleString("zh-TW",{hour12:false}))}${d._impBy?"・"+esc(d._impBy):""}`:"手動建立／無匯入紀錄"}</span></div></label>`).join("")}</div>`;};
     document.getElementById("dupcBody").innerHTML=`<div class="dupc-seg"><button type="button" data-dt="ex" class="${this.tab==="ex"?"on":""}">完全重複 ${G.ex.length} 組${exN?`（多 ${exN} 筆）`:""}</button><button type="button" data-dt="su" class="${this.tab==="su"?"on":""}">疑似重複 ${G.su.length} 組</button></div>
       <p class="hint" style="margin:0 0 8px;line-height:1.7">${desc}${this.tab==="su"?"橘字＝同一組裡寫法不同的欄位。":""}</p>
       ${L.length?L.map(grp).join(""):`<p style="font-weight:700;color:#1e7a46;margin:14px 0">✓ 目前沒有${this.tab==="ex"?"完全重複":"疑似重複"}的${name}。</p>`}
-      ${own&&L.length?`<div class="dupc-bar">${this.tab==="ex"?`<button class="btn sm" type="button" onclick="DupChk.autoSel()">🤖 自動勾選（每組留最早建立的一筆）</button>`:""}<button class="btn sm danger" type="button" onclick="DupChk.del()">🗑 刪除勾選的（先放回收筒，30 天內可還原）</button><span class="hint">每組至少要留一筆</span></div>`:L.length?`<p class="hint">刪除限 Owner 操作。</p>`:""}`;
+      ${own&&L.length?`<div class="dupc-bar">${this.tab==="ex"?`<button class="btn sm" type="button" onclick="DupChk.autoSel()">🤖 自動勾選（每組留資料最完整的一筆）</button>`:""}<button class="btn sm danger" type="button" onclick="DupChk.del()">🗑 刪除勾選的（先放回收筒，30 天內可還原）</button><span class="hint">每組至少要留一筆</span></div>`:L.length?`<p class="hint">刪除限 Owner 操作。</p>`:""}`;
   },
   autoSel(){const L=this.G[this.tab];document.querySelectorAll(".dupc-chk").forEach(x=>x.checked=false);
-    L.forEach((g,gi)=>{const keep=String([...g].sort((a,b)=>(a._impAt||0)-(b._impAt||0)||Number(a.id)-Number(b.id))[0].id);document.querySelectorAll(`.dupc-chk[data-gi="${gi}"]`).forEach(x=>{if(x.dataset.id!==keep)x.checked=true;});});
-    toast(`已勾選 ${document.querySelectorAll(".dupc-chk:checked").length} 筆，請確認後再按刪除`);},
+    /* 2026-12-17 留「資料最完整」的那筆（已結案、已分類、有矯正措施的優先），一樣多才留最早建立的 */
+    const sc=d=>Object.entries(d).filter(([k,v])=>v!==""&&v!=null&&v!==false&&v!=="false").length+(/結案/.test(d.intAuditStatus||"")?50:0);
+    L.forEach((g,gi)=>{const keep=String([...g].sort((a,b)=>sc(b)-sc(a)||(a._impAt||0)-(b._impAt||0)||Number(a.id)-Number(b.id))[0].id);document.querySelectorAll(`.dupc-chk[data-gi="${gi}"]`).forEach(x=>{if(x.dataset.id!==keep)x.checked=true;});});
+    toast(`已勾選 ${document.querySelectorAll(".dupc-chk:checked").length} 筆（每組留資料最完整的一筆），請確認後再按刪除`);},
+  /* 在列表中看：用關鍵字欄找出這組，關掉視窗 */
+  look(gi){const g=this.G[this.tab][gi];if(!g)return;const T=this.type,el=document.getElementById(T==="defs"?"f-kw":"ov-kw");if(!el){toast("找不到列表的搜尋欄",true);return;}
+    const kw=T==="defs"?String(g[0].detail||"").replace(/\s+/g," ").trim().slice(0,24):String(g[0].inspector||g[0].loc||"").trim();
+    el.value=kw;el.dispatchEvent(new Event("input",{bubbles:true}));try{if(T==="defs"){Defs.page=1;Defs.render();}else Ov.render();}catch(e){}
+    document.getElementById("dupcModal").classList.remove("show");toast("已用關鍵字找出這組；看完請清掉搜尋欄的關鍵字");},
   del(){
     if(!this.isOwner()){toast("⚠ 刪除限 Owner 操作",true);return;}
     const ck=[...document.querySelectorAll(".dupc-chk:checked")];if(!ck.length){toast("⚠ 請先勾選要刪除的紀錄",true);return;}
@@ -52770,13 +52778,16 @@ const DupChk={
   btn(id,type){const b=document.createElement("button");b.type="button";b.className="btn sm";b.id=id;b.title="找重複登錄／重複匯入的紀錄";b.innerHTML=`🔍 檢查重複<span class="dupc-n" style="display:none"></span>`;b.onclick=()=>this.open(type);return b;},
   _cnt:{},_at:0,
   badges(force){
-    if(!(App&&(App.insp||[]).length))return;
+    if(!(App&&(App.insp||[]).length)||!this.canSee())return;
     if(force||Date.now()-this._at>30000){this._at=Date.now();this._cnt={insp:this.count("insp"),defs:this.count("defs")};}
     [["dupc-ov","insp"],["dupc-defs","defs"]].forEach(([id,t])=>{const b=document.getElementById(id),c=this._cnt[t];if(!b||!c)return;const s=b.querySelector(".dupc-n");
       if(c.ex){s.style.display="";s.className="dupc-n";s.textContent=c.ex;b.title=`完全重複多 ${c.ex} 筆、疑似重複 ${c.su} 組`;}else if(c.su){s.style.display="";s.className="dupc-n s";s.textContent=c.su;b.title=`疑似重複 ${c.su} 組`;}else s.style.display="none";});
   },
+  canSee(){return typeof Role!=="undefined"&&Role.isAdmin&&Role.isAdmin();},
   inject(){
     try{
+      /* 2026-12-17 使用者：只有海技組管理員（Owner／管理員）看得到 */
+      if(!this.canSee()){["dupc-ov","dupc-defs"].forEach(id=>{const x=document.getElementById(id);if(x)x.remove();});return;}
       const r=document.getElementById("ovx-risk");if(r&&!document.getElementById("dupc-ov"))r.after(this.btn("dupc-ov","insp"));
       /* 2026-12-17 缺失紀錄改版後主要工具列在分頁列右邊（.dfx-share），放這裡才看得到 */
       const shr=document.querySelector("#tab-defs .dfx-share"),cur=document.getElementById("dupc-defs");
