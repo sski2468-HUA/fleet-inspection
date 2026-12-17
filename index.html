@@ -3712,7 +3712,7 @@ https://github.com/nodeca/pako/blob/main/LICENSE
       <div class="modal" style="max-width:760px">
         <div class="mh"><h3>📋 貼上更新船隊風險清單</h3><button class="x" onclick="$('#riskPasteModal').classList.remove('show')">✕</button></div>
         <div class="mb">
-          <p class="hint" style="margin:0 0 8px;line-height:1.7">把 APCIS 查詢結果、同事的「船隊風險清單」網頁或 PDF、或 Excel 整張表<b>全選複製</b>後貼在下面。系統依 <b>IMO 號碼</b>對應本公司船舶，抓出風險等級（HRS／SRS／LRS 或高／標準／低風險）、檢查優先級、窗口日期與取得時間。貼上後會先帶進編輯畫面，確認無誤再按「💾 儲存」。</p>
+          <p class="hint" style="margin:0 0 8px;line-height:1.7">把 APCIS 查詢結果、同事的「船隊風險清單」網頁或 PDF、或 Excel 整張表<b>全選複製</b>後貼在下面。用「🧰 APCIS 一鍵查詢工具」的結果會一併帶入<b>檢查歷史</b>，自動核對系統有沒有漏登 PSC；也可以直接複製 APCIS 船舶頁的 Inspections 表貼上。系統依 <b>IMO 號碼</b>對應本公司船舶，抓出風險等級（HRS／SRS／LRS 或高／標準／低風險）、檢查優先級、窗口日期與取得時間。貼上後會先帶進編輯畫面，確認無誤再按「💾 儲存」。</p>
           <textarea id="riskPasteText" style="width:100%;min-height:260px;font-size:12.5px" placeholder="例：FPMC B 201　IMO 9468229　▲ 高風險 HRS　No Priority　2027-01-10 ～ 2027-03-10　…"></textarea>
           <div id="riskPasteMsg" style="color:var(--bad);font-size:13px;margin-top:6px"></div>
           <div class="toolbar" style="margin-top:10px;justify-content:flex-end"><button class="btn" onclick="$('#riskPasteModal').classList.remove('show')">取消</button><button class="btn primary" onclick="ShipRisk.applyPaste()">帶入</button></div>
@@ -12995,14 +12995,24 @@ const ShipRisk={
     while((m=re.exec(text))){if(byImo[m[1]])hits.push({imo:m[1],at:m.index});}
     const out={};
     hits.forEach((h,i)=>{
-      const seg=text.slice(h.at+7,i+1<hits.length?hits[i+1].at:text.length);
+      const seg0=text.slice(h.at+7,i+1<hits.length?hits[i+1].at:text.length);
       const code=byImo[h.imo];if(out[code])return;
+      /* 2026-12-17 檢查歷史：一鍵查詢工具的「APCIS檢查」行，或直接從 APCIS 船舶頁複製的 Inspections 表 */
+      const ap=[];let am;
+      const are=/APCIS檢查\s+(\d{4}-\d{2}-\d{2})\s*\|\s*([^|\n]*?)\s*\|\s*缺失\s*(\d+)\s*\|\s*滯留\s*(yes|no)\s*\|\s*([^\n]*)/gi;
+      while((am=are.exec(seg0)))ap.push({d:am[1],place:am[2].trim(),n:+am[3],det:am[4].toLowerCase()==="yes",type:am[5].trim()});
+      const rre=/^[ \t]*(Initial|Follow-?up|Remote[^\t\n]*)\t(\d{2})\.(\d{2})\.(\d{4})\t([^\t\n]*)\t(?:[^\t\n]*\t){4}(\d+)\t(yes|no)/gim;
+      while((am=rre.exec(seg0)))ap.push({d:`${am[4]}-${am[3]}-${am[2]}`,place:am[5].trim(),n:+am[6],det:am[7].toLowerCase()==="yes",type:am[1].trim()});
+      const hasAp=ap.length>0||/APCIS檢查\s*（無檢查紀錄）/.test(seg0);
+      const seg=seg0.replace(/APCIS檢查[^\n]*/g,"").replace(/^[ \t]*(Initial|Follow-?up|Remote)\t[^\n]*$/gim,"").replace(/Outstanding deficiencies[\s\S]*$/i,"");
       const lv=/HRS|高風險|High\s*Risk/i.test(seg)?"HRS":/SRS|標準風險|Standard\s*Risk/i.test(seg)?"SRS":/LRS|低風險|Low\s*Risk/i.test(seg)?"LRS":"";
-      if(!lv)return;
+      if(!lv&&!hasAp)return;
       const pm=seg.match(/Priority\s*(I{1,2}|1|2)\b|無優先級|No\s*Priority/i);
       const ds=[...seg.matchAll(/(\d{4})[-\/](\d{1,2})[-\/](\d{1,2})(?!\d)(?!\s+\d{1,2}:\d{2})/g)].map(x=>`${x[1]}-${x[2].padStart(2,"0")}-${x[3].padStart(2,"0")}`);
       const ft=seg.match(/(\d{4})\/(\d{1,2})\/(\d{1,2})\s+\d{1,2}:\d{2}/);
-      out[code]={tmou:lv,prio:pm?(/無|No/i.test(pm[0])?"No Priority":"Priority "+(pm[1]==="1"?"I":pm[1]==="2"?"II":pm[1].toUpperCase())):"",
+      const ck=ft?`${ft[1]}-${ft[2].padStart(2,"0")}-${ft[3].padStart(2,"0")}`:todayStr();
+      if(!lv){out[code]={apcis:ap,apcisAt:ck};return;}
+      out[code]={apcis:hasAp?ap:undefined,apcisAt:hasAp?ck:undefined,tmou:lv,prio:pm?(/無|No/i.test(pm[0])?"No Priority":"Priority "+(pm[1]==="1"?"I":pm[1]==="2"?"II":pm[1].toUpperCase())):"",
         winFrom:ds[0]||"",winTo:ds[1]||"",checked:ft?`${ft[1]}-${ft[2].padStart(2,"0")}-${ft[3].padStart(2,"0")}`:todayStr()};
     });
     return out;
@@ -13011,10 +13021,11 @@ const ShipRisk={
     const got=this.parsePaste($("#riskPasteText").value||"");const n=Object.keys(got).length;
     if(!n){$("#riskPasteMsg").textContent="⚠ 沒有找到本公司船舶的 IMO 和風險等級，請確認複製的內容包含 IMO 號碼與 HRS／SRS／LRS（或高／標準／低風險）。";return;}
     if(!this.editing)this.startEdit();
-    Object.entries(got).forEach(([code,v])=>{this.draft[code]=Object.assign({},this.draft[code]||{},v);});
+    Object.entries(got).forEach(([code,v])=>{Object.keys(v).forEach(k=>v[k]===undefined&&delete v[k]);this.draft[code]=Object.assign({},this.draft[code]||{},v);});
     $("#riskPasteModal").classList.remove("show");
     this.render();
-    toast(`已帶入 ${n} 艘船（尚未儲存），確認後按「💾 儲存」`);
+    const na=Object.values(got).filter(v=>Array.isArray(v.apcis)).length;let miss=0,diff=0;Object.keys(got).forEach(c=>{const r=this.apcisCmp(c);if(r){miss+=r.miss;diff+=r.diff;}});
+    toast(`已帶入 ${n} 艘船（尚未儲存），確認後按「💾 儲存」`+(na?`；檢查紀錄核對：${miss?`❗ 系統可能漏登 ${miss} 筆`:"沒有漏登"}${diff?`、⚠ 不一致 ${diff} 筆`:""}`:""),!!miss);
   },
   /* APCIS 一鍵查詢書籤：使用者自己在 APCIS 答完驗證題進站後，在同一個分頁按書籤，
      逐艘查詢（每艘間隔約 1.5 秒），讀詳細頁最上方「目前風險等級／優先級／檢查窗口」，
@@ -13041,18 +13052,25 @@ const ShipRisk={
       const row=[...document.querySelectorAll("tr")].find(r=>r.innerText.includes(imo)&&!r.querySelector("tr"));if(!row)return null;
       for(let k=0;k<2;k++){row.click();if(await un(()=>T().includes("Ship data"),15000))break;}
       if(!T().includes("Ship data"))return null;await sl(400);
-      const t=T();return t.slice(0,t.indexOf("Ship data")).replace(/MEMORANDUM[^\n]*/,"").replace(/\s+/g," ").trim();
+      const t=T();const h=t.slice(0,t.indexOf("Ship data")).replace(/MEMORANDUM[^\n]*/,"").replace(/\s+/g," ").trim();
+      /* 2026-12-17 順便讀「Inspections」檢查歷史（日期、港口、缺失數、滯留、類型），回主系統核對有沒有漏登 */
+      const rd=()=>{const o=[];document.querySelectorAll("tr").forEach(tr=>{const c=[...tr.cells].map(x=>(x.innerText||"").replace(/\s+/g," ").trim());if(c.length>=9&&/^(Initial|Follow-?up|Remote)/i.test(c[0])&&/^\d{2}\.\d{2}\.\d{4}$/.test(c[1]))o.push([c[1],c[2],c[c.length-3],c[c.length-2],c[0]]);});return o;};
+      const lg=()=>/Legend:/.test(document.body.innerText||"");
+      let ins=rd();
+      if(!ins.length&&!lg()){const tb=[...document.querySelectorAll("a,li,span,button,div,td")].find(x=>x.children.length===0&&(x.textContent||"").trim()==="Inspections");if(tb){tb.click();await un(()=>rd().length||lg(),10000);await sl(400);ins=rd();}}
+      return {h,ins,ok:ins.length>0||lg()};
     };
     const now=new Date(),stamp=now.getFullYear()+"/"+(now.getMonth()+1)+"/"+now.getDate()+" "+String(now.getHours()).padStart(2,"0")+":"+String(now.getMinutes()).padStart(2,"0");
-    const line=(code,imo,h)=>{
+    const line=(code,imo,h,ins,ok)=>{
       const lv=/High Risk/i.test(h)?"高風險 HRS":/Standard Risk/i.test(h)?"標準風險 SRS":/Low Risk/i.test(h)?"低風險 LRS":"";
       const pm=h.match(/No Priority|Priority I{1,2}\b/i);
       const ds=[...h.matchAll(/(\d{2})\.(\d{2})\.(\d{4})/g)].map(x=>x[3]+"-"+x[2]+"-"+x[1]);
-      return lv?[code,"IMO "+imo,lv,pm?pm[0]:"",ds.length>1?ds[0]+" ～ "+ds[1]:"（無窗口）",stamp].join("  "):null;
+      const il=ok?(ins&&ins.length?ins.map(x=>"\n    APCIS檢查 "+x[0].split(".").reverse().join("-")+" | "+x[1]+" | 缺失 "+x[2]+" | 滯留 "+x[3]+" | "+x[4]).join(""):"\n    APCIS檢查 （無檢查紀錄）"):"";
+      return lv?[code,"IMO "+imo,lv,pm?pm[0]:"",ds.length>1?ds[0]+" ～ "+ds[1]:"（無窗口）",stamp].join("  ")+il:null;
     };
     const lines=[],fail=[];let n=0;
     const run=async list=>{for(const [code,imo] of list){if(stop)return;st("查詢中 "+(++n)+" / "+IM.length+(fail.length?"，暫時失敗 "+fail.length+" 艘（最後會重試）":"")+"…請不要操作這個分頁");
-      let h=null;try{h=await one(imo);}catch(e){h=null;}const l=h&&line(code,imo,h);
+      let h=null;try{h=await one(imo);}catch(e){h=null;}const l=h&&line(code,imo,h.h,h.ins,h.ok);
       if(l){lines.push(l);out.value="Tokyo MOU APCIS 船隊風險查詢（"+stamp+"）\n"+lines.join("\n");}else fail.push([code,imo]);await sl(1500);}};
     await run(IM);
     if(fail.length&&!stop){const again=fail.splice(0);n=0;st("重試 "+again.length+" 艘…");await run(again);}
@@ -13067,6 +13085,44 @@ const ShipRisk={
     const m=$("#riskToolModal");
     $("#riskToolLink").href=this.bookmarklet();
     $("#riskToolN").textContent=this.ships().filter(s=>s.imo).length;
+    m.classList.add("show");
+  },
+  /* ── 2026-12-17 使用者：抓高風險船時順便核對 APCIS 檢查歷史和系統檢查紀錄的筆數（船上忘了 Key 會不知道）──
+     APCIS 只有 Tokyo MOU 區域的 PSC，所以只抓「APCIS 有、系統沒有」；日期差 2 天內算同一次；
+     複查（Follow-up）系統通常不另外登錄，不算漏登；系統資料開始以前的不比對。 */
+  _pd(s){const m=String(s||"").match(/(\d{4})\D(\d{1,2})\D(\d{1,2})/);return m?Date.UTC(+m[1],+m[2]-1,+m[3]):NaN;},
+  _sysStart(){let mn=Infinity;(App.insp||[]).forEach(r=>{if(/PSC/i.test(String(r.itype||""))){const t=this._pd(r.date);if(t<mn)mn=t;}});return isFinite(mn)?mn:0;},
+  apcisCmp(code,v){
+    v=v||((this.editing?this.draft:this.data.ships)||{})[code]||{};const ap=v.apcis;if(!Array.isArray(ap))return null;
+    const start=this._sysStart();
+    const sys=(App.insp||[]).filter(r=>r.ship===code&&/PSC/i.test(String(r.itype||""))).map(r=>({r,t:this._pd(r.date)})).filter(x=>!isNaN(x.t));
+    const used=new Set(),res=ap.map(a=>({a,t:this._pd(a.d),fu:/follow/i.test(a.type)}));
+    const pass=fu=>res.filter(x=>x.fu===fu).forEach(x=>{let best=-1,bd=Infinity;sys.forEach((y,i)=>{if(used.has(i))return;const dd=Math.abs(y.t-x.t);if(dd<=2*864e5&&dd<bd){bd=dd;best=i;}});
+      if(best>=0){used.add(best);const s=sys[best].r;x.s=s;x.dn=(+s.ndef||0)!==x.a.n;x.dt=String(s.detain||"").toUpperCase().startsWith("Y")!==x.a.det;x.st=x.fu?"ok":(x.dn||x.dt?"diff":"ok");}
+      else x.st=start&&x.t<start?"old":x.fu?"fu":"miss";});
+    pass(false);pass(true);
+    return {rows:res,miss:res.filter(x=>x.st==="miss").length,diff:res.filter(x=>x.st==="diff").length,ok:res.filter(x=>x.st==="ok").length,at:v.apcisAt||"",start};
+  },
+  cmpCell(code,v){if(!document.getElementById("rk-cmp-css"))this.showCmp("__css__");const c=this.apcisCmp(code,v);if(!c)return `<span class="hint">—</span>`;
+    const b=c.miss?`<span class="rk-cmp bad">❗ 漏登 ${c.miss}</span>`:c.diff?`<span class="rk-cmp warn">⚠ 不一致 ${c.diff}</span>`:`<span class="rk-cmp ok">✓ 對上 ${c.ok}</span>`;
+    return `<button type="button" class="rk-cmpb" onclick="ShipRisk.showCmp('${code}')" title="看逐筆比對">${b}${c.miss&&c.diff?` <span class="rk-cmp warn">⚠ ${c.diff}</span>`:""}</button>${c.at?`<div class="hint">${esc(c.at)}</div>`:""}`;},
+  showCmp(only){
+    if(!document.getElementById("rk-cmp-css")){const st=document.createElement("style");st.id="rk-cmp-css";st.textContent=`.rk-cmp{display:inline-block;border-radius:99px;padding:2px 9px;font-size:12px;font-weight:700;border:1px solid transparent;cursor:pointer;background:#eef4f9;color:#1a4c75}
+.rk-cmp.bad{background:#fdecea;color:#b3261e;border-color:#f3b8b1}.rk-cmp.warn{background:#fff4e6;color:#a4520f;border-color:#f1cf9f}.rk-cmp.ok{background:#e6f4ec;color:#1e7a46;border-color:#b9dfc8}
+button.rk-cmpb{border:0;background:none;padding:0;cursor:pointer}.rkc-t td,.rkc-t th{font-size:12.5px;white-space:nowrap}.rkc-t tr.miss td{background:#fdf1ef}.rkc-t tr.diff td{background:#fff8ee}.rkc-t tr.old td,.rkc-t tr.fu td{color:#8795a3}
+@media(max-width:700px){#rkCmpModal .modal{max-width:100%!important;margin:0}.rkc-t td,.rkc-t th{font-size:12px}}`;document.head.appendChild(st);}
+    if(only==="__css__")return;
+    let m=document.getElementById("rkCmpModal");if(!m){m=document.createElement("div");m.className="modal-bg";m.id="rkCmpModal";m.innerHTML=`<div class="modal" style="max-width:980px"><div class="mh"><h3>📋 APCIS 檢查歷史 ↔ 系統 PSC 檢查紀錄</h3><button class="x" onclick="document.getElementById('rkCmpModal').classList.remove('show')">✕</button></div><div class="mb" id="rkCmpBody"></div></div>`;document.body.appendChild(m);}
+    const src=(this.editing?this.draft:this.data.ships)||{};const codes=only?[only]:this.ships().map(s=>s.code).filter(c=>{const r=this.apcisCmp(c,src[c]);return r&&(r.miss||r.diff);});
+    const ST={miss:["❗ 系統沒有","miss"],diff:["⚠ 不一致","diff"],ok:["✓ 對上","ok"],fu:["複查（不另登錄）","fu"],old:["系統資料開始前","old"]};
+    const fd=s=>{const t=this._pd(s);if(isNaN(t))return esc(s||"");const d=new Date(t);return `${d.getUTCFullYear()}/${d.getUTCMonth()+1}/${d.getUTCDate()}`;};
+    const st0=this._sysStart();
+    const body=codes.map(c=>{const r=this.apcisCmp(c,src[c]);if(!r)return "";
+      return `<h4 style="margin:12px 0 6px;color:var(--navy)">${esc(shipFullLabel(c))}　<span class="hint">APCIS ${r.rows.length} 筆・查詢 ${esc(r.at||"")}</span>　${r.miss?`<span class="rk-cmp bad">❗ 漏登 ${r.miss}</span>`:""} ${r.diff?`<span class="rk-cmp warn">⚠ 不一致 ${r.diff}</span>`:""}</h4>
+      <div class="tblwrap" style="overflow-x:auto"><table class="tbl rkc-t"><thead><tr><th>APCIS 日期</th><th>港口</th><th>類型</th><th>APCIS 缺失／滯留</th><th>系統紀錄</th><th>結果</th></tr></thead><tbody>
+      ${r.rows.map(x=>`<tr class="${x.st}"><td style="font-family:var(--mono)">${fd(x.a.d)}</td><td>${esc(x.a.place)}</td><td>${esc(x.a.type)}</td><td>${x.a.n} 項${x.a.det?`・<b style="color:#b3261e">滯留</b>`:""}</td>
+        <td>${x.s?`${esc(x.s.date)}・${esc(x.s.ndef||"0")} 項${String(x.s.detain||"").toUpperCase().startsWith("Y")?"・滯留":""}${x.dn?` <b style="color:#a4520f">（缺失數不同）</b>`:""}${x.dt?` <b style="color:#a4520f">（滯留不同）</b>`:""}`:`<span class="hint">—</span>`}</td><td><b>${ST[x.st][0]}</b></td></tr>`).join("")}</tbody></table></div>`;}).join("");
+    document.getElementById("rkCmpBody").innerHTML=`<p class="hint" style="margin:0 0 6px;line-height:1.7">APCIS 只有 <b>Tokyo MOU 區域</b>的港口國檢查，所以只找「APCIS 有、系統沒有」（日期差 2 天內算同一次）。複查（Follow-up）系統通常不另外登錄，不算漏登；系統 PSC 資料從 ${st0?fd(new Date(st0).toISOString()):"—"} 開始，更早的不比對。漏登的請通知船上補登，補登後這裡會自動變成 ✓。</p>`+(body||`<p style="font-weight:700;color:#1e7a46">✓ 沒有漏登或不一致的紀錄。</p>`);
     m.classList.add("show");
   },
   /* 其他頁面（檢查管控等）在船名旁標示 Tokyo MOU 高風險船 */
@@ -13088,7 +13144,7 @@ const ShipRisk={
     box.innerHTML=`
       <div class="hint" style="margin:0 0 8px">${meta}。資料來源：Tokyo MOU APCIS（需人工查詢，網站有防機器人驗證，系統不自動抓取）。${ed?"<b style=\"color:var(--signal-d)\">編輯中：可逐船修改，或按「📋 貼上更新」貼上整張清單；修改風險時查詢日期自動填今天。</b>":""}</div>
       <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px">
-        <span class="rk-lv hrs">▲ 高風險 HRS：${cnt("HRS")} 艘</span><span class="rk-lv srs">◆ 標準風險 SRS：${cnt("SRS")} 艘</span><span class="rk-lv lrs">● 低風險 LRS：${cnt("LRS")} 艘</span>${none?`<span class="rk-lv">未登錄：${none} 艘</span>`:""}
+        <span class="rk-lv hrs">▲ 高風險 HRS：${cnt("HRS")} 艘</span><span class="rk-lv srs">◆ 標準風險 SRS：${cnt("SRS")} 艘</span><span class="rk-lv lrs">● 低風險 LRS：${cnt("LRS")} 艘</span>${none?`<span class="rk-lv">未登錄：${none} 艘</span>`:""}${(()=>{let m=0,dd=0,sh=0,h=0;list.forEach(({s,v})=>{const c=this.apcisCmp(s.code,v);if(c){h++;m+=c.miss;dd+=c.diff;if(c.miss)sh++;}});return h?`<button type="button" class="rk-cmp ${m?"bad":dd?"warn":"ok"}" onclick="ShipRisk.showCmp()" title="比對 APCIS 檢查歷史和系統的 PSC 檢查紀錄">${m?`❗ 系統可能漏登 PSC ${m} 筆（${sh} 艘）`:"✓ PSC 檢查紀錄都有登錄"}${dd?`・⚠ 不一致 ${dd} 筆`:""}</button>`:"";})()}
       </div>
       <details class="rk-help" style="margin:0 0 10px;border:1px solid var(--line);border-radius:8px;background:#f7f9fb;padding:8px 12px">
         <summary style="cursor:pointer;font-weight:700;color:var(--navy)">ⓘ 風險等級、檢查窗口與優先級說明（Tokyo MOU NIR）</summary>
@@ -13106,7 +13162,7 @@ const ShipRisk={
             <div class="hint" style="margin-top:4px">臨時因素（被檢舉、事故、碰撞擱淺、前次滯留等）不論優先級都可能直接被檢查。定義以 Tokyo MOU 官網 PSC 手冊為準。</div></div>
         </div>
       </details>
-      <div class="tblwrap"><table class="tbl rk-t"><thead><tr><th>船名 / IMO</th><th>Tokyo MOU 目前風險</th><th>檢查優先級 / 窗口</th><th>Paris MoU</th><th>USCG</th><th>查詢日期</th><th>備註</th></tr></thead><tbody>
+      <div class="tblwrap"><table class="tbl rk-t"><thead><tr><th>船名 / IMO</th><th>Tokyo MOU 目前風險</th><th>檢查優先級 / 窗口</th><th>Paris MoU</th><th>USCG</th><th>查詢日期</th><th>檢查紀錄核對<div class="hint" style="font-weight:400">APCIS ↔ 系統 PSC</div></th><th>備註</th></tr></thead><tbody>
       ${list.map(({s,v})=>`<tr class="${v.tmou==="HRS"?"rk-hrs":""}">
         <td><b>${esc(shipFullLabel(s.code))}</b><div class="hint">IMO ${esc(s.imo||"—")}</div></td>
         <td>${ed?`<select onchange="ShipRisk.setF('${s.code}','tmou',this.value)"><option value="">未登錄</option>${Object.entries(this.LV).map(([k,L])=>`<option value="${k}" ${v.tmou===k?"selected":""}>${L.t}</option>`).join("")}</select>`:this.lvHtml(v.tmou)}</td>
@@ -13115,6 +13171,7 @@ const ShipRisk={
         <td>${ed?inp(s.code,"paris",v.paris,"text",100):esc(v.paris||"")||'<span class="hint">—</span>'}</td>
         <td>${ed?inp(s.code,"uscg",v.uscg,"text",100):esc(v.uscg||"")||'<span class="hint">—</span>'}</td>
         <td style="font-family:var(--mono);white-space:nowrap">${ed?inp(s.code,"checked",v.checked,"text",100):esc(v.checked||"")}</td>
+        <td>${this.cmpCell(s.code,v)}</td>
         <td>${ed?inp(s.code,"note",v.note,"text",160):esc(v.note||"")}</td></tr>`).join("")}
       </tbody></table></div>`;
   },
@@ -46697,7 +46754,10 @@ body.tn .msel .panel .chip.op:hover{background:#eef3f8}
   .ovx-cmpbar .seg button{border:0;border-right:1px solid #c9d5e0;background:#fff;color:#41566b;font-weight:700;font-size:12.5px;padding:5px 12px;cursor:pointer;min-height:32px}.ovx-cmpbar .seg button:last-child{border-right:0}
   .ovx-cmpbar .seg button.on{background:#1a4c75;color:#fff}.ovx-cmpbar .hint{font-size:12px;color:#6b7c88}
   .ovx-mtx td.yr.mo{font-size:13.5px;white-space:nowrap}.ovx-mtx td.mk{white-space:nowrap}.ovx-mtx tr.ymh td{background:#eef3f8;color:#1a4c75;font-weight:800;text-align:left;padding:5px 10px;border-top:2px solid #c9d5e0}
-  @media(max-width:700px){.ovx-cmpbar .hint{display:none}.ovx-mtx td.yr{position:sticky;left:0;z-index:1}}
+  .ovx-mtx.mT td.srcn{text-align:left;font-weight:700;color:#1a4c75;background:#f7f9fb;white-space:nowrap;min-width:120px}.ovx-mtx.mT th.srch{text-align:left}
+  .ovx-mtx.mT tr.gh td{color:#fff;text-align:left;letter-spacing:3px;font-weight:800;padding:4px 10px}.ovx-mtx.mT tr.gh td.gext{background:#2f6690}.ovx-mtx.mT tr.gh td.gint{background:#d97a2b}
+  .ovx-mtx.mT td.tot,.ovx-mtx.mT th.tot{background:#eef3f8;font-weight:800;border-left:2px solid #c9d5e0}.ovx-mtx.mT th{min-width:46px}
+  @media(max-width:700px){.ovx-mtx.mT td.srcn{position:sticky;left:0;z-index:1;min-width:96px;white-space:normal}.ovx-cmpbar .hint{display:none}.ovx-mtx td.yr{position:sticky;left:0;z-index:1}}
   /* 依月份分組 */
   #ov-tbody tr.ovx-mh td{background:#eef3f8!important;font-weight:800;color:#1a4c75;padding:6px 10px;font-size:13px}
   #ov-tbody tr.ovx-mh td span{font-weight:500;color:#6b7c88;margin-left:10px}
@@ -46827,10 +46887,24 @@ body.tn .msel .panel .chip.op:hover{background:#eef3f8}
     const ys=[...new Set(b.map(r=>String(ymOf(r.date)).slice(0,L)).filter(v=>v&&v.length===L))].sort().reverse();
     const MET=[["n","次數"],["d","缺失"],["avg","平均"]].filter(x=>CK==="all"||x[0]===CK);
     const plab=y=>CM==="m"?`${+y.slice(5)} 月`:y;
-    const bar=`<div class="ovx-cmpbar"><span class="seg">${[["y","逐年"],["m","逐月"]].map(([k,l])=>`<button type="button" data-cm="${k}" class="${CM===k?"on":""}">${l}</button>`).join("")}</span><span class="seg">${[["all","全部"],["n","次數"],["d","缺失"],["avg","平均"]].map(([k,l])=>`<button type="button" data-ck="${k}" class="${CK===k?"on":""}">${l}</button>`).join("")}</span><span class="hint">${CM==="m"?"依目前篩選的期間，列出有檢查紀錄的月份":"依目前篩選的期間，每年一列"}</span></div>`;
+    const bar=`<div class="ovx-cmpbar"><span class="seg">${[["y","逐年"],["m","逐月"]].map(([k,l])=>`<button type="button" data-cm="${k}" class="${CM===k?"on":""}">${l}</button>`).join("")}</span><span class="seg">${[["all","全部"],["n","次數"],["d","缺失"],["avg","平均"]].map(([k,l])=>`<button type="button" data-ck="${k}" class="${CK===k?"on":""}">${l}</button>`).join("")}</span><span class="hint">${CM==="m"?"依目前篩選的期間；一年一張，月份由左到右":"依目前篩選的期間，每年一列"}</span></div>`;
     const ex=(G.find(g=>g[1]==="ext")||[,,[]])[2],inn=(G.find(g=>g[1]==="int")||[,,[]])[2],cols=[...ex,...inn];
     const cell=(t,y,k)=>{const a=b.filter(r=>r.itype===t&&String(ymOf(r.date)).startsWith(y));const sep=t===inn[0]?"gsep":"";if(!a.length)return `<td class="nil ${sep}">–</td>`;const n=a.reduce((s,r)=>s+(+r.ndef||0),0);
       return `<td class="v ${k==="avg"?"avg":""} ${sep}">${k==="n"?a.length:k==="d"?n:(n/a.length).toFixed(1)}</td>`;};
+    /* 2026-12-17 使用者：逐月要月份由左到右 1～12 月、左邊是檢查來源 → 一年一張，可切年度 */
+    if(CM==="m"){
+      const yrs=[...new Set(b.map(r=>String(ymOf(r.date)).slice(0,4)).filter(v=>/^\d{4}$/.test(v)))].sort().reverse();
+      const CY=yrs.includes(cmpTable.yr)?cmpTable.yr:yrs[0],MS=Array.from({length:12},(_,i)=>`${CY}-${String(i+1).padStart(2,"0")}`),nm=MET.length>1;
+      const cellM=(t,p,k,c)=>{const a=b.filter(r=>r.itype===t&&String(ymOf(r.date)).startsWith(p));if(!a.length)return `<td class="nil ${c||""}">–</td>`;const n=a.reduce((s,r)=>s+(+r.ndef||0),0);
+        return `<td class="v ${k==="avg"?"avg":""} ${c||""}">${k==="n"?a.length:k==="d"?n:(n/a.length).toFixed(1)}</td>`;};
+      const ybar=yrs.length>1?`<span class="seg">${yrs.map(y=>`<button type="button" data-cy="${y}" class="${y===CY?"on":""}">${y} 年</button>`).join("")}</span>`:CY?`<b style="color:#1a4c75">${CY} 年</b>`:"";
+      const sec=(lab,cls,list)=>list.length?`<tr class="gh"><td colspan="${(nm?2:1)+13}" class="${cls}">${lab}</td></tr>`+list.map(t=>MET.map(([k,l],i)=>`<tr class="${i===0?"ytop":""}">${i===0?`<td rowspan="${MET.length}" class="srcn">${esc(t)}</td>`:""}${nm?`<td class="mk">${l}</td>`:""}${MS.map(m=>cellM(t,m,k)).join("")}${cellM(t,CY,k,"tot")}</tr>`).join("")).join(""):"";
+      box.innerHTML=bar.replace('<span class="hint">',ybar+'<span class="hint">')+(cols.length&&CY?`<table class="ovx-mtx mT"><tr><th colspan="${nm?2:1}" class="srch">檢查來源</th>${MS.map((m,i)=>`<th>${i+1} 月</th>`).join("")}<th class="tot">全年</th></tr>${sec("外部","gext",ex)}${sec("內部","gint",inn)}</table>`:"");
+      box.querySelectorAll("[data-cm]").forEach(x=>x.onclick=()=>{cmpTable.mode=x.dataset.cm;cmpTable();});
+      box.querySelectorAll("[data-ck]").forEach(x=>x.onclick=()=>{cmpTable.met=x.dataset.ck;cmpTable();});
+      box.querySelectorAll("[data-cy]").forEach(x=>x.onclick=()=>{cmpTable.yr=x.dataset.cy;cmpTable();});
+      return;
+    }
     box.innerHTML=cols.length?`${bar}<table class="ovx-mtx"><tr><th rowspan="2" colspan="${MET.length>1?2:1}">${CM==="m"?"月份":"年份"}</th>${ex.length?`<th colspan="${ex.length}" class="gext">外部</th>`:""}${inn.length?`<th colspan="${inn.length}" class="gint gsep">內部</th>`:""}</tr>
       <tr>${cols.map(t=>`<th class="src ${t===inn[0]?"gsep":""}">${esc(t)}</th>`).join("")}</tr>
       ${ys.map((y,yi)=>{const yh=CM==="m"&&(yi===0||ys[yi-1].slice(0,4)!==y.slice(0,4))?`<tr class="ymh"><td colspan="${cols.length+(MET.length>1?2:1)}">${y.slice(0,4)} 年</td></tr>`:"";
@@ -52606,4 +52680,95 @@ const CrewNow={
   }
 };
 CrewNow.init();
+</script>
+<script>
+/* ══════ 2026-12-17 使用者：檢查紀錄、缺失紀錄要能偵測重複筆數 ══════
+   完全重複＝船名／日期／來源／檢查員／地點（缺失：船名／日期／來源／內容）逐字相同，幾乎都是重複匯入；
+   疑似重複＝同船同日同來源（缺失再加內容去掉空白標點後相同），只提醒、不預設勾選。
+   刪除限 Owner，一律先放回收筒（30 天可還原），每組至少留一筆。 */
+const DupChk={
+  type:"insp",tab:"ex",G:{ex:[],su:[]},
+  nz(s){return String(s||"").normalize("NFKC").toLowerCase().replace(/[\s\p{P}\p{S}]/gu,"");},
+  dk(s){const m=String(s||"").match(/(\d{4})\D(\d{1,2})\D(\d{1,2})/);return m?`${m[1]}-${m[2].padStart(2,"0")}-${m[3].padStart(2,"0")}`:String(s||"").trim();},
+  k(a){return a.map(x=>String(x==null?"":x).trim()).join("‖");},
+  scan(type){
+    const arr=type==="defs"?(App.defs||[]):(App.insp||[]);
+    const exK=type==="defs"?d=>String(d.detail||"").trim()?this.k([d.ship,d.date,d.itype,d.detail]):null:d=>this.k([d.ship,d.date,d.itype,d.inspector,d.loc]);
+    const suK=type==="defs"?d=>this.nz(d.detail)?this.k([d.ship,this.dk(d.date),this.nz(d.itype),this.nz(d.detail)]):null:d=>this.k([d.ship,this.dk(d.date),this.nz(d.itype)]);
+    const grp=f=>{const m=new Map();arr.forEach(d=>{const k=f(d);if(!k)return;if(!m.has(k))m.set(k,[]);m.get(k).push(d);});return [...m.values()].filter(g=>g.length>1);};
+    const ex=grp(exK),exSet=new Set(ex.map(g=>exK(g[0])));
+    const su=grp(suK).filter(g=>!(new Set(g.map(exK)).size===1&&exSet.has(exK(g[0]))));
+    const ord=(a,b)=>String(this.dk(b[0].date)).localeCompare(String(this.dk(a[0].date)));
+    return {ex:ex.sort(ord),su:su.sort(ord)};
+  },
+  count(type){const g=this.scan(type);return {ex:g.ex.reduce((s,x)=>s+x.length-1,0),su:g.su.length,exG:g.ex.length};},
+  isOwner(){return typeof Role!=="undefined"&&Role.isOwner&&Role.isOwner();},
+  open(type){this.type=type;this.G=this.scan(type);this.tab=this.G.ex.length||!this.G.su.length?"ex":"su";this.ensure();this.paint();document.getElementById("dupcModal").classList.add("show");},
+  ensure(){
+    if(document.getElementById("dupcModal"))return;
+    const st=document.createElement("style");st.textContent=`
+#dupcModal .modal{max-width:1000px}.dupc-seg{display:inline-flex;border:1px solid #c9d5e0;border-radius:8px;overflow:hidden;margin:0 0 10px}
+.dupc-seg button{border:0;border-right:1px solid #c9d5e0;background:#fff;color:#41566b;font-weight:700;font-size:13px;padding:7px 14px;cursor:pointer;min-height:36px}.dupc-seg button:last-child{border-right:0}.dupc-seg button.on{background:#1a4c75;color:#fff}
+.dupc-g{border:1px solid #dde4ea;border-radius:10px;padding:8px 10px;margin:0 0 8px;background:#fff}.dupc-g.su{border-left:4px solid #d97a2b}.dupc-g.ex{border-left:4px solid #b3261e}
+.dupc-h{font-size:13px;color:#1a4c75;font-weight:700;margin-bottom:4px;display:flex;flex-wrap:wrap;gap:4px 10px}.dupc-h .hint{font-weight:400}
+.dupc-r{display:flex;align-items:flex-start;gap:8px;font-size:12.5px;padding:5px 2px;border-top:1px dashed #e6ebf0;line-height:1.5}.dupc-r:first-of-type{border-top:0}
+.dupc-r input{margin-top:3px;width:18px;height:18px;flex:none}.dupc-r .f{display:flex;flex-wrap:wrap;gap:2px 12px;flex:1;min-width:0}.dupc-r .f span{overflow-wrap:anywhere}.dupc-r .f .df{color:#a4520f;font-weight:700}
+.dupc-bar{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:8px;position:sticky;bottom:-1px;background:#fff;padding:8px 0;border-top:1px solid #eef1f4}
+.dupc-n{display:inline-block;min-width:18px;padding:0 5px;margin-left:4px;border-radius:99px;background:#b3261e;color:#fff;font-size:11px;font-weight:800;text-align:center}.dupc-n.s{background:#d97a2b}
+@media(max-width:700px){#dupcModal .modal{max-width:100%;margin:0}.dupc-seg{display:flex}.dupc-seg button{flex:1;padding:7px 6px}}`;document.head.appendChild(st);
+    const m=document.createElement("div");m.className="modal-bg";m.id="dupcModal";
+    m.innerHTML=`<div class="modal"><div class="mh"><h3 id="dupcTitle">🔍 檢查重複</h3><button class="x" onclick="document.getElementById('dupcModal').classList.remove('show')">✕</button></div><div class="mb" id="dupcBody"></div></div>`;
+    document.body.appendChild(m);
+    m.addEventListener("click",e=>{const b=e.target.closest("[data-dt]");if(b){this.tab=b.dataset.dt;this.paint();}});
+  },
+  fields(d){const T=this.type;return T==="defs"?[["內容",String(d.detail||"").slice(0,160)+(String(d.detail||"").length>160?"…":"")],["日期",d.date],["來源",d.itype],["檢查員",d.inspector],["改善單",d.intAuditId?"有":""]]
+    :[["檢查員",d.inspector],["地點",d.loc],["日期",d.date],["來源",d.itype],["缺失數",d.ndef||"0"],["扣船",String(d.detain||"").toUpperCase().startsWith("Y")?"是":""]];},
+  paint(){
+    const T=this.type,G=this.G,L=G[this.tab],own=this.isOwner(),name=T==="defs"?"缺失紀錄":"檢查紀錄";
+    document.getElementById("dupcTitle").textContent=`🔍 ${name}：檢查重複`;
+    const exN=G.ex.reduce((s,g)=>s+g.length-1,0);
+    const desc=this.tab==="ex"?(T==="defs"?"船名、日期、檢查來源、缺失內容<b>逐字相同</b>，幾乎都是同一批資料<b>重複匯入</b>。":"船名、日期、檢查來源、檢查員、地點<b>全部相同</b>，幾乎都是<b>重複匯入或重複登錄</b>。")
+      :(T==="defs"?"同船、同日、同來源，缺失內容去掉空白和標點後一樣（例如只差一個逗號或換行）。<b>請自己判斷</b>是不是同一筆。":"同船、同日、同檢查來源，但檢查員或地點寫法不同（例如同一次 PSC 登錄兩次）。也可能真的是同一天兩次檢查，<b>請自己判斷</b>。");
+    const grp=(g,gi)=>{const F=g.map(d=>this.fields(d));const diff=F[0].map((_,i)=>new Set(F.map(f=>String(f[i][1]||""))).size>1);
+      return `<div class="dupc-g ${this.tab}"><div class="dupc-h"><span>${esc(typeof shipFullLabel==="function"?shipFullLabel(g[0].ship):g[0].ship)}</span><span>${esc(g[0].date||"")}</span><span>${esc(g[0].itype||"")}</span><span class="hint">${g.length} 筆</span></div>
+      ${g.map((d,i)=>`<label class="dupc-r">${own?`<input type="checkbox" class="dupc-chk" data-gi="${gi}" data-id="${esc(String(d.id))}">`:""}<div class="f"><span class="hint">#${esc(String(d.id))}</span>${F[i].filter((f,j)=>f[1]!==""&&f[1]!=null||diff[j]).map((f,j0)=>{const j=F[i].indexOf(f);return `<span class="${diff[j]?"df":""}">${f[0]}：${esc(String(f[1]||"（空白）"))}</span>`;}).join("")}<span class="hint">${d._impAt?`匯入 ${esc(new Date(d._impAt).toLocaleString("zh-TW",{hour12:false}))}${d._impBy?"・"+esc(d._impBy):""}`:"手動建立／無匯入紀錄"}</span></div></label>`).join("")}</div>`;};
+    document.getElementById("dupcBody").innerHTML=`<div class="dupc-seg"><button type="button" data-dt="ex" class="${this.tab==="ex"?"on":""}">完全重複 ${G.ex.length} 組${exN?`（多 ${exN} 筆）`:""}</button><button type="button" data-dt="su" class="${this.tab==="su"?"on":""}">疑似重複 ${G.su.length} 組</button></div>
+      <p class="hint" style="margin:0 0 8px;line-height:1.7">${desc}${this.tab==="su"?"橘字＝同一組裡寫法不同的欄位。":""}</p>
+      ${L.length?L.map(grp).join(""):`<p style="font-weight:700;color:#1e7a46;margin:14px 0">✓ 目前沒有${this.tab==="ex"?"完全重複":"疑似重複"}的${name}。</p>`}
+      ${own&&L.length?`<div class="dupc-bar">${this.tab==="ex"?`<button class="btn sm" type="button" onclick="DupChk.autoSel()">🤖 自動勾選（每組留最早建立的一筆）</button>`:""}<button class="btn sm danger" type="button" onclick="DupChk.del()">🗑 刪除勾選的（先放回收筒，30 天內可還原）</button><span class="hint">每組至少要留一筆</span></div>`:L.length?`<p class="hint">刪除限 Owner 操作。</p>`:""}`;
+  },
+  autoSel(){const L=this.G[this.tab];document.querySelectorAll(".dupc-chk").forEach(x=>x.checked=false);
+    L.forEach((g,gi)=>{const keep=String([...g].sort((a,b)=>(a._impAt||0)-(b._impAt||0)||Number(a.id)-Number(b.id))[0].id);document.querySelectorAll(`.dupc-chk[data-gi="${gi}"]`).forEach(x=>{if(x.dataset.id!==keep)x.checked=true;});});
+    toast(`已勾選 ${document.querySelectorAll(".dupc-chk:checked").length} 筆，請確認後再按刪除`);},
+  del(){
+    if(!this.isOwner()){toast("⚠ 刪除限 Owner 操作",true);return;}
+    const ck=[...document.querySelectorAll(".dupc-chk:checked")];if(!ck.length){toast("⚠ 請先勾選要刪除的紀錄",true);return;}
+    const L=this.G[this.tab],by={};ck.forEach(x=>(by[x.dataset.gi]=by[x.dataset.gi]||[]).push(x));
+    for(const gi in by){if(by[gi].length>=(L[+gi]||[]).length){toast(`⚠ 第 ${+gi+1} 組不能整組刪掉，至少要留一筆`,true);return;}}
+    const T=this.type,arrName=T==="defs"?"defs":"insp",ids=new Set(ck.map(x=>x.dataset.id)),arr=App[arrName]||[];let n=0;
+    if(typeof RecycleBin==="undefined"){toast("⚠ 找不到回收筒，沒有刪除",true);return;}
+    arr.forEach(r=>{if(!ids.has(String(r.id)))return;RecycleBin.add(T,r,`${r.ship||""} ${r.date||""}：${String(r.detail||r.inspector||"").slice(0,40)}（檢查重複刪除）`);n++;});
+    App[arrName]=arr.filter(r=>!ids.has(String(r.id)));
+    App.saveAll();if(typeof Cloud!=="undefined"&&Cloud.flushNow)Cloud.flushNow();if(App.refreshMeta)App.refreshMeta();
+    if(typeof Audit!=="undefined")Audit.log("刪除",T==="defs"?"缺失紀錄":"檢查紀錄",`檢查重複刪除 ${n} 筆（${this.tab==="ex"?"完全重複":"疑似重複"}）`);
+    try{if(T==="defs"&&typeof Defs!=="undefined")Defs.render();else if(typeof Ov!=="undefined")Ov.render();}catch(e){}
+    toast(`✓ 已刪除 ${n} 筆，放在回收筒（30 天內可還原）`);this.G=this.scan(T);this.paint();this.badges(true);
+  },
+  btn(id,type){const b=document.createElement("button");b.type="button";b.className="btn sm";b.id=id;b.title="找重複登錄／重複匯入的紀錄";b.innerHTML=`🔍 檢查重複<span class="dupc-n" style="display:none"></span>`;b.onclick=()=>this.open(type);return b;},
+  _cnt:{},_at:0,
+  badges(force){
+    if(!(App&&(App.insp||[]).length))return;
+    if(force||Date.now()-this._at>30000){this._at=Date.now();this._cnt={insp:this.count("insp"),defs:this.count("defs")};}
+    [["dupc-ov","insp"],["dupc-defs","defs"]].forEach(([id,t])=>{const b=document.getElementById(id),c=this._cnt[t];if(!b||!c)return;const s=b.querySelector(".dupc-n");
+      if(c.ex){s.style.display="";s.className="dupc-n";s.textContent=c.ex;b.title=`完全重複多 ${c.ex} 筆、疑似重複 ${c.su} 組`;}else if(c.su){s.style.display="";s.className="dupc-n s";s.textContent=c.su;b.title=`疑似重複 ${c.su} 組`;}else s.style.display="none";});
+  },
+  inject(){
+    try{
+      const r=document.getElementById("ovx-risk");if(r&&!document.getElementById("dupc-ov"))r.after(this.btn("dupc-ov","insp"));
+      if(!document.getElementById("dupc-defs")){const h=[...document.querySelectorAll("#tab-defs h3")].find(x=>/缺失紀錄明細/.test(x.textContent));const sp=h&&h.querySelector("span[style*='margin-left:auto']");if(sp)sp.prepend(this.btn("dupc-defs","defs"));}
+      this.badges();
+    }catch(e){}
+  }
+};
+setInterval(()=>DupChk.inject(),1500);
 </script>
