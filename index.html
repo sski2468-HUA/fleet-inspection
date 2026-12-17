@@ -11748,8 +11748,8 @@ const RecycleBin={
   reinsert(item){
     const r=item.record;
     switch(item.type){
-      case "insp": App.insp.push(r);return true;
-      case "defs": App.defs.push(r);return true;
+      case "insp": try{if(typeof RecTomb!=="undefined")RecTomb.remove("inspections",r.id);}catch(e){} App.insp.push(r);return true;
+      case "defs": try{if(typeof RecTomb!=="undefined")RecTomb.remove("deficiencies",r.id);}catch(e){} App.defs.push(r);return true;
       case "ships":
         if(typeof SHIPINFO!=="undefined"){
           SHIPINFO.push(r);
@@ -11820,6 +11820,39 @@ const RecycleBin={
    ‧ 同步時：清單裡的 id 一律不准再上傳，並從本機移除；雲端如果又出現（被舊電腦傳回去）會自動再刪掉。
    ‧ 「已刪除的紀錄」視窗：可查看內容、誤刪可恢復（恢復＝從清單移除並放回填單紀錄）。
    ‧ 保留 180 天。寫入一律「先讀最新、再改、再寫」，兩個人同時刪也不會互相蓋掉。 */
+/* ══ 2026-12-17 已刪除的檢查／缺失紀錄 id（app_db rec_deleted）══
+   問題：開著很久的舊分頁／另一台電腦，本機還留著別人（或自己在別的分頁）刪掉的紀錄；同一個瀏覽器的分頁共用同步快照，
+   快照裡已經沒有它，舊分頁一存檔就把它當「新紀錄」傳回雲端（B202 PSC 2026/11/9 被朱世毅、陳思樺各刪一次又出現）。
+   作法：每次真的從雲端刪除成功，就把 id 記進 rec_deleted；上傳前一律濾掉這些 id、並從本機拿掉。資源回收桶還原時移除。 */
+const RecTomb={
+  KEY:"rec_deleted",KEEP_DAYS:180,KEYS:["inspections","deficiencies"],
+  map:{inspections:{},deficiencies:{}},_at:0,
+  _fresh(p){const cut=Date.now()-this.KEEP_DAYS*86400000,o={inspections:{},deficiencies:{}};
+    this.KEYS.forEach(k=>{const m=(p&&p[k])||{};Object.keys(m).forEach(id=>{if((+m[id]||0)>=cut)o[k][id]=+m[id];});});return o;},
+  has(key,id){return !!(this.map[key]&&this.map[key][String(id)]);},
+  async _fetch(){if(typeof Cloud==="undefined"||!Cloud.enabled())return null;
+    const rows=await Cloud.api(`app_db?select=payload&k=eq.${this.KEY}`);return this._fresh(rows&&rows[0]&&rows[0].payload);},
+  async _write(m){await Cloud.api("app_db?on_conflict=k",{method:"POST",headers:Object.assign(Cloud.hdr(),{"Prefer":"resolution=merge-duplicates"}),
+      body:JSON.stringify([{k:this.KEY,updated:Date.now(),by:(typeof Audit!=="undefined"?Audit.user():""),payload:m}])});this.map=m;},
+  async load(quiet){this._at=Date.now();try{const m=await this._fetch();if(m)this.map=m;}catch(e){console.warn("RecTomb.load",e);}if(!quiet)this.enforce();},
+  /* 本機還留著已刪除的 → 拿掉；同步快照裡還有（代表雲端那筆又被傳回去了）→ 排一次同步，把雲端那筆刪掉 */
+  enforce(){let ch=false;
+    [["inspections","insp"],["deficiencies","defs"]].forEach(([k,a])=>{const m=this.map[k];if(!m||!Object.keys(m).length)return;
+      const before=(App[a]||[]).length;App[a]=(App[a]||[]).filter(r=>!(r&&m[String(r.id)]));let need=before!==App[a].length;ch=ch||need;
+      try{const snap=RecordSync.loadSnap(k)||{};if(Object.keys(snap).some(id=>m[id]))need=true;}catch(e){}
+      if(need&&typeof RecordSync!=="undefined")RecordSync.queuePush(k);});
+    if(ch){try{App.saveAll();}catch(e){}try{if(App.refreshMeta)App.refreshMeta();}catch(e){}}},
+  dropUpserts(key,upserts,curMap,idField){const m=this.map[key];if(!m||!upserts||!upserts.length)return 0;let n=0;
+    for(let i=upserts.length-1;i>=0;i--){const id=String(upserts[i][idField||"id"]);if(m[id]){upserts.splice(i,1);if(curMap)delete curMap[id];n++;}}
+    if(n){const a=key==="inspections"?"insp":"defs";App[a]=(App[a]||[]).filter(r=>!(r&&m[String(r.id)]));try{App.saveAll();}catch(e){}
+      try{Audit.log("保護","雲端同步",`擋下 ${n} 筆已刪除的${key==="inspections"?"檢查":"缺失"}紀錄被舊資料傳回雲端`);}catch(e){}}
+    return n;},
+  async add(key,ids){if(!this.KEYS.includes(key)||!ids||!ids.length)return;const now=Date.now();
+    ids.forEach(id=>{this.map[key][String(id)]=now;}); // 本機先生效
+    const latest=await this._fetch();if(!latest)return;ids.forEach(id=>{latest[key][String(id)]=now;});await this._write(latest);},
+  async remove(key,id){if(!this.map[key])return;delete this.map[key][String(id)];
+    try{const latest=await this._fetch();if(latest&&latest[key][String(id)]){delete latest[key][String(id)];await this._write(latest);}}catch(e){console.warn("RecTomb.remove",e);}}
+};
 const AirDel={
   KEY:"air_deleted",KEEP_DAYS:180,
   list:[],_loaded:false,
@@ -40286,7 +40319,11 @@ grant select, insert, update, delete on public.sync_insp, public.sync_defs, publ
       }
       // 2026-11-06 上傳填單前，「已刪除的紀錄」清單超過 2 分鐘沒更新就先重讀一次（別人剛刪的也擋得住）
       if(key==="airReviews"&&typeof AirDel!=="undefined"&&Date.now()-AirDel._at>120000){try{await AirDel.load();}catch(e){}}
+      // 2026-12-17 檢查／缺失紀錄也一樣：上傳前「已刪除 id」清單超過 2 分鐘沒更新就先重讀
+      if((key==="inspections"||key==="deficiencies")&&typeof RecTomb!=="undefined"&&Date.now()-RecTomb._at>120000){try{await RecTomb.load(true);}catch(e){}}
       const {curMap,upserts,deletes}=this.diff(key);
+      // 2026-12-17 B202 PSC 11/9 被刪兩次又被舊分頁傳回：已刪除的 id 一律不上傳，並從本機拿掉
+      if(typeof RecTomb!=="undefined")RecTomb.dropUpserts(key,upserts,curMap,idField);
       // ⚠ 大量刪除保險絲：正常操作一次不會刪掉幾十筆。若 diff 算出要刪除的筆數異常龐大
       // （超過 20 筆、且佔雲端既有紀錄一成以上），極可能是本機資料異常（例如載入不完整、
       // 快照錯亂）造成的誤判，這時寧可停下來問使用者，也不要靜默把雲端資料刪光。
@@ -40354,6 +40391,7 @@ grant select, insert, update, delete on public.sync_insp, public.sync_defs, publ
         for(let i=0;i<idList.length;i+=200){
           await Cloud.api(`${cfg.table}?id=in.(${idList.slice(i,i+200).join(",")})`,{method:"DELETE",headers:Cloud.hdr()});
         }
+        try{if(typeof RecTomb!=="undefined")await RecTomb.add(key,deletes);}catch(e){console.warn("RecTomb.add",e);}
       }
       this.saveSnap(key,curMap); // 成功才更新快照；失敗的話下次還是會被判定為「有差異」而重試
       this._clearUnsent(key);
@@ -40566,6 +40604,7 @@ const Cloud={
         try{if(typeof TaskTomb!=="undefined")await TaskTomb.purgeCloud();}catch(e){console.warn("startup tombstone purge",e);}
         // 已刪除的填單清單要在第一次同步「之前」讀到，否則舊電腦會先把被刪的填單又傳回雲端
         try{if(typeof AirDel!=="undefined")await AirDel.load();}catch(e){console.warn("startup AirDel load",e);}
+        try{if(typeof RecTomb!=="undefined")await RecTomb.load();}catch(e){console.warn("startup RecTomb load",e);}
         try{await this.syncNow(true);}catch(e){console.warn("startup syncNow",e);}
       }else{
         if(typeof App!=="undefined"){try{App.migrateCsoData();App.migrateOperatorData();App.migrateRootCauseDelimiterFix();}catch(e){}}
@@ -40593,7 +40632,8 @@ const Cloud={
       ()=>typeof EditorList!=="undefined"&&EditorList.pullCloud(),
       ()=>typeof Perms!=="undefined"&&Perms.pullCloud(),
       ()=>typeof ReadOnlyMode!=="undefined"&&ReadOnlyMode.loadCloud(),
-      ()=>typeof AirDel!=="undefined"&&AirDel.load(),   // 2026-11-06 已刪除的填單清單（擋住被刪的紀錄再被傳回雲端）
+      ()=>typeof AirDel!=="undefined"&&AirDel.load(),
+      ()=>typeof RecTomb!=="undefined"&&RecTomb.load(),   // 2026-12-17 已刪除的檢查／缺失紀錄 id   // 2026-11-06 已刪除的填單清單（擋住被刪的紀錄再被傳回雲端）
       ()=>typeof EvidenceUpload!=="undefined"&&EvidenceUpload.loadCloud(),
       ()=>typeof PhotoUpload!=="undefined"&&PhotoUpload.loadCloud(),
       ()=>typeof Trend!=="undefined"&&Trend.pullPresetsCloud().then(()=>{if($("#trend-section"))Trend.render();}),

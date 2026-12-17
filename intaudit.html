@@ -6709,8 +6709,8 @@ body.iarv-drg,body.iarv-drg *{cursor:col-resize!important;user-select:none!impor
 </script>
 
 <style id="iarq-css">
-.iatag{display:inline-block;margin-left:5px;font-size:11px;font-weight:700;border-radius:99px;padding:1px 7px;background:#eaf1f8;color:#1a4c75;vertical-align:1px}
-.iatag.n{background:#fdebd9;color:#a4520f}
+.iatag{display:inline-block;margin-left:5px;font-size:11px;font-weight:700;border-radius:99px;padding:1px 8px;background:#1a4c75;color:#fff;vertical-align:1px;letter-spacing:.5px}
+.iatag.n{background:#6b4e0e;color:#fff}
 #iarq{position:fixed;inset:0;z-index:2600;background:rgba(15,30,45,.45);display:flex;align-items:center;justify-content:center;padding:16px}
 #iarq .bx{background:#fff;border-radius:14px;max-width:560px;width:100%;max-height:calc(100vh - 32px);overflow:auto;box-shadow:0 12px 40px rgba(0,0,0,.3)}
 #iarq .hd{padding:14px 18px;border-bottom:1px solid #eef1f4;display:flex;align-items:center;gap:8px}
@@ -6794,6 +6794,48 @@ body.iarv-drg,body.iarv-drg *{cursor:col-resize!important;user-select:none!impor
   if(typeof window.iaxRenderReports==="function"){const _r=window.iaxRenderReports;window.iaxRenderReports=function(){_r.apply(this,arguments);const box=document.getElementById("xrepBox");if(!box||!cur)return;
     if(!reps().length&&cur.reportAsk==="later")box.insertAdjacentHTML("beforeend",`<div class="iarq-st">✉️ 報告待補（稍後附上／E-mail 給海技）</div>`);
     else if(!reps().length&&cur.reportAsk==="none")box.insertAdjacentHTML("beforeend",`<div class="iarq-st" style="color:#6b7c88">🚫 這次沒有檢查報告</div>`);};}
+})();
+</script>
+
+<script>
+/* ════ 2026-12-17 訪船（半年）⇄ 日常訪船（非半年）不能同時勾 ════
+   勾了其中一個再點另一個 → 跳視窗問「要改成另一個嗎？」，確定就整個換過去：
+   底下的缺失一起搬、目前分頁跟著換；已匯入主系統的單，把對應的檢查紀錄 id 一起轉過去，
+   之後重新匯入會更新原本那筆檢查紀錄（改檢查來源），不會多出一筆。 */
+(function(){
+  if(typeof toggleType!=="function")return;
+  const OV="onboard visit",RV="Routine visit",NM={[OV]:"訪船（半年）",[RV]:"日常訪船（非半年）"};
+  const E=s=>String(s==null?"":s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+  function ask(from,to,n){return new Promise(res=>{const old=document.getElementById("iarq");if(old)old.remove();
+    const m=document.createElement("div");m.id="iarq";
+    m.innerHTML=`<div class="bx" role="dialog" aria-modal="true"><div class="hd"><b>🔁 要把「${E(NM[from])}」改成「${E(NM[to])}」嗎？</b><button class="x" data-a="no" title="關閉">✕</button></div>
+      <div class="bd"><p style="margin:0 0 8px">「訪船（半年）」和「日常訪船（非半年）」<b>只能選一個</b>。</p>
+        ${n?`<p style="margin:0 0 8px">「${E(NM[from])}」底下的 <b>${n} 筆缺失會一起搬到「${E(NM[to])}」</b>，內容不變。</p>`:""}
+        ${from===OV&&cur.remote?`<p class="hint" style="margin:0 0 8px">「遠端訪船」只適用訪船（半年），會一併取消。</p>`:""}
+        ${cur.imported?`<p class="hint" style="margin:0">這張單已匯入主系統：改完請送出海技，重新匯入時會更新原本那筆檢查紀錄的檢查來源，不會多出一筆。</p>`:""}</div>
+      <div class="ft"><button class="btn" data-a="no">不改</button><button class="btn primary" data-a="ok">確定改成「${E(NM[to])}」</button></div></div>`;
+    document.body.appendChild(m);
+    m.addEventListener("click",e=>{const a=e.target.closest("[data-a]");if(!a&&e.target!==m)return;m.remove();res(!!a&&a.dataset.a==="ok");});});}
+  const _t=toggleType;
+  toggleType=async function(k,on){
+    if(on&&(k===OV||k===RV)&&cur){const other=k===OV?RV:OV;
+      if((cur.types||[]).includes(other)){
+        try{collect();}catch(e){}
+        const n=(cur.defs||[]).filter(d=>d.type===other).length;
+        const ok=await ask(other,k,n);
+        if(!ok){renderTypes();return;}
+        cur.types=cur.types.map(x=>x===other?k:x);
+        (cur.defs||[]).forEach(d=>{if(d.type===other)d.type=k;});
+        if(activeTab===other)activeTab=k;
+        if(other===OV)cur.remote=false;
+        const ids=cur.imported&&cur.imported.inspIds;
+        if(ids&&ids[other]!=null&&ids[k]==null){ids[k]=ids[other];delete ids[other];}
+        renderTypes();try{renderDefs();}catch(e){}try{updateCounts();}catch(e){}try{if(typeof renderSecTabs==="function")renderSecTabs();}catch(e){}
+        try{if(typeof scheduleAutoSave==="function")scheduleAutoSave();}catch(e){}
+        toast(`✓ 已改成「${NM[k]}」${n?`，${n} 筆缺失已一起搬過去`:""}`);
+        if(k===OV)try{askRemoteVisit();}catch(e){}
+        return;}}
+    return _t.apply(this,arguments);};
 })();
 </script>
 
