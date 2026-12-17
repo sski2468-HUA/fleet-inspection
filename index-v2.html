@@ -13056,9 +13056,17 @@ const ShipRisk={
       if(!T().includes("Ship data"))return null;await sl(400);
       const t=T();const h=t.slice(0,t.indexOf("Ship data")).replace(/MEMORANDUM[^\n]*/,"").replace(/\s+/g," ").trim();
       /* 2026-12-17 順便讀「Inspections」檢查歷史（日期、港口、缺失數、滯留、類型），回主系統核對有沒有漏登 */
-      const rd=()=>{const o=[];document.querySelectorAll("tr").forEach(tr=>{const c=[...tr.cells].map(x=>(x.innerText||"").replace(/\s+/g," ").trim());if(c.length>=9&&/^(Initial|Follow-?up|Remote)/i.test(c[0])&&/^\d{2}\.\d{2}\.\d{4}$/.test(c[1]))o.push([c[1],c[2],c[c.length-3],c[c.length-2],c[0]]);});return o;};
+      /* 2026-12-17 第一版全部讀成「無檢查紀錄」→ 改成不靠固定欄位位置：先找表格列，找不到再解析整頁文字 */
+      const rd=()=>{const o=[],seen={};const add=(d,pl,n,dt,ty)=>{const k=d+"|"+ty;if(seen[k])return;seen[k]=1;o.push([d,pl,n,dt,ty]);};
+        document.querySelectorAll("tr").forEach(tr=>{const c=[...tr.cells].map(x=>(x.innerText||x.textContent||"").replace(/\s+/g," ").trim());
+          const i=c.findIndex(x=>/^(Initial|Follow-?up|Remote)/i.test(x));if(i<0)return;const dm=(c[i+1]||"").match(/\d{2}\.\d{2}\.\d{4}/);if(!dm)return;
+          let j=-1;for(let k=c.length-1;k>i+1;k--){if(/^(yes|no)$/i.test(c[k])){j=k;break;}}if(j<0)return;const nm=(c[j-1]||"").match(/\d+/);
+          add(dm[0],c[i+2]||"",nm?nm[0]:"?",c[j].toLowerCase(),c[i].replace(/\s.*$/,""));});
+        if(!o.length){const tx=(document.body.innerText||"").split(/\n/);tx.forEach(l=>{const m=l.match(/(Initial|Follow-?up|Remote[A-Za-z -]*?)\s*\t\s*(\d{2}\.\d{2}\.\d{4})\s*\t\s*([^\t]*)\t.*?\t\s*(\d+)\s*\t\s*(yes|no)\b/i);if(m)add(m[2],m[3].trim(),m[4],m[5].toLowerCase(),m[1].trim());});}
+        return o;};
       const lg=()=>/Legend:/.test(document.body.innerText||"");
       let ins=rd();
+      if(!ins.length&&lg()){await un(()=>rd().length>0,5000);ins=rd();}
       if(!ins.length&&!lg()){const tb=[...document.querySelectorAll("a,li,span,button,div,td")].find(x=>x.children.length===0&&(x.textContent||"").trim()==="Inspections");if(tb){tb.click();await un(()=>rd().length||lg(),10000);await sl(400);ins=rd();}}
       return {h,ins,ok:ins.length>0||lg()};
     };
@@ -13106,6 +13114,7 @@ const ShipRisk={
     return {rows:res,miss:res.filter(x=>x.st==="miss").length,diff:res.filter(x=>x.st==="diff").length,ok:res.filter(x=>x.st==="ok").length,at:v.apcisAt||"",start};
   },
   cmpCell(code,v){if(!document.getElementById("rk-cmp-css"))this.showCmp("__css__");const c=this.apcisCmp(code,v);if(!c)return `<span class="hint">—</span>`;
+    if(!c.rows.length)return `<span class="hint" title="APCIS 沒有讀到這艘船的檢查歷史">未讀到 APCIS 檢查</span>`;
     const b=c.miss?`<span class="rk-cmp bad">❗ 漏登 ${c.miss}</span>`:c.diff?`<span class="rk-cmp warn">⚠ 不一致 ${c.diff}</span>`:`<span class="rk-cmp ok">✓ 對上 ${c.ok}</span>`;
     return `<button type="button" class="rk-cmpb" onclick="ShipRisk.showCmp('${code}')" title="看逐筆比對">${b}${c.miss&&c.diff?` <span class="rk-cmp warn">⚠ ${c.diff}</span>`:""}</button>${c.at?`<div class="hint">${esc(c.at)}</div>`:""}`;},
   showCmp(only){
@@ -46758,7 +46767,7 @@ body.tn .msel .panel .chip.op:hover{background:#eef3f8}
   .ovx-cmpbar .seg button{border:0;border-right:1px solid #c9d5e0;background:#fff;color:#41566b;font-weight:700;font-size:12.5px;padding:5px 12px;cursor:pointer;min-height:32px}.ovx-cmpbar .seg button:last-child{border-right:0}
   .ovx-cmpbar .seg button.on{background:#1a4c75;color:#fff}.ovx-cmpbar .hint{font-size:12px;color:#6b7c88}
   .ovx-mtx td.yr.mo{font-size:13.5px;white-space:nowrap}.ovx-mtx td.mk{white-space:nowrap}.ovx-mtx tr.ymh td{background:#eef3f8;color:#1a4c75;font-weight:800;text-align:left;padding:5px 10px;border-top:2px solid #c9d5e0}
-  .ovx-mtx.mT td.srcn{text-align:left;font-weight:700;color:#1a4c75;background:#f7f9fb;white-space:nowrap;min-width:120px}.ovx-mtx.mT th.srch{text-align:left}
+  .ovx-mtx.mT td.srcn{text-align:left;font-weight:700;color:#1a4c75;background:#f7f9fb;white-space:normal;width:170px;min-width:110px;max-width:190px;line-height:1.3}.ovx-mtx.mT th.srch{text-align:left;width:170px}.ovx-mtx.mT td.mk{width:38px}
   .ovx-mtx.mT tr.gh td{color:#fff;text-align:left;letter-spacing:3px;font-weight:800;padding:4px 10px}.ovx-mtx.mT tr.gh td.gext{background:#2f6690}.ovx-mtx.mT tr.gh td.gint{background:#d97a2b}
   .ovx-mtx.mT td.tot,.ovx-mtx.mT th.tot{background:#eef3f8;font-weight:800;border-left:2px solid #c9d5e0}.ovx-mtx.mT th{min-width:46px}
   @media(max-width:700px){.ovx-mtx.mT td.srcn{position:sticky;left:0;z-index:1;min-width:96px;white-space:normal}.ovx-cmpbar .hint{display:none}.ovx-mtx td.yr{position:sticky;left:0;z-index:1}}
@@ -52769,7 +52778,10 @@ const DupChk={
   inject(){
     try{
       const r=document.getElementById("ovx-risk");if(r&&!document.getElementById("dupc-ov"))r.after(this.btn("dupc-ov","insp"));
-      if(!document.getElementById("dupc-defs")){const h=[...document.querySelectorAll("#tab-defs h3")].find(x=>/缺失紀錄明細/.test(x.textContent));const sp=h&&h.querySelector("span[style*='margin-left:auto']");if(sp)sp.prepend(this.btn("dupc-defs","defs"));}
+      /* 2026-12-17 缺失紀錄改版後主要工具列在分頁列右邊（.dfx-share），放這裡才看得到 */
+      const shr=document.querySelector("#tab-defs .dfx-share"),cur=document.getElementById("dupc-defs");
+      if(shr&&(!cur||!shr.contains(cur))){if(cur)cur.remove();const b=this.btn("dupc-defs","defs");b.classList.remove("sm");shr.prepend(b);}
+      else if(!shr&&!cur){const h=[...document.querySelectorAll("#tab-defs h3")].find(x=>/缺失紀錄明細/.test(x.textContent));const sp=h&&h.querySelector("span[style*='margin-left:auto']");if(sp)sp.prepend(this.btn("dupc-defs","defs"));}
       this.badges();
     }catch(e){}
   }
