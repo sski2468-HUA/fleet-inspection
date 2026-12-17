@@ -4841,7 +4841,7 @@ const Track={
     return this.items().filter(x=>{
       const {r,d,p}=x;
       if(f.rec!=null&&r.id!==f.rec)return false;
-      if(f.src==="ia"&&!isIntAudit(d))return false;if(f.src==="non"&&isIntAudit(d))return false;
+      if(f.src==="ia"&&!isIntAudit(d))return false;if(f.src==="non"&&isIntAudit(d))return false;if(f.src&&f.src.startsWith("t:")&&d.type!==f.src.slice(2))return false;
       if(f.sup&&!UX.shipSupNames(r.ship).includes(f.sup))return false;
       if(f.mine&&!this.mine(r,d))return false; // 2026-11-13「🙋 只看我要審核的」：依審核人規則
       if(!skipShip&&f.ship&&r.ship!==f.ship)return false;
@@ -5007,7 +5007,14 @@ const Track={
     this.fillSelects();
     {const bar=$("#tkMineBar");if(bar){bar.style.display=this.f.mine?"":"none";if(this.f.mine)bar.innerHTML=`<span>🙋 目前只顯示<b>要我審核的缺失</b>（${this.base().length} 筆）</span><a onclick="Track.f.mine=false;Track.render()">✕ 看全部</a>`;}}
     const all=this.items(),nI=all.filter(x=>isIntAudit(x.d)).length;
-    $("#tkSrcSeg").innerHTML=[["","全部",all.length],["non","非內稽",all.length-nI],["ia","內稽",nI]].map(([k,t,n])=>`<a class="${this.f.src===k?"on":""}" onclick="Track.f.src='${k}';Track.render()">檢查來源：${t}<b>${n}</b></a>`).join("");
+    /* 2026-12-17 使用者：檢查來源要能篩到每一種（訪船、日常訪船、隨船、交叉訪船、ISPS、專項…），依檢查種類定義的順序列出有缺失的種類 */
+    {const cnt={};all.forEach(x=>{const k=x.d.type||"";cnt[k]=(cnt[k]||0)+1;});
+      const ord=(typeof TYPE_DEFS!=="undefined"?TYPE_DEFS:[]).map(t=>t.k),pos=k=>{const i=ord.indexOf(k);return i<0?999:i;};
+      const tl=k=>{const t=(typeof typeDef==="function"&&typeDef(k))||null;return t?t.label+(t.sarForm?"："+t.sarForm:""):(k||"未分類");};
+      const tys=Object.keys(cnt).filter(k=>!(typeof IA_KEY!=="undefined"&&k===IA_KEY)).sort((a,b)=>pos(a)-pos(b)||tl(a).localeCompare(tl(b),"zh-Hant"));
+      if(this.f.src&&this.f.src.startsWith("t:")&&!cnt[this.f.src.slice(2)])this.f.src="";
+      const opts=[["","全部",all.length],["non","非內稽",all.length-nI],["ia","內稽",nI]].concat(tys.map(k=>["t:"+k,tl(k),cnt[k]]));this._srcKeys=opts.map(o=>o[0]);
+      $("#tkSrcSeg").innerHTML=opts.map(([k,t,n],i)=>`<a class="${this.f.src===k?"on":""}${i===3?" tkty1":""}${i>=3?" tkty":""}" onclick="Track.f.src=Track._srcKeys[${i}];Track.render()">${i<3?"檢查來源：":""}${esc(t)}<b>${n}</b></a>`).join("");}
     this.renderOvw();
     const B=this.base(),c={};B.forEach(x=>c[x.st]=(c[x.st]||0)+1);
     const open=B.filter(x=>!["done","flow"].includes(x.st)).length;
@@ -7198,5 +7205,6 @@ tr.ux-r:has(.ialk-tag)>td{background:#fff8ef}tr.ux-r:has(.ialk-tag)>td:first-chi
 })();
 </script>
 
+<style id="tksrc-css">#tkSrcSeg{flex-wrap:wrap;max-width:100%}#tkSrcSeg a{border-bottom:1px solid var(--line)}#tkSrcSeg a.tkty{font-weight:600}</style>
 </body>
 </html>
