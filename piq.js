@@ -110,7 +110,7 @@ const P={docs:{},index:{ships:{}},ev:{},cited:{},citedHits:{},loaded:false,s:"",
       h+=p.length>1?`<div class="pq-f"><span>${e(p[0])}</span><b>${e(p.slice(1).join(" | "))}</b></div>`:`<div class="pq-f"><span>${e(p[0])}</span></div>`;});flush();return h;},
   short(b){if(!b)return '<span class="pq-bl">（沒有 PIQ）</span>';const v=this.vals(b);return v.length?e(v.slice(0,3).join("・").slice(0,120)):'<span class="pq-bl">（空白）</span>';},
   shipBtns(){const c=this.s;return GROUPS.filter(g=>g.ships.some(x=>this.tankers().includes(x))).map(g=>`<div class="o1-g"><span>${e(g.label)}</span>${g.ships.filter(x=>this.tankers().includes(x)).map(x=>{const n=this.docs[x]?this.rows(x).filter(r=>r.tags.some(t=>t[0]==="due"||(t[0]==="ev"))).length:0;return `<button type="button" class="${x===c?"on":""}" ${this.docs[x]?"":"style='opacity:.45' title='還沒有上傳 PIQ'"} onclick="Piq.pick('${x}')">${x}${n?`<i class="r" title="期限已過／要有報告">${n}</i>`:""}</button>`;}).join("")}</div>`).join("");},
-  pick(c){this.s=c;this.open=null;try{localStorage.setItem("piq_ship",c);}catch(err){}this.paint();},
+  pick(c){this.s=c;this.opk=null;try{localStorage.setItem("piq_ship",c);}catch(err){}this.paint();},
   /* ── 🧾 PIQ 檢查 ── */
   paint(){const B=$("#piqBody");if(!B)return;
     if(!this.s){let pv="";try{pv=localStorage.getItem("piq_ship")||"";}catch(err){}this.s=(this.docs[pv]&&pv)||(myShips().find(x=>this.docs[x]))||Object.keys(this.docs)[0]||this.tankers()[0]||"";}
@@ -120,7 +120,7 @@ const P={docs:{},index:{ships:{}},ev:{},cited:{},citedHits:{},loaded:false,s:"",
     const show=L.filter(r=>F.f(r)&&(!q||(r.k+" "+r.q+" "+r.zh+" "+(r.b[3]||[]).join(" ")).toLowerCase().includes(q)));
     const sis=this.sisOf(c),ins=this.insp(c),ix=(this.index.ships||{})[c]||{};
     let h="",last="";show.forEach(r=>{if(r.ch!==last){last=r.ch;h+=`<tr class="pq-chap"><td colspan="${4+(sis.length?1:0)}">${e(CHN[r.ch]||r.ch)}</td></tr>`;}
-      const op=this.open===r.k;
+      const op=this.opk===r.k;
       h+=`<tr class="pq-row ${op?"open":""}" onclick="Piq.toggle('${e(r.k)}')"><td class="qn" data-l="題號">${e(r.k)}</td>
         <td class="pq-q" data-l="題目"><b>${e(r.zh||"")}</b><div class="en">${e(r.q)}</div></td>
         <td class="pq-a" data-l="本船 ${e(c)}">${this.ansHtml(r.b[3])}${r.chg?`<div class="pq-old">上一版：${e(String(r.chg).replace(/ ## /g,"；").slice(0,200))}</div>`:""}</td>
@@ -130,11 +130,11 @@ const P={docs:{},index:{ships:{}},ev:{},cited:{},citedHits:{},loaded:false,s:"",
     B.innerHTML=`<div class="o1-ships">${this.shipBtns()}</div>
       <div class="pq-head"><div><b>${e(c)}</b> ${e((S.byCode[c]||{}).zh||"")}　PIQ 日期 <b>${e(fd(pd(d.date))||d.date)}</b>${d.prev?`　<span class="hint">上一版 ${e(fd(pd(d.prev.date))||d.prev.date)}</span>`:""}${ix.file&&ix.file.url?`　<a href="${e(ix.file.url)}" target="_blank" rel="noopener">📄 PDF</a>`:""}</div>
         <label class="pq-ins">預計受檢日 <input type="date" value="${fd(ins).replace(/\//g,"-")}" onchange="Piq.setInsp(this.value)"></label></div>
-      <div class="o1-sum pq-sum">${Object.entries(this.F).map(([k,x])=>`<button type="button" style="--c:${x.c}" class="${this.f===k?"on":""}" onclick="Piq.f='${k}';Piq.open=null;Piq.paint()"><b>${L.filter(x.f).length}</b><span class="ft">${x.t}</span><span class="fd">${x.d}</span></button>`).join("")}</div>
+      <div class="o1-sum pq-sum">${Object.entries(this.F).map(([k,x])=>`<button type="button" style="--c:${x.c}" class="${this.f===k?"on":""}" onclick="Piq.f='${k}';Piq.opk=null;Piq.paint()"><b>${L.filter(x.f).length}</b><span class="ft">${x.t}</span><span class="fd">${x.d}</span></button>`).join("")}</div>
       <div class="pq-ctl"><input type="search" id="pq-src" placeholder="搜尋題號／題目／答案" value="${e(this.q)}" oninput="Piq.q=this.value;clearTimeout(Piq._qt);Piq._qt=setTimeout(()=>{Piq._focus=true;Piq.paint();},250)"><span class="hint">點一題看明細${sis.length?`；同型船：${sis.join("、")}`:"；同型船還沒有上傳 PIQ"}</span></div>
       <div class="pq-tw"><table class="pq-tbl"><thead><tr><th>題號</th><th>題目</th><th>本船 ${e(c)}</th>${sis.length?"<th>同型船</th>":""}<th>提醒</th></tr></thead><tbody>${h||`<tr><td colspan="5" class="empty">沒有符合的題目 ✓</td></tr>`}</tbody></table></div>`;
     if(this._focus){this._focus=false;const s=$("#pq-src");if(s){s.focus();s.setSelectionRange(s.value.length,s.value.length);}}},
-  toggle(k){this.open=this.open===k?null:k;this.paint();},
+  toggle(k){this.opk=this.opk===k?null:k;this.paint();},
   det(r){const c=this.s;let h=`<div class="pq-dg">`;
     if(r.ev){const x=r.ev.x||{},can=Auth.canReview();h+=`<div class="pq-box ev"><h4>📎 申報了要有報告：${e(r.ev.need.doc)}</h4><ul>${r.ev.need.need.map(n=>`<li>${e(n)}</li>`).join("")}</ul>
       <div>${r.ev.st==="ok"?`<span class="pq-ok">✓ 已確認報告在船上</span> <span class="hint">${e(x.by||"")} ${e(fmtT(x.at))}</span>`:r.ev.st==="re"?`<span class="pq-no">⚠ 之前確認過，但 PIQ 答案變了，請重新確認</span>`:`<span class="pq-no">還沒確認</span>`}
