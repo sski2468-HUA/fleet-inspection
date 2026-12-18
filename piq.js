@@ -1,102 +1,53 @@
-/* ════════ PIQ（2026-12-18，主系統第一階段）════════
-   接在 hvpq.html 裡（用它的 S、GROUPS、api、getKey、setKey、Auth、busy、toast、modal、esc、PhotoCloud、HVPQ.parsePIQ）
-   ・📂 各輪 PIQ 檔案：海技上傳 OCIMF 網站下載的 PIQ PDF → 解析 → app_db piq_doc_<船>（保留上一版）＋ piq_index
+/* ════════ PIQ（2026-12-18，主系統）════════
+   接在 hvpq.html 裡（用它的 S、GROUPS、api、getKey、setKey、Auth、busy、toast、modal、esc、PhotoCloud、HVPQ.parsePIQ、anonTxt）
+   規則共用 piq-core.js（PiqCore，船上平台 piq-ship.js 也用同一份）
+   ・📂 各輪 PIQ 檔案：海技上傳 OCIMF 網站下載的 PIQ PDF → 解析 → app_db piq_doc_<船>（保留上一版）＋ piq_index（PDF 檔，船上可下載存檔）
    ・🧾 PIQ 檢查：期限（以預計受檢日算）、申報了要有報告、公司規定類跟姊妹船不同、這一版改了、以前被開過、PIQ×HVPQ 對照（初稿）
    ・📊 船隊 PIQ 總覽：各船一列
+   ・📥 船上 PIQ 修改（12/18 第二階段）：船上 PIQ 工具送出的修改（app_db piq_sub_<船> {list:[...]}）
+       new 船上送出 → ok 海技確認（照 OCIMF 修改清單到網站改）→ done OCIMF 網站已改 → vf 上傳新 PDF 自動核對完成；ret 退回船上
+   ・piq_cited：被開過的 PIQ 題號＋缺失內容（船名遮掉、不存日期），船上「📚 船隊被開過」用；管理員打開時有變才寫
    申報佐證確認存在 app_db piq_ev_<船> {題號:{ok,by,at,sig}}，答案變了（sig 不同）要重新確認 */
 (function(){
+const C=window.PiqCore;
 const $=s=>document.querySelector(s);
-const e=s=>String(s==null?"":s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-const MO={January:0,February:1,March:2,April:3,May:4,June:5,July:6,August:7,September:8,October:9,November:10,December:11,Jan:0,Feb:1,Mar:2,Apr:3,Jun:5,Jul:6,Aug:7,Sep:8,Sept:8,Oct:9,Nov:10,Dec:11};
-const DRE=/(\d{1,2}) (January|February|March|April|May|June|July|August|September|October|November|December|Jan|Feb|Mar|Apr|Jun|Jul|Aug|Sep|Sept|Oct|Nov|Dec) (\d{4})/;
-const pd=s=>{const m=DRE.exec(String(s||""));return m?new Date(+m[3],MO[m[2]],+m[1]):null;};
-const fd=d=>d?`${d.getFullYear()}/${String(d.getMonth()+1).padStart(2,"0")}/${String(d.getDate()).padStart(2,"0")}`:"";
-const addM=(d,n)=>{const x=new Date(d);x.setMonth(x.getMonth()+n);return x;};
-const today=()=>{const d=new Date();d.setHours(0,0,0,0);return d;};
-const NZ=v=>String(v||"").toLowerCase().replace(/[^a-z0-9.%]/g,"");
+const e=C.esc,{pd,fd,today,NZ,ZH,CHN}=C;
+const ST={new:["船上送出，等海技確認","o"],ok:["海技已確認，請到 OCIMF 網站改","b"],done:["OCIMF 網站已改，等上傳新 PDF 核對","b"],vf:["新 PDF 核對完成","g"],ret:["已退回船上","x"]};
+const STEPS=[["new","船上送出"],["ok","海技確認"],["done","OCIMF 網站已改"],["vf","新 PDF 核對完成"]];
 
-/* 中文題目（簡稱） */
-const ZH={"1.1.1":"船舶種類","2.1.1":"船級檢驗員最近一次上船","2.2.1001":"機務督導 18 個月內完整檢查","2.2.1002":"海務督導 18 個月內完整檢查",
-"2.3.3001":"貨艙檢查頻率／最舊報告","2.3.3002":"壓載艙檢查頻率／最舊報告","2.3.3003":"空艙檢查頻率／最舊報告","2.3.5001":"船況評估計畫（CAP）","2.3.5002":"CAP 含疲勞評估","2.3.5003":"CAP 檢驗日期","2.3.5004":"CAP 發證船級",
-"2.5.1001":"12 個月內結構變更","2.5.1002":"12 個月內加裝新設備","2.5.1003":"12 個月內設備非同型替換","2.5.1004":"12 個月內設備停用","2.6.2":"VOC 管理計畫","2.7.1001":"船上 SMS 語言","2.7.1002":"船上共同工作語言","2.8.2":"最近三次 PSC",
-"3.1.3001":"最低安全配員","3.1.3002":"公司標準配員","3.1.3003":"STS 作業額外配員","3.1.3004":"港內／短航程額外配員","3.1.3005":"保全措施額外配員","3.1.3006":"其他作業額外配員","3.1.3007":"同部門高級船員交接最短間隔",
-"3.2.1":"岸上人員 12 個月內靜態航行評估","3.2.2":"岸上人員 24 個月內動態航行評估","3.2.3":"第三方 12 個月內動態航行評估","3.2.4":"12 個月內無預警遠端航行評估","3.2.5":"12 個月內貨油作業全面稽核（TMSA 6.4.2）","3.2.6":"12 個月內機艙全面稽核（TMSA 4.4.5）","3.2.7":"12 個月內繫泊／錨泊全面稽核（TMSA 6A.4.3）","3.2.8":"行為能力評估（BCA）計畫",
-"3.3.1":"BTM／BRM 模擬機訓練（5 年內）","3.3.3":"貨油模擬機訓練（5 年內）","3.3.4":"機艙模擬機訓練（5 年內）","3.4.2001":"最近一次藥檢","3.4.2002":"最近一次無預警酒測","3.4.2003":"船上血液酒精濃度上限","3.4.2004":"12 個月內藥酒測陽性","3.5.1":"ECDIS 型式訓練方式",
-"4.1.1":"主要航行方式","4.1.11":"VDR 資料保存時間","4.2.2":"最小動態富餘水深（UKC）","5.2.4":"機艙固定滅火系統","5.2.5":"貨油泵間固定滅火系統","5.2.13":"機艙局部固定滅火系統","5.6.4":"LNG 燃料","5.7.2":"12 個月內虛驚報告數",
-"5.8.3":"是否有貨油泵間","5.8.7001":"是否有壓載泵間","5.8.7002":"是否有燃油駁運泵間","5.10.4":"人員吊籃（PTB）","6.3.1":"壓艙水處理系統（BWMS）","7.2.1001":"航行高保全風險區","7.2.1002":"船舶強化計畫物料","8.3.10":"油氣回收系統（VEC／VRS）","8.3.13":"貨艙次要透氣裝置","8.3.15":"深井式貨油泵",
-"8.99.8":"貨油軟管","8.99.300":"貨艙裝載限制","8.99.300~2":"完整穩度疑慮","10.2.1":"緊急電源","10.2.3":"廢氣洗滌系統（EGCS）","10.3.6":"SOLAS 水密門","10.4.2":"滑油化驗計畫","10.5.2":"燃油化驗計畫","10.7.4":"液壓動力單元在主機艙","10.7.300":"主機曲軸箱防爆","10.7.300~2":"副機曲軸箱防爆",
-"12.1.1":"極地航行證書","12.1.2":"冰級註記","12.1.3":"冬季化註記","12.1.4":"常航行零下溫度區","12.6.100":"冰區航行訓練（船長、大副）","12.6.100~2":"冰區航行訓練（當值駕駛員）","12.6.100~3":"冰區航行訓練（當值乙級船員）"};
-(function(){for(let i=1001;i<=1029;i++){const k="5.7."+i;if(!ZH[k])ZH[k]="12 個月內事故";}})();
-const CHN={"1":"1 一般資料","2":"2 證書與文件","3":"3 船員管理","4":"4 航行","5":"5 安全管理","6":"6 防污染","7":"7 保全","8":"8 貨物與壓艙","10":"10 機艙","12":"12 冰區"};
-
-/* 期限：題目寫「preceding twelve months」等 → 自動抓；另外補公司規定 */
-const NUMW={six:6,twelve:12,eighteen:18,"twenty four":24,"twenty-four":24,"thirty six":36,"thirty-six":36};
-const DUE_X={"3.4.2001":{m:12,why:"公司規定每年一次"},"3.4.2002":{m:12,why:"公司規定每年一次"}};
-function dueRule(k,q){if(DUE_X[k])return DUE_X[k];if(/^3\.3\./.test(k)||/^5\.7\./.test(k)||/^2\.5\./.test(k)||/^3\.4\.2004/.test(k))return null;
-  const m=/(?:preceding|previous|past)\s+(six|twelve|eighteen|twenty[ -]four|thirty[ -]six|\d+)\s+months/i.exec(q||"");if(!m)return null;const w=String(m[1]).toLowerCase();const n=NUMW[w]||+w;return n?{m:n,why:`題目：${n} 個月內`}:null;}
-
-/* 申報了要有報告（2024～2026 SIRE PIQ 缺失 7 件有 5 件是「申報了拿不出報告／報告不合格」） */
-const EV={"3.2.1":{doc:"靜態航行評估報告",need:["評估人是公司岸上代表（不是船長或船上人員）","報告寫明評估員的資格與經驗","報告日期跟 PIQ 填的一樣"]},
-"3.2.2":{doc:"動態航行評估報告（岸上人員）",need:["評估人是公司岸上代表","報告日期跟 PIQ 填的一樣"]},
-"3.2.3":{doc:"動態航行評估報告（第三方）",need:["第三方公司報告正本在船上","報告日期跟 PIQ 填的一樣"]},
-"3.2.4":{doc:"無預警遠端航行評估報告",need:["含 VDR／ECDIS 資料審查","報告日期跟 PIQ 填的一樣"]},
-"3.2.5":{doc:"貨油作業全面稽核報告（TMSA 6.4.2）",need:["稽核人是岸上人員","報告日期、觀察的作業跟 PIQ 填的一樣"]},
-"3.2.6":{doc:"機艙全面稽核報告（TMSA 4.4.5）",need:["稽核人是岸上人員","報告日期、觀察的作業跟 PIQ 填的一樣"]},
-"3.2.7":{doc:"繫泊／錨泊全面稽核報告（TMSA 6A.4.3）",need:["稽核人是岸上人員","報告日期、觀察的作業跟 PIQ 填的一樣"]},
-"3.2.8":{doc:"BCA 評估紀錄＋船上評估員訓練證明",need:["船上評估員受過公司規定的評估員訓練","評估範圍跟 PIQ 填的一樣（只填有做的領域）"]}};
-
-/* 公司規定類：同型船應一致 */
-const POL=new Set(["2.3.3001","2.3.3002","2.3.3003","2.7.1001","2.7.1002","3.1.3002","3.1.3003","3.1.3004","3.1.3005","3.1.3006","3.1.3007","3.3.1","3.3.3","3.3.4","3.4.2003","3.5.1","4.1.1","4.1.11","4.2.2","5.2.4","5.2.5","5.2.13","5.8.3","5.8.7001","5.8.7002","5.10.4","6.3.1","8.3.10","8.3.13","8.3.15","8.99.8","10.2.1","10.2.3","10.3.6","10.4.2","10.5.2","10.7.300","10.7.300~2","12.1.1","12.1.2","12.1.3"]);
-
-/* PIQ × HVPQ 同類題（初稿，待海技確認） */
-const HV={"1.1.1":["1.1.8","船型"],"2.1.1":["1.5.11","最近一次年度檢驗"],"10.2.1":["11.3.3","緊急電源"],"8.3.10":["9.9.10","VEC"],"6.3.1":["8.2.3","BWTS"],"12.1.2":["1.5.2","冰級"]};
-
-const P={docs:{},index:{ships:{}},ev:{},cited:{},citedHits:{},loaded:false,s:"",f:"all",q:"",open:null,
+const P={docs:{},index:{ships:{}},ev:{},cited:{},citedHits:{},subs:{},loaded:false,s:"",f:"all",q:"",opk:null,lf:"todo",
   async load(force){if(this.loaded&&!force)return;busy(true,"讀取 PIQ 資料中…");const ok=x=>x.catch(err=>{console.warn("piq",err);return null;});
-    const [docs,ix,evs,defs]=await Promise.all([ok(api("app_db?select=k,payload&k=like.piq_doc_*&limit=100")),ok(getKey("piq_index")),ok(api("app_db?select=k,payload&k=like.piq_ev_*&limit=100")),
-      ok(api("sync_defs?select=payload->>ship,payload->>date,payload->>itype,payload->>detail,payload->>actual&or=(payload->>detail.ilike.*PIQ*,payload->>actual.ilike.*PIQ*)&limit=1000"))]);
+    const [docs,ix,evs,defs,subs]=await Promise.all([ok(api("app_db?select=k,payload&k=like.piq_doc_*&limit=100")),ok(getKey("piq_index")),ok(api("app_db?select=k,payload&k=like.piq_ev_*&limit=100")),
+      ok(api("sync_defs?select=payload->>ship,payload->>date,payload->>itype,payload->>detail,payload->>actual&or=(payload->>detail.ilike.*PIQ*,payload->>actual.ilike.*PIQ*)&limit=1000")),ok(api("app_db?select=k,payload&k=like.piq_sub_*&limit=100"))]);
     this.docs={};(docs||[]).forEach(r=>{const c=r.k.replace("piq_doc_","");if(r.payload&&Array.isArray(r.payload.blocks))this.docs[c]=r.payload;});
     this.index=ix&&ix.ships?ix:{ships:{}};this.ev={};(evs||[]).forEach(r=>{this.ev[r.k.replace("piq_ev_","")]=r.payload||{};});
+    this.subs={};(subs||[]).forEach(r=>{this.subs[r.k.replace("piq_sub_","")]=(r.payload&&r.payload.list)||[];});
     this.cited={};this.citedHits={};(defs||[]).forEach(d=>{const t=(d.detail||"")+" "+(d.actual||"");if(!/PIQ/i.test(t))return;
       /* 只抓 PIQ 字樣附近的題號（同一筆也可能提到 HVPQ 題號） */
       const segs=t.split(/(?=HVPQ|PIQ)/i).filter(x=>/^PIQ/i.test(x));const nums=new Set();segs.forEach(sg=>(sg.slice(0,400).match(/\b\d{1,2}\.\d{1,2}\.\d{1,4}\b/g)||[]).forEach(n=>nums.add(n)));
       nums.forEach(n=>{(this.citedHits[n]=this.citedHits[n]||[]).push({ship:d.ship,date:d.date,itype:d.itype,txt:(d.detail||"").slice(0,300)});this.cited[n]=(this.cited[n]||0)+1;});});
-    this.loaded=true;busy(false);},
+    this.loaded=true;busy(false);this.badge();this.publish();},
+  /* 船上「📚 船隊被開過」用：題號→缺失（船名遮掉、不存日期） */
+  async publish(){if(!Auth.isAdmin())return;
+    const an=t=>typeof anonTxt==="function"?anonTxt(t):t;const D=[],ix={},q={};
+    Object.entries(this.citedHits).forEach(([k,L])=>{q[k]=[];L.forEach(h=>{const key=h.ship+"|"+h.date+"|"+String(h.txt||"").slice(0,160);let i=ix[key];if(i==null){i=ix[key]=D.length;const g=groupOf(h.ship);D.push({s:h.ship,g:g?g.id:"",ty:h.itype||"",x:an(h.txt||"")});}if(!q[k].includes(i))q[k].push(i);});});
+    /* piq_tpl：每題欄位最多的那份的「欄位名稱」（不含他船答案：Yes／No 保留判斷題型、日期換成 01 January 2000、其他空白）→ 船上線上編輯「選 Yes 才出現的子欄位」用 */
+    const T={};Object.values(this.docs).forEach(d=>(d.blocks||[]).forEach(b=>{const L=b[3]||[];if(!T[b[0]]||L.length>T[b[0]].length)T[b[0]]=L;}));
+    const tv=v=>/^(yes|no)$/i.test(v.trim())?v.trim():C.DRE.test(v)?C.TPLD:"";
+    Object.keys(T).forEach(k=>{T[k]=T[k].map(l=>{if(/^（列）/.test(l))return l;const p=l.split(" | ");if(p.length<2)return l;const v=p.slice(1).map(tv);return v.some(Boolean)?[p[0]].concat(v).join(" | "):p[0];});});
+    try{const [c0,t0]=await Promise.all([getKey("piq_cited"),getKey("piq_tpl")]);
+      if(Object.keys(this.citedHits).length&&(!c0||JSON.stringify(c0.defs)!==JSON.stringify(D)||JSON.stringify(c0.q)!==JSON.stringify(q)))await setKey("piq_cited",{defs:D,q,at:Date.now()});
+      if(Object.keys(T).length&&(!t0||JSON.stringify(t0.q)!==JSON.stringify(T)))await setKey("piq_tpl",{q:T,at:Date.now()});}catch(err){console.warn("piq publish",err);}},
   tankers(){return S.ships.filter(p=>p.vtype==="tanker").map(p=>p.code);},
   codeByName(n){n=NZ(n);const p=S.ships.find(x=>NZ(x.name)===n);return p?p.code:"";},
-  /* 一題的答案：rowText 陣列 → 比較用字串 */
-  sig(b){return (b[3]||[]).join(" ## ");},
-  vals(b){return (b[3]||[]).filter(l=>!/^（列）/.test(l)).map(l=>{const i=l.indexOf(" | ");return i<0?"":l.slice(i+3);}).filter(Boolean);},
-  first(b){const v=this.vals(b);return v[0]||"";},
-  map(c){const d=this.docs[c];if(!d)return {};if(d._m)return d._m;const m={};d.blocks.forEach(b=>m[b[0]]=b);Object.defineProperty(d,"_m",{value:m,enumerable:false});return m;},
+  sig(b){return C.sig(b[3]);},
+  vals(b){return C.vals(b[3]);},
+  map(c){return C.mapOf(this.docs[c]);},
   sisOf(c){const g=groupOf(c);return g?g.ships.filter(x=>x!==c&&this.docs[x]):[];},
   insp(c){try{const v=localStorage.getItem("piq_insp_"+c);if(v){const d=new Date(v);if(!isNaN(d))return d;}}catch(err){}return today();},
-  /* 期限用的日期：表格「Last」那一列，否則第一個日期 */
-  dueDate(b){const L=b[3]||[];const last=L.find(l=>/^Last\b/.test(l)&&DRE.test(l))||L.find(l=>/Date from - Last|oldest/i.test(l)&&DRE.test(l))||L.find(l=>DRE.test(l));return last?pd(last):null;},
-  freqM(b){const l=(b[3]||[]).find(x=>/frequency/i.test(x));const m=l&&/(\d+)\s*months/i.exec(l);return m?+m[1]:0;},
-  rows(c){const d=this.docs[c];if(!d)return [];const sis=this.sisOf(c),ins=this.insp(c),evs=this.ev[c]||{},prev=(d.prev&&d.prev.vals)||null;
-    return d.blocks.map(b=>{const k=b[0],q=b[2]||"",r={k,b,q,zh:ZH[k]||"",ch:String(k).split(".")[0],tags:[]};
-      /* 期限 */
-      let rule=dueRule(k,q),fm=this.freqM(b);if(/^2\.3\.300/.test(k)&&fm)rule={m:fm,why:`規定頻率 ${fm} 個月（以最舊報告算）`};
-      const yn=this.first(b);
-      if(rule&&!/^No\b/.test(yn)){const d0=this.dueDate(b);if(d0){const due=addM(d0,rule.m);r.due={d0,due,m:rule.m,why:rule.why};
-        if(due<ins)r.tags.push(["due",`已過期：${fd(d0)} 起 ${rule.m} 個月，${fd(due)} 到期（${rule.why}）`]);
-        else if(due<addM(ins,2))r.tags.push(["soon",`快到期：${fd(due)} 到期，受檢後 2 個月內，請提早安排`]);}}
-      /* 申報了要有報告 */
-      if(EV[k]&&/^Yes\b/.test(yn)){const x=evs[k];r.ev={need:EV[k],st:x&&x.ok?(x.sig===this.sig(b)?"ok":"re"):"no",x};if(r.ev.st!=="ok")r.tags.push(["ev",r.ev.st==="re"?"答案變了，報告要重新確認":`要有報告：${EV[k].doc}`]);}
-      /* 公司規定類跟姊妹船不同 */
-      r.sv=sis.map(x=>{const bb=this.map(x)[k];return {s:x,b:bb||null};});
-      if(POL.has(k)&&sis.length){const mine=NZ(this.vals(b).filter(v=>!DRE.test(v)).join("|"));const oth=r.sv.filter(y=>y.b).map(y=>NZ(this.vals(y.b).filter(v=>!DRE.test(v)).join("|")));
-        if(oth.length&&!oth.includes(mine)){r.tags.push(["sis","公司規定類，跟同型船都不一樣"]);r.sisDiff=true;}}
-      /* 這一版改了 */
-      if(prev&&prev[k]!=null&&prev[k]!==this.sig(b)){r.chg=prev[k];r.tags.push(["chg","這一版改了"]);}
-      else if(prev&&prev[k]==null){r.chg="（上一版沒有這題）";r.tags.push(["chg","這一版新增"]);}
-      /* 以前被開過 */
-      const base=String(k).split("~")[0];const H=this.citedHits[base]||[];if(H.length){r.ck=H;r.tags.push(["ck",`以前被開過 ${H.length} 次`]);}
-      /* HVPQ 對照 */
-      if(HV[base]){const hd=S.docs[c],hv=hd&&hd.map?hd.map[HV[base][0]]:null;r.hv={k:HV[base][0],t:HV[base][1],a:hv?(hv.n?hv.n+" 列":hv.a||"（空白）"):"（沒有 HVPQ）"};}
-      r.need=r.tags.some(t=>t[0]!=="ck"&&t[0]!=="chg")||!!r.chg||!!r.ck;
-      return r;});},
+  rows(c){const d=this.docs[c];if(!d)return [];
+    return C.rows({doc:d,sis:this.sisOf(c).map(x=>({s:x,doc:this.docs[x]})),insp:this.insp(c),ev:this.ev[c]||{},hits:this.citedHits,
+      hvA:hk=>{const hd=S.docs[c],hv=hd&&hd.map?hd.map[hk]:null;return hd&&hd.map?(hv?(hv.n?hv.n+" 列":hv.a||""):""):null;}});},
   F:{all:{t:"全部要看",d:"期限、報告、姊妹船、改了、被開過",c:"#1a4c75",f:r=>r.need},
      due:{t:"期限到／快到",d:"以預計受檢日算",c:"#c0392b",f:r=>r.tags.some(t=>t[0]==="due"||t[0]==="soon")},
      ev:{t:"申報了要有報告",d:"報告正本在船上、內容對得起來",c:"#d97a2b",f:r=>r.ev&&r.ev.st!=="ok"},
@@ -105,10 +56,8 @@ const P={docs:{},index:{ships:{}},ev:{},cited:{},citedHits:{},loaded:false,s:"",
      ck:{t:"以前被開過",d:"船隊 SIRE／內稽被開過",c:"#5b3a8c",f:r=>!!r.ck},
      hv:{t:"PIQ×HVPQ 對照",d:"同類題要對得起來（初稿）",c:"#0f7a8a",f:r=>!!r.hv},
      every:{t:"全部題目",d:"",c:"#7a8794",f:()=>true}},
-  ansHtml(L){L=L||[];if(!L.length)return '<span class="pq-bl">（空白）</span>';let h="",tb=null;const flush=()=>{if(tb){h+=`<table class="pq-mt"><thead><tr>${tb.h.map(x=>`<th>${e(x)}</th>`).join("")}</tr></thead><tbody>${tb.r.map(r=>`<tr>${r.map(x=>`<td>${e(x)}</td>`).join("")}</tr>`).join("")}</tbody></table>`;tb=null;}};
-    L.forEach(l=>{const p=l.split(" | ");if(p[0]==="（列）"){flush();tb={h:[""].concat(p.slice(1)),r:[]};return;}if(tb&&p.length>1){tb.r.push(p);return;}if(tb&&p.length===1){tb.r.push([p[0]]);return;}
-      h+=p.length>1?`<div class="pq-f"><span>${e(p[0])}</span><b>${e(p.slice(1).join(" | "))}</b></div>`:`<div class="pq-f"><span>${e(p[0])}</span></div>`;});flush();return h;},
-  short(b){if(!b)return '<span class="pq-bl">（沒有 PIQ）</span>';const v=this.vals(b);return v.length?e(v.slice(0,3).join("・").slice(0,120)):'<span class="pq-bl">（空白）</span>';},
+  ansHtml(L){return C.ansHtml(L);},
+  short(b){return b?C.short(b[3]):'<span class="pq-bl">（沒有 PIQ）</span>';},
   shipBtns(){const c=this.s;return GROUPS.filter(g=>g.ships.some(x=>this.tankers().includes(x))).map(g=>`<div class="o1-g"><span>${e(g.label)}</span>${g.ships.filter(x=>this.tankers().includes(x)).map(x=>{const n=this.docs[x]?this.rows(x).filter(r=>r.tags.some(t=>t[0]==="due"||(t[0]==="ev"))).length:0;return `<button type="button" class="${x===c?"on":""}" ${this.docs[x]?"":"style='opacity:.45' title='還沒有上傳 PIQ'"} onclick="Piq.pick('${x}')">${x}${n?`<i class="r" title="期限已過／要有報告">${n}</i>`:""}</button>`;}).join("")}</div>`).join("");},
   pick(c){this.s=c;this.opk=null;try{localStorage.setItem("piq_ship",c);}catch(err){}this.paint();},
   /* ── 🧾 PIQ 檢查 ── */
@@ -119,6 +68,7 @@ const P={docs:{},index:{ships:{}},ev:{},cited:{},citedHits:{},loaded:false,s:"",
     const L=this.rows(c),F=this.F[this.f]||this.F.all,q=this.q.toLowerCase();
     const show=L.filter(r=>F.f(r)&&(!q||(r.k+" "+r.q+" "+r.zh+" "+(r.b[3]||[]).join(" ")).toLowerCase().includes(q)));
     const sis=this.sisOf(c),ins=this.insp(c),ix=(this.index.ships||{})[c]||{};
+    const pend=(this.subs[c]||[]).filter(x=>x.st==="new"||x.st==="ok"||x.st==="done");
     let h="",last="";show.forEach(r=>{if(r.ch!==last){last=r.ch;h+=`<tr class="pq-chap"><td colspan="${4+(sis.length?1:0)}">${e(CHN[r.ch]||r.ch)}</td></tr>`;}
       const op=this.opk===r.k;
       h+=`<tr class="pq-row ${op?"open":""}" onclick="Piq.toggle('${e(r.k)}')"><td class="qn" data-l="題號">${e(r.k)}</td>
@@ -128,6 +78,7 @@ const P={docs:{},index:{ships:{}},ev:{},cited:{},citedHits:{},loaded:false,s:"",
         <td class="pq-t" data-l="提醒">${r.tags.map(t=>`<span class="pq-tg ${t[0]}">${e(t[1])}</span>`).join("")}${r.hv?`<span class="pq-tg hv">HVPQ ${e(r.hv.k)} ${e(r.hv.t)}：${e(String(r.hv.a).slice(0,60))}</span>`:""}</td></tr>`;
       if(op)h+=`<tr class="pq-det"><td colspan="${4+(sis.length?1:0)}">${this.det(r)}</td></tr>`;});
     B.innerHTML=`<div class="o1-ships">${this.shipBtns()}</div>
+      ${pend.length?`<div class="pq-pend">📥 ${e(c)} 有 <b>${pend.length}</b> 筆船上送出的 PIQ 修改還沒完成（${pend.map(x=>e(ST[x.st][0])).join("、")}）<button class="btn sm" onclick="Piq.lf='todo';go('piqlive')">去處理</button></div>`:""}
       <div class="pq-head"><div><b>${e(c)}</b> ${e((S.byCode[c]||{}).zh||"")}　PIQ 日期 <b>${e(fd(pd(d.date))||d.date)}</b>${d.prev?`　<span class="hint">上一版 ${e(fd(pd(d.prev.date))||d.prev.date)}</span>`:""}${ix.file&&ix.file.url?`　<a href="${e(ix.file.url)}" target="_blank" rel="noopener">📄 PDF</a>`:""}</div>
         <label class="pq-ins">預計受檢日 <input type="date" value="${fd(ins).replace(/\//g,"-")}" onchange="Piq.setInsp(this.value)"></label></div>
       <div class="o1-sum pq-sum">${Object.entries(this.F).map(([k,x])=>`<button type="button" style="--c:${x.c}" class="${this.f===k?"on":""}" onclick="Piq.f='${k}';Piq.opk=null;Piq.paint()"><b>${L.filter(x.f).length}</b><span class="ft">${x.t}</span><span class="fd">${x.d}</span></button>`).join("")}</div>
@@ -151,13 +102,14 @@ const P={docs:{},index:{ships:{}},ev:{},cited:{},citedHits:{},loaded:false,s:"",
   /* ── 📊 船隊 PIQ 總覽 ── */
   paintSum(){const B=$("#piqSumBody");if(!B)return;const T=this.tankers();
     const order=T.slice().sort((a,b)=>GROUPS.findIndex(g=>g.ships.includes(a))-GROUPS.findIndex(g=>g.ships.includes(b))||a.localeCompare(b));
-    B.innerHTML=`<div class="hint" style="margin-bottom:8px">期限以各船「預計受檢日」算（沒設定＝今天）。點一列開該船 PIQ 檢查。</div><div class="pq-tw"><table class="pq-tbl pq-sumt"><thead><tr><th>船</th><th>同型船組</th><th>PIQ 日期</th><th>已過期</th><th>快到期</th><th>要有報告</th><th>跟同型船不同</th><th>這一版改了</th><th>以前被開過</th></tr></thead><tbody>${order.map(c=>{const d=this.docs[c],g=groupOf(c);
-      if(!d)return `<tr><td data-l="船"><b>${c}</b></td><td data-l="同型船組">${g?e(g.label):"—"}</td><td data-l="PIQ 日期" colspan="7"><span class="hint">還沒有上傳</span></td></tr>`;
+    B.innerHTML=`<div class="hint" style="margin-bottom:8px">期限以各船「預計受檢日」算（沒設定＝今天）。點一列開該船 PIQ 檢查。</div><div class="pq-tw"><table class="pq-tbl pq-sumt"><thead><tr><th>船</th><th>同型船組</th><th>PIQ 日期</th><th>已過期</th><th>快到期</th><th>要有報告</th><th>跟同型船不同</th><th>這一版改了</th><th>以前被開過</th><th>船上修改</th></tr></thead><tbody>${order.map(c=>{const d=this.docs[c],g=groupOf(c);
+      if(!d)return `<tr><td data-l="船"><b>${c}</b></td><td data-l="同型船組">${g?e(g.label):"—"}</td><td data-l="PIQ 日期" colspan="8"><span class="hint">還沒有上傳</span></td></tr>`;
       const L=this.rows(c),n=t=>L.filter(r=>r.tags.some(x=>x[0]===t)).length,cell=(v,cls,l)=>`<td data-l="${l}">${v?`<b class="pq-n ${cls}">${v}</b>`:'<span class="hint">0</span>'}</td>`;
-      return `<tr class="pq-link" onclick="Piq.pick('${c}');go('piq')"><td data-l="船"><b>${c}</b> ${e((S.byCode[c]||{}).zh||"")}</td><td data-l="同型船組">${g?e(g.label):"—"}</td><td data-l="PIQ 日期">${e(fd(pd(d.date))||d.date)}</td>${cell(n("due"),"r","已過期")}${cell(n("soon"),"o","快到期")}${cell(L.filter(r=>r.ev&&r.ev.st!=="ok").length,"o","要有報告")}${cell(L.filter(r=>r.sisDiff).length,"y","跟同型船不同")}${cell(L.filter(r=>r.chg).length,"b","這一版改了")}${cell(L.filter(r=>r.ck).length,"p","以前被開過")}</tr>`;}).join("")}</tbody></table></div>`;},
+      const sb=(this.subs[c]||[]).filter(x=>x.st==="new"||x.st==="ok"||x.st==="done").length;
+      return `<tr class="pq-link" onclick="Piq.pick('${c}');go('piq')"><td data-l="船"><b>${c}</b> ${e((S.byCode[c]||{}).zh||"")}</td><td data-l="同型船組">${g?e(g.label):"—"}</td><td data-l="PIQ 日期">${e(fd(pd(d.date))||d.date)}</td>${cell(n("due"),"r","已過期")}${cell(n("soon"),"o","快到期")}${cell(L.filter(r=>r.ev&&r.ev.st!=="ok").length,"o","要有報告")}${cell(L.filter(r=>r.sisDiff).length,"y","跟同型船不同")}${cell(L.filter(r=>r.chg).length,"b","這一版改了")}${cell(L.filter(r=>r.ck).length,"p","以前被開過")}${cell(sb,"o","船上修改")}</tr>`;}).join("")}</tbody></table></div>`;},
   /* ── 📂 各輪 PIQ 檔案（上傳） ── */
   paintFiles(){const B=$("#piqFilesBody");if(!B)return;const adm=Auth.isAdmin(),T=this.tankers().slice().sort((a,b)=>GROUPS.findIndex(g=>g.ships.includes(a))-GROUPS.findIndex(g=>g.ships.includes(b))||a.localeCompare(b));
-    B.innerHTML=`${adm?`<div class="pq-up"><label class="btn o">📤 上傳 PIQ PDF<input type="file" accept=".pdf" multiple hidden onchange="Piq.pickFiles(this.files);this.value=''"></label><span class="hint">OCIMF 網站下載的 PIQ PDF，可一次選多份；系統依船名自動對船，同一艘新的一版會保留上一版比對。</span></div>`:`<div class="hint" style="margin-bottom:8px">上傳 PIQ 限海技管理員。</div>`}
+    B.innerHTML=`${adm?`<div class="pq-up"><label class="btn o">📤 上傳 PIQ PDF<input type="file" accept=".pdf" multiple hidden onchange="Piq.pickFiles(this.files);this.value=''"></label><span class="hint">OCIMF 網站下載的 PIQ PDF，可一次選多份；系統依船名自動對船，同一艘新的一版會保留上一版比對。船上送出的修改會自動核對；上傳的 PDF 船上可以下載存檔。</span></div>`:`<div class="hint" style="margin-bottom:8px">上傳 PIQ 限海技管理員。</div>`}
       <div class="pq-tw"><table class="pq-tbl"><thead><tr><th>船</th><th>同型船組</th><th>PIQ 日期</th><th>上傳</th><th>上一版</th><th>檔案</th></tr></thead><tbody>${T.map(c=>{const d=this.docs[c],ix=(this.index.ships||{})[c]||{},g=groupOf(c);
       return `<tr><td data-l="船"><b>${c}</b> ${e((S.byCode[c]||{}).zh||"")}</td><td data-l="同型船組">${g?e(g.label):"—"}</td><td data-l="PIQ 日期">${d?e(fd(pd(d.date))||d.date):'<span class="hint">尚未上傳</span>'}</td><td data-l="上傳" class="hint">${ix.by?e(ix.by)+" "+e(fmtT(ix.at)):""}</td><td data-l="上一版" class="hint">${d&&d.prev?e(fd(pd(d.prev.date))||d.prev.date):""}</td><td data-l="檔案">${ix.file&&ix.file.url?`<a href="${e(ix.file.url)}" target="_blank" rel="noopener">📄 PDF</a>`:""}${(ix.hist||[]).length?` <span class="hint">（歷史 ${ix.hist.length} 份）</span>`:""}</td></tr>`;}).join("")}</tbody></table></div>`;},
   async pickFiles(files){if(!Auth.isAdmin()){toast("⚠ 上傳限海技管理員",true);return;}files=[...files].filter(f=>/\.pdf$/i.test(f.name));if(!files.length)return;
@@ -175,22 +127,65 @@ const P={docs:{},index:{ships:{}},ev:{},cited:{},citedHits:{},loaded:false,s:"",
     const best={};okL.forEach(o=>{const b=best[o.code];if(!b||(pd(o.date)||0)>(pd(b.date)||0))best[o.code]=o;});
     modal("確認上傳的 PIQ",`<table><thead><tr><th>檔案</th><th>船</th><th>PIQ 日期</th><th>目前雲端版本</th><th>題數</th></tr></thead><tbody>${out.map(o=>o.err?`<tr><td>${e(o.f.name)}</td><td colspan="4" style="color:var(--bad)">⚠ ${e(o.err)}</td></tr>`:`<tr><td>${e(o.f.name)}</td><td>${o.code?`<b>${o.code}</b>`:`<span style="color:var(--bad)">找不到船名 ${e(o.name)}</span>`}</td><td>${e(fd(pd(o.date))||o.date)}${o.code&&best[o.code]!==o?' <span class="hint">（同船有較新的一份，這份不傳）</span>':""}</td><td>${this.docs[o.code]?e(fd(pd(this.docs[o.code].date))||this.docs[o.code].date):'<span class="hint">—</span>'}</td><td>${o.blocks.length}</td></tr>`).join("")}</tbody></table>`,
       async()=>{await this.save(Object.values(best));},"上傳");},
-  async save(list){if(!list.length){toast("沒有可以上傳的檔案");return;}let ok=0;
+  async save(list){if(!list.length){toast("沒有可以上傳的檔案");return;}let ok=0;const msg=[];
     for(let i=0;i<list.length;i++){const o=list[i];busy(true,`上傳中…（${i+1}/${list.length}）${o.code}`);
       try{const file=await PhotoCloud.uploadPdf(o.f,20*1048576);
         const old=await getKey("piq_doc_"+o.code);let prev=null;
         if(old&&Array.isArray(old.blocks)&&old.date!==o.date){const vals={};old.blocks.forEach(b=>vals[b[0]]=(b[3]||[]).join(" ## "));prev={date:old.date,vals};}
         if(old&&old.date===o.date&&old.prev)prev=old.prev; /* 同一版重傳：保留原本的上一版 */
-        await setKey("piq_doc_"+o.code,{code:o.code,name:o.name,date:o.date,blocks:o.blocks,prev,at:Date.now(),by:Auth.name()});
+        const doc={code:o.code,name:o.name,date:o.date,blocks:o.blocks,prev,at:Date.now(),by:Auth.name()};
+        await setKey("piq_doc_"+o.code,doc);
         const ix=await getKey("piq_index")||{ships:{}};ix.ships=ix.ships||{};const cur=ix.ships[o.code]||{};const hist=(cur.hist||[]).slice();if(cur.date&&cur.date!==o.date)hist.unshift({date:cur.date,file:cur.file,by:cur.by,at:cur.at});
         ix.ships[o.code]=Object.assign({},cur,{date:o.date,file:{name:o.f.name,url:file.url,path:file.path},by:Auth.name(),at:Date.now(),hist:hist.slice(0,20)});await setKey("piq_index",ix);ok++;
+        /* 船上送出的修改：海技確認過的，用這份新 PDF 自動核對 */
+        try{const r=await this.verify(o.code,doc);if(r)msg.push(r);}catch(err){console.warn("piq verify",err);}
       }catch(err){toast(`⚠ ${o.code} 沒有上傳成功：${err.message}`,true);}}
-    busy(false);await this.load(true);toast(`✓ 已上傳 ${ok} 份 PIQ`);this.paintFiles();},
-  async open(p){for(let i=0;i<60&&!(S.ships&&S.ships.length);i++)await new Promise(r=>setTimeout(r,250));await this.load();if(p==="piq")this.paint();else if(p==="piqsum")this.paintSum();else if(p==="piqfiles")this.paintFiles();}
+    busy(false);await this.load(true);toast(`✓ 已上傳 ${ok} 份 PIQ${msg.length?"；"+msg.join("；"):""}`);this.paintFiles();},
+  /* 用新 PDF 核對：海技確認過（ok／done）的送出，每一格都對得上 → vf；有沒改到的記在 chk.miss */
+  async verify(c,doc){let res="";if(!(this.subs[c]||[]).some(x=>x.st==="ok"||x.st==="done"))return "";await this.subRMW(c,null,L=>{L.forEach(x=>{if(x.st!=="ok"&&x.st!=="done")return;const miss=C.check(doc,x.ch);
+      x.chk={date:doc.date,at:Date.now(),miss:miss.map(m=>m.k+"|"+m.key)};if(!miss.length){x.st="vf";x.vf={by:Auth.name(),at:Date.now(),date:doc.date};res+=`${c} 船上修改核對完成`;}else res+=`${c} 還有 ${miss.length} 格沒改到`;});return true;});return res;},
+  /* 讀最新 → 改 → 寫回（船上同時送出也不會蓋掉） */
+  async subRMW(c,id,fn){const cur=await getKey("piq_sub_"+c)||{list:[]};const L=cur.list||[];const ch=id?L.filter(x=>x.id===id):L;if(id&&!ch.length)throw new Error("找不到這筆送出");if(fn(ch,L)===false)return;cur.list=L;cur.at=Date.now();await setKey("piq_sub_"+c,cur);this.subs[c]=L;},
+  /* ── 📥 船上 PIQ 修改 ── */
+  all(){const A=[];Object.entries(this.subs).forEach(([c,L])=>L.forEach(x=>A.push(Object.assign({c},x))));return A.sort((a,b)=>(b.at||0)-(a.at||0));},
+  LF:{todo:["待處理",x=>x.st==="new"||x.st==="ok"||x.st==="done"],new:["等海技確認",x=>x.st==="new"],ok:["要到 OCIMF 改",x=>x.st==="ok"],done:["等新 PDF 核對",x=>x.st==="done"],vf:["核對完成",x=>x.st==="vf"],ret:["已退回",x=>x.st==="ret"],all:["全部",()=>true]},
+  badge(){const n=this.all().filter(x=>x.st==="new").length;const b=$("#nPiqLive");if(b)b.innerHTML=n?` <span class="tag o">${n} 待確認</span>`:"";
+    const sw=document.querySelector('#hpSw button[data-m="p"] span');if(sw){let i=sw.querySelector("i.pqbd");if(!i){i=document.createElement("i");i.className="pqbd";sw.appendChild(i);}i.textContent=n;i.style.display=n?"":"none";i.title=n?`船上 PIQ 修改 ${n} 件待確認`:"";}},
+  paintLive(){const B=$("#piqLiveBody");if(!B)return;const A=this.all(),F=this.LF[this.lf]||this.LF.todo,L=A.filter(F[1]),can=Auth.canReview();
+    B.innerHTML=`<div class="hint" style="margin-bottom:8px">船上在「🧰 HVPQ／PIQ 工具 → ✏️ PIQ 線上編輯」改好送出公司。海技確認後，照下面的 <b>OCIMF 修改清單</b>到 OCIMF 網站逐格改；改好按「✓ OCIMF 網站已改好」，再到「📂 各輪 PIQ 檔案」上傳 OCIMF 下載的新 PDF，系統自動核對，船上就能下載新的 PDF 存檔。</div>
+      <div class="pq-lf">${Object.entries(this.LF).map(([k,x])=>`<button type="button" class="${this.lf===k?"on":""}" onclick="Piq.lf='${k}';Piq.paintLive()">${x[0]} <b>${A.filter(x[1]).length}</b></button>`).join("")}</div>
+      ${L.map(x=>this.subCard(x,can)).join("")||'<div class="empty">沒有符合的送出 ✓</div>'}`;},
+  subCard(x,can){const c=x.c,d=this.docs[c],m=C.mapOf(d),mi=new Set((x.chk&&x.chk.miss)||[]),si=STEPS.findIndex(s=>s[0]===x.st);
+    const flow=x.st==="ret"?`<span class="pq-stp x">↩ 已退回船上：${e((x.ret&&x.ret.why)||"")}</span>`:STEPS.map((s,i)=>`<span class="pq-stp ${i<si||x.st==="vf"?"d":i===si?"c":""}">${i<=si?"✓ ":""}${s[1]}</span>`).join("");
+    const rows=(x.ch||[]).map(ch=>{const b=m[ch.k],cur=b?C.cellOf(b[3],ch.key):null,hit=x.chk?!mi.has(ch.k+"|"+ch.key):null;
+      return `<tr><td class="qn" data-l="題號">${e(ch.k)}</td><td data-l="題目"><b>${e(ZH[ch.k]||"")}</b><div class="en">${e(ch.lb)}</div></td><td data-l="原本">${ch.o?e(ch.o):'<span class="pq-bl">（空白）</span>'}</td>
+        <td data-l="改成" class="pq-new">${ch.n?e(ch.n):'<span class="pq-bl">（清空：選 No，OCIMF 會收起）</span>'}${ch.isNew?' <span class="pq-tg chg">新增欄位</span>':""} ${ch.n?`<button class="btn sm" type="button" onclick="Piq.copy(this)" data-v="${e(ch.n)}">📋 複製</button>`:""}</td>
+        <td data-l="新 PDF 核對">${hit==null?'<span class="hint">還沒上傳新 PDF</span>':hit?'<span class="pq-ok">✓ 已改到</span>':`<span class="pq-no">⚠ 還沒改到</span><div class="hint">新 PDF：${e(cur==null?"（沒有這格）":cur||"（空白）")}</div>`}</td></tr>`;}).join("");
+    const ev=Object.keys(x.ev||{}).filter(k=>x.ev[k]);
+    const act=!can?"":x.st==="new"?`<button class="btn o" type="button" onclick="Piq.setSt('${c}','${e(x.id)}','ok')">✓ 確認，接著到 OCIMF 網站改</button><button class="btn" type="button" onclick="Piq.ret('${c}','${e(x.id)}')">↩ 退回船上</button>`
+      :x.st==="ok"?`<button class="btn o" type="button" onclick="Piq.setSt('${c}','${e(x.id)}','done')">✓ OCIMF 網站已改好</button><button class="btn" type="button" onclick="Piq.ret('${c}','${e(x.id)}')">↩ 退回船上</button>`
+      :x.st==="done"?`<button class="btn" type="button" onclick="go('piqfiles')">📂 去上傳新 PDF</button>${d?`<button class="btn" type="button" onclick="Piq.recheck('${c}')">🔄 用目前雲端 PDF（${e(fd(pd(d.date))||d.date)}）重新核對</button>`:""}`:"";
+    return `<div class="card pq-sub"><div class="pq-sh"><b>${e(c)}</b> ${e((S.byCode[c]||{}).zh||"")}<span class="hint">${e(x.by||"")}・${e(fmtT(x.at))}・依據 PIQ ${e(fd(pd(x.base))||x.base||"")}・改了 ${new Set((x.ch||[]).map(y=>y.k)).size} 題 ${(x.ch||[]).length} 格</span><span class="sp"></span><span class="pq-st ${ST[x.st]?ST[x.st][1]:""}">${e(ST[x.st]?ST[x.st][0]:x.st)}</span></div>
+      <div class="pq-flow">${flow}</div>
+      ${x.note?`<div class="pq-note">💬 船上說明：${e(x.note)}</div>`:""}
+      ${ev.length?`<div class="pq-note">📎 船上勾了「報告在船上」：${ev.map(k=>`${e(k)} ${e((C.EV[k]||{}).doc||"")}`).join("、")}</div>`:""}
+      ${x.chk&&x.chk.miss&&x.chk.miss.length&&x.st!=="vf"?`<div class="pq-note bad">⚠ ${e(fd(pd(x.chk.date))||x.chk.date)} 上傳的 PDF 還有 ${x.chk.miss.length} 格沒改到，請再到 OCIMF 網站確認</div>`:""}
+      <div class="pq-tw"><table class="pq-tbl"><thead><tr><th>題號</th><th>題目／欄位</th><th>原本</th><th>改成（OCIMF 修改清單）</th><th>新 PDF 核對</th></tr></thead><tbody>${rows}</tbody></table></div>
+      ${act?`<div class="pq-act">${act}</div>`:""}</div>`;},
+  copy(b){const v=b.dataset.v;(navigator.clipboard?navigator.clipboard.writeText(v):Promise.reject()).then(()=>toast("✓ 已複製："+v.slice(0,40))).catch(()=>{prompt("請複製：",v);});},
+  async setSt(c,id,st){if(!Auth.canReview())return;busy(true,"儲存中…");
+    try{await this.subRMW(c,id,L=>{const x=L[0];if(st==="ok"&&x.st!=="new")return false;if(st==="done"&&x.st!=="ok")return false;x.st=st;x[st]={by:Auth.name(),at:Date.now()};});toast(st==="ok"?"✓ 已確認，請照 OCIMF 修改清單到網站改":"✓ 已標記 OCIMF 網站已改好，請上傳新 PDF");}
+    catch(err){toast("⚠ 沒有存成功："+err.message,true);}busy(false);this.badge();this.paintLive();},
+  ret(c,id){modal("退回船上",`<label>退回原因（船上會看到）*</label><textarea id="pqRetWhy" rows="3" style="width:100%"></textarea>`,async()=>{const why=$("#pqRetWhy").value.trim();if(!why){toast("⚠ 請填退回原因",true);return false;}
+      busy(true,"儲存中…");try{await this.subRMW(c,id,L=>{L[0].st="ret";L[0].ret={by:Auth.name(),at:Date.now(),why};});toast("已退回船上");}catch(err){toast("⚠ 沒有存成功："+err.message,true);}busy(false);this.badge();this.paintLive();},"退回");},
+  async recheck(c){const d=this.docs[c];if(!d)return;busy(true,"核對中…");try{const r=await this.verify(c,d);toast(r||"沒有需要核對的送出");}catch(err){toast("⚠ "+err.message,true);}busy(false);this.badge();this.paintLive();},
+  async open(p){for(let i=0;i<60&&!(S.ships&&S.ships.length);i++)await new Promise(r=>setTimeout(r,250));await this.load();if(p==="piq")this.paint();else if(p==="piqsum")this.paintSum();else if(p==="piqfiles")this.paintFiles();else if(p==="piqlive")this.paintLive();}
 };
 window.Piq=P;
 /* 切到 PIQ 分頁時畫面 */
 const _go=window.go;window.go=function(p){const r=_go.apply(this,arguments);if(/^piq/.test(p))P.open(p);return r;};
 /* 網址直接開 #piq… */
 const h=(location.hash||"").slice(1);if(/^piq/.test(h))setTimeout(()=>{try{go(h);}catch(err){}},0);
+/* HVPQ／PIQ 切換鈕上的「船上 PIQ 修改待確認」數字：只讀送出紀錄（輕量） */
+setTimeout(async()=>{if(P.loaded)return;try{const r=await api("app_db?select=k,payload&k=like.piq_sub_*&limit=100");(r||[]).forEach(x=>{P.subs[x.k.replace("piq_sub_","")]=(x.payload&&x.payload.list)||[];});P.badge();}catch(err){}},2500);
 })();
