@@ -1532,3 +1532,59 @@ const GuideP={ch:"1",page:1,per:30,_all:null,
  .pq-det{border-color:#f0c59a!important}.pq-ctl input{min-width:0;flex:1 1 100%}}
 </style>
 <script src="piq.js?v=20261218a"></script>
+<style>/* 2026-12-18 使用者「做進去」：HVPQ／PIQ 切分（模擬_HVPQ_PIQ切分.html）— 先選 HVPQ 或 PIQ，下面功能列只出現那一組 */
+#hpSw{display:flex;align-items:center;gap:10px 14px;flex-wrap:wrap;background:#fff;padding:8px 12px;border-bottom:1px solid var(--line)}
+#hpSw .sw{display:inline-flex;background:#eef2f6;border-radius:12px;padding:4px;gap:4px}
+#hpSw .sw button{border:0;background:transparent;border-radius:9px;padding:6px 18px;font:inherit;font-weight:800;font-size:15px;color:#5b6a75;cursor:pointer;display:flex;flex-direction:column;align-items:flex-start;line-height:1.15;min-width:160px}
+#hpSw .sw button small{font-weight:500;font-size:11px;opacity:.85}
+#hpSw .sw button:hover:not(.on){background:#e1e8ef}
+#hpSw .sw button.on.h{background:#1a4c75;color:#fff;box-shadow:0 2px 6px rgba(26,76,117,.3)}
+#hpSw .sw button.on.p{background:#0f7a8a;color:#fff;box-shadow:0 2px 6px rgba(15,122,138,.3)}
+#hpSw .sw i{font-style:normal;background:#c0392b;color:#fff;border-radius:99px;font-size:10.5px;padding:0 6px;margin-left:5px;vertical-align:1px}
+#hpSw .hp-h{font-size:12.5px;color:var(--ink2)}
+#nv .hp-off{display:none!important}
+#nv .pq-nvg{display:none!important}
+nav#nv.pq-mode{background:#dcf0f2;border-top-color:#0f7a8a;border-bottom-color:#0f7a8a}
+nav#nv.pq-mode button{color:#0f6a78}nav#nv.pq-mode button:hover{background:#c6e6ea}
+nav#nv.pq-mode button.on{background:#0f7a8a;color:#fff}
+nav#nv.pq-mode .nvg{background:#0f7a8a}
+html.pgfull #hpSw{display:none!important}
+@media(max-width:700px){#hpSw{padding:6px 8px}#hpSw .sw{width:100%}#hpSw .sw button{flex:1;min-width:0;align-items:center;padding:7px 6px}#hpSw .sw button small,#hpSw .hp-h{display:none}}
+</style>
+<script>
+(function(){
+  const nv=document.getElementById("nv");if(!nv)return;
+  const isP=p=>/^piq/.test(p||"");
+  const sw=document.createElement("div");sw.id="hpSw";
+  sw.innerHTML=`<div class="sw"><button type="button" class="h" data-m="h"><span>⚓ HVPQ<i id="hpBd" style="display:none"></i></span><small>船舶細節問卷・可匯出 .ocimf</small></button><button type="button" class="p" data-m="p"><span>🧾 PIQ</span><small>檢查前問卷・期限／報告</small></button></div><span class="hp-h" id="hpHint"></span>`;
+  nv.parentNode.insertBefore(sw,nv);
+  /* 每個功能列項目屬於哪一組：PIQ 按鈕（data-p=piq…）＋ PIQ 標籤；其他都是 HVPQ；📖 操作說明兩邊都有 */
+  const grp=el=>el.classList.contains("nv-man")?"":(el.classList.contains("pq-nvg")||isP(el.dataset&&el.dataset.p))?"p":"h";
+  let M="h";try{M=localStorage.getItem("hvpq_mode")==="p"?"p":"h";}catch(e){}
+  if(isP((location.hash||"").slice(1)))M="p";else if((location.hash||"").length>1)M="h";
+  const last=m=>{try{return localStorage.getItem("hvpq_last_"+m)||"";}catch(e){return "";}};
+  function apply(){
+    [...nv.children].forEach(el=>{const g=grp(el);el.classList.toggle("hp-off",!!g&&g!==M);});
+    nv.classList.toggle("pq-mode",M==="p");
+    sw.querySelectorAll(".sw button").forEach(b=>b.classList.toggle("on",b.dataset.m===M));
+    document.getElementById("hpHint").textContent=M==="p"?"各船 PIQ 期限、申報佐證、同型船比對":"各船 HVPQ 同船型比對、待改清單、歷年常開缺失";
+    try{localStorage.setItem("hvpq_mode",M);}catch(e){}
+  }
+  /* 船上修改回傳待確認數：顯示在 HVPQ 按鈕上 */
+  function badge(){let n=0;try{n=Live.newN();}catch(e){}const b=document.getElementById("hpBd");if(b){b.textContent=n;b.style.display=n?"":"none";b.title=n?`船上修改回傳 ${n} 件待確認`:"";}}
+  const nl=document.getElementById("nLive");if(nl)new MutationObserver(badge).observe(nl,{childList:true,subtree:true,characterData:true});
+  const _go=window.go;
+  window.go=function(p){const m=isP(p)?"p":"h";if(m!==M){M=m;apply();}
+    /* 選的船兩邊共用 */
+    try{if(m==="p"&&typeof One!=="undefined"&&One.s&&typeof Piq!=="undefined"&&Piq.s!==One.s&&(!Piq.loaded||Piq.docs[One.s]))Piq.s=One.s;
+        if(m==="h"&&typeof Piq!=="undefined"&&Piq.s&&typeof One!=="undefined"&&S.docs[Piq.s]&&One.s!==Piq.s){One.s=Piq.s;One.open=null;}}catch(e){}
+    try{localStorage.setItem("hvpq_last_"+m,p);}catch(e){}
+    const r=_go.apply(this,arguments);badge();return r;};
+  sw.addEventListener("click",ev=>{const b=ev.target.closest("button[data-m]");if(!b||b.dataset.m===M)return;
+    const m=b.dataset.m,p=last(m);const ok=p&&document.querySelector(`#nv button[data-p="${p}"]`);go(ok?p:(m==="p"?"piq":"one"));window.scrollTo(0,0);});
+  apply();badge();
+  /* 一開始的分頁不屬於這一組（例如上次在 PIQ，網址沒有 #）→ 開這一組上次看的分頁 */
+  setTimeout(()=>{const on=nv.querySelector("button.on[data-p]");const cur=on?on.dataset.p:"";if((isP(cur)?"p":"h")!==M){const p=last(M);go(p&&document.querySelector(`#nv button[data-p="${p}"]`)?p:(M==="p"?"piq":"one"));}else apply();},0);
+  setTimeout(badge,4000);setTimeout(badge,10000);
+})();
+</script>
