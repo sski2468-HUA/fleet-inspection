@@ -153,6 +153,7 @@ const P={docs:{},index:{ships:{}},ev:{},cited:{},citedHits:{},subs:{},loaded:fal
     const sw=document.querySelector('#hpSw button[data-m="p"] span');if(sw){let i=sw.querySelector("i.pqbd");if(!i){i=document.createElement("i");i.className="pqbd";sw.appendChild(i);}i.textContent=n;i.style.display=n?"":"none";i.title=n?`船上 PIQ 修改 ${n} 件待確認`:"";}},
   paintLive(){const B=$("#piqLiveBody");if(!B)return;const A=this.all(),F=this.LF[this.lf]||this.LF.todo,L=A.filter(F[1]),can=Auth.canReview();
     B.innerHTML=`<div class="hint" style="margin-bottom:8px">船上在「🧰 HVPQ／PIQ 工具 → ✏️ PIQ 線上編輯」改好送出公司。海技確認後，照下面的 <b>OCIMF 修改清單</b>到 OCIMF 網站逐格改；改好按「✓ OCIMF 網站已改好」，再到「📂 各輪 PIQ 檔案」上傳 OCIMF 下載的新 PDF，系統自動核對，船上就能下載新的 PDF 存檔。</div>
+      ${this.wlHtml(can)}<h3 style="margin:14px 0 6px;color:var(--navy)">🗂 全部送出紀錄</h3>
       <div class="pq-lf">${Object.entries(this.LF).map(([k,x])=>`<button type="button" class="${this.lf===k?"on":""}" onclick="Piq.lf='${k}';Piq.paintLive()">${x[0]} <b>${A.filter(x[1]).length}</b></button>`).join("")}</div>
       ${L.map(x=>this.subCard(x,can)).join("")||'<div class="empty">沒有符合的送出 ✓</div>'}`;},
   subCard(x,can){const c=x.c,d=this.docs[c],m=C.mapOf(d),mi=new Set((x.chk&&x.chk.miss)||[]),si=STEPS.findIndex(s=>s[0]===x.st);
@@ -172,6 +173,35 @@ const P={docs:{},index:{ships:{}},ev:{},cited:{},citedHits:{},subs:{},loaded:fal
       ${x.chk&&x.chk.miss&&x.chk.miss.length&&x.st!=="vf"?`<div class="pq-note bad">⚠ ${e(fd(pd(x.chk.date))||x.chk.date)} 上傳的 PDF 還有 ${x.chk.miss.length} 格沒改到，請再到 OCIMF 網站確認</div>`:""}
       <div class="pq-tw"><table class="pq-tbl"><thead><tr><th>題號</th><th>題目／欄位</th><th>原本</th><th>改成（OCIMF 修改清單）</th><th>新 PDF 核對</th></tr></thead><tbody>${rows}</tbody></table></div>
       ${act?`<div class="pq-act">${act}</div>`:""}</div>`;},
+  /* ════ 2026-12-21 使用者：工作清單 — 一艘船一列、等最久的先做；同船送好幾次合併成一張 OCIMF 修改清單（同一格以最新為準），按一次一起處理 ════ */
+  wlF:"all",wlOpen:"",
+  wlN(c,x){const L=(this.subs[c]||[]).slice().sort((a,b)=>(a.at||0)-(b.at||0));const i=L.findIndex(y=>y.id===x.id);return "①②③④⑤⑥⑦⑧⑨⑩"[i]||("#"+(i+1));},
+  wlVL(c,x){const d=new Date(x.at||0);return `${d.getMonth()+1}/${d.getDate()} ${this.wlN(c,x)}`;},
+  wlWait(t){const n=Math.max(0,Math.floor((Date.now()-(t||Date.now()))/864e5));return `<span class="wl-w ${n>=3?"w3":n>=1?"w2":""}">${n?n+" 天":"今天"}</span>`;},
+  wlUnion(L){const m={};L.forEach(x=>(x.ch||[]).forEach(ch=>{const k=ch.k+"|"+ch.key,p=m[k];m[k]={ch,x,prev:p?p.prev.concat([p]):[]};}));return Object.values(m).sort((a,b)=>String(a.ch.k).localeCompare(String(b.ch.k),undefined,{numeric:true}));},
+  wlChips(c,L,mark){return `<span class="wl-vs">${L.map((x,i)=>`<span class="wl-v ${mark&&i===L.length-1?"last":""}" title="${e(fmtT(x.at))} ${e(x.by||"")}">${e(this.wlVL(c,x))}${mark&&i===L.length-1&&L.length>1?" 最新":""}</span>`).join('<span class="wl-ar">›</span>')}</span>`;},
+  wlData(){const G={new:[],ok:[],done:[],ret:[]};Object.entries(this.subs).forEach(([c,L0])=>{const L=L0.slice().sort((a,b)=>(a.at||0)-(b.at||0));
+      Object.keys(G).forEach(st=>{const X=L.filter(x=>x.st===st);if(!X.length)return;const t=Math.min(...X.map(x=>st==="new"?x.at:((x[st]&&x[st].at)||x.at)));G[st].push({c,X,t});});});
+    Object.values(G).forEach(A=>A.sort((a,b)=>a.t-b.t));return G;},
+  wlHtml(can){if(typeof Live!=="undefined"&&Live.wlCss)Live.wlCss();const G=this.wlData(),F=this.wlF,on=k=>F==="all"||F===k;
+    const top=`<div class="wl-top" style="grid-template-columns:repeat(4,1fr)">${[["new","t1","① 等海技確認"],["ok","t1","② 要到 OCIMF 改"],["done","t2","③ 等新 PDF 核對"],["ret","t3","退回船上，等重送"]].map(([k,c,t])=>`<button type="button" class="${c} ${F===k?"on":""}" onclick="Piq.wlF=Piq.wlF==='${k}'?'all':'${k}';Piq.paintLive()"><b>${G[k].length}</b>${t}</button>`).join("")}</div>`;
+    const ACT={new:o=>`<button class="btn o" type="button" onclick="Piq.wlSet('${e(o.c)}','new','ok')">✓ 確認${o.X.length>1?`（${o.X.length} 次一起）`:""}，接著到 OCIMF 改</button><button class="btn" type="button" onclick="Piq.ret('${e(o.c)}','${e(o.X[o.X.length-1].id)}')">↩ 退回</button>`,
+      ok:o=>`<button class="btn" type="button" onclick="Piq.wlOpen='ok|${e(o.c)}';Piq.paintLive()">📋 OCIMF 修改清單</button><span class="wl-ar">›</span><button class="btn g" type="button" onclick="Piq.wlSet('${e(o.c)}','ok','done')">✔ OCIMF 網站已改好${o.X.length>1?`（${o.X.length} 次一起）`:""}</button>`,
+      done:o=>`<button class="btn o" type="button" onclick="go('piqfiles')">📄 去上傳新 PDF</button>${this.docs[o.c]?`<button class="btn" type="button" onclick="Piq.recheck('${e(o.c)}')">🔄 重新核對</button>`:""}`};
+    const sec=(st,title,hint)=>{const A=G[st];if(!on(st))return "";return `<div class="card wl-sec"><h3>${title}（${A.length} 艘）</h3><div class="hint" style="margin-bottom:6px">${hint}</div>${A.length?`<table class="wl-t"><thead><tr><th>順序</th><th>船</th><th>這艘送了幾次</th><th>改了</th><th>等了</th><th>要做</th></tr></thead><tbody>${A.map((o,i)=>{const U=this.wlUnion(o.X),k=st+"|"+o.c,op=this.wlOpen===k,ms=o.X.filter(x=>x.chk&&x.chk.miss&&x.chk.miss.length);
+        return `<tr class="wr ${op?"op":""}" onclick="if(!event.target.closest('button,a')){Piq.wlOpen=Piq.wlOpen==='${e(k)}'?'':'${e(k)}';Piq.paintLive();}"><td class="c1"><span class="wl-no ${st==="done"?"g":""}">${st==="done"?"✔":i+1}</span></td><td class="c2"><b style="font-size:15px">${e(o.c)}</b> <span class="hint">${e((S.byCode[o.c]||{}).zh||"")}</span></td>
+          <td class="c3">${this.wlChips(o.c,o.X,true)}<div class="hint">${o.X.length>1?`共 ${o.X.length} 次，已合併成一張清單（同一格以最新為準）`:"第 1 次送"}</div></td>
+          <td class="c4"><b>${new Set(U.map(u=>u.ch.k)).size}</b> 題 ${U.length} 格 <span class="hint">${op?"▲ 收起":"▼ 看清單"}</span></td><td class="c5">${this.wlWait(o.t)}</td>
+          <td class="c6">${ms.map(x=>`<div class="wl-warn">⚠ ${e(fd(pd(x.chk.date))||x.chk.date)} 的 PDF 還有 ${x.chk.miss.length} 格沒改到</div>`).join("")}${can?`<div class="wl-st">${ACT[st](o)}</div>`:'<span class="hint">限海技處理</span>'}</td></tr>
+          ${op?`<tr class="wd"><td colspan="6">${o.X.filter(x=>x.note).map(x=>`<div class="pq-note">💬 ${e(this.wlVL(o.c,x))} 船上說明：${e(x.note)}</div>`).join("")}
+            <div class="pq-tw"><table class="pq-tbl"><thead><tr><th>題號</th><th>題目／欄位</th><th>原本</th><th>改成（以最新為準）</th><th>哪一次改的</th></tr></thead><tbody>${U.map(u=>{const ch=u.ch,o0=(u.prev[0]||u).ch.o;return `<tr><td class="qn" data-l="題號">${e(ch.k)}</td><td data-l="題目"><b>${e(ZH[ch.k]||"")}</b><div class="en">${e(ch.lb||"")}</div></td><td data-l="原本">${o0?e(o0):'<span class="pq-bl">（空白）</span>'}</td>
+              <td data-l="改成" class="pq-new">${ch.n?e(ch.n):'<span class="pq-bl">（清空）</span>'} ${ch.n?`<button class="btn sm" type="button" onclick="Piq.copy(this)" data-v="${e(ch.n)}">📋 複製</button>`:""}</td><td data-l="哪一次">${u.prev.map(p=>`<s class="hint">${e(this.wlVL(o.c,p.x))} ${e(p.ch.n||"空白")}</s> → `).join("")}${e(this.wlVL(o.c,u.x))}${u.prev.length?" 再改":""}</td></tr>`;}).join("")}</tbody></table></div></td></tr>`:""}`;}).join("")}</tbody></table>`:'<div style="color:var(--ok)">✓ 沒有</div>'}</div>`;};
+    const R=on("ret")&&G.ret.length?`<div class="card wl-sec"><h3>退回船上，等船上重送（${G.ret.length} 艘）</h3><div class="hint" style="margin-bottom:6px">不用做事，船上重送後會自動跑到 ①。</div>${G.ret.map(o=>o.X.map(x=>`<div class="wl-st" style="padding:5px 0;border-bottom:1px solid #edf1f5"><b>${e(o.c)}</b><span class="wl-v">${e(this.wlVL(o.c,x))}</span><span class="hint">${e(fmtT(x.ret&&x.ret.at))} 退回：${e((x.ret&&x.ret.why)||"")}</span></div>`).join("")).join("")}</div>`:"";
+    return top+sec("new","① 等海技確認","等最久的在最上面。看過清單沒問題就按 ✓ 確認，同一艘船送好幾次會一起確認。")+sec("ok","② 要到 OCIMF 網站改","點一列打開 OCIMF 修改清單（已合併、同一格以最新為準），照清單逐格改好按 ✔。")+sec("done","③ 等新 PDF 核對","從 OCIMF 網站下載新 PDF，到「📂 各輪 PIQ 檔案」上傳，系統自動核對。")+R;},
+  async wlSet(c,from,to){if(!Auth.canReview())return;busy(true,"儲存中…");let n=0;
+    try{await this.subRMW(c,null,L=>{L.forEach(x=>{if(x.st!==from)return;x.st=to;x[to]={by:Auth.name(),at:Date.now()};n++;});if(!n)return false;});
+      toast(n?(to==="ok"?`✓ ${c} 已確認 ${n} 次送出，請照 OCIMF 修改清單到網站改`:`✓ ${c} 已標記 OCIMF 網站已改好（${n} 次），請上傳新 PDF`):"這艘船已經被處理過了");if(to==="ok")this.wlOpen="ok|"+c;}
+    catch(err){toast("⚠ 沒有存成功："+err.message,true);}busy(false);this.badge();this.paintLive();},
   copy(b){const v=b.dataset.v;(navigator.clipboard?navigator.clipboard.writeText(v):Promise.reject()).then(()=>toast("✓ 已複製："+v.slice(0,40))).catch(()=>{prompt("請複製：",v);});},
   async setSt(c,id,st){if(!Auth.canReview())return;busy(true,"儲存中…");
     try{await this.subRMW(c,id,L=>{const x=L[0];if(st==="ok"&&x.st!=="new")return false;if(st==="done"&&x.st!=="ok")return false;x.st=st;x[st]={by:Auth.name(),at:Date.now()};});toast(st==="ok"?"✓ 已確認，請照 OCIMF 修改清單到網站改":"✓ 已標記 OCIMF 網站已改好，請上傳新 PDF");}
