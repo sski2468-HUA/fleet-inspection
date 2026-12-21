@@ -216,49 +216,62 @@ const P={docs:{},index:{ships:{}},ev:{},cited:{},citedHits:{},subs:{},loaded:fal
     const m=[...document.querySelectorAll(".modal")].pop(),d=m&&m.querySelector("[data-wpdrop]");if(!d)return;m.querySelectorAll("[data-x]").forEach(b=>b.onclick=()=>m.remove());
     const go2=async fs=>{m.remove();await this.pickFiles(fs);this.badge();this.paintLive();};
     d.querySelector("input").onchange=ev=>go2(ev.target.files);d.ondragover=ev=>{ev.preventDefault();d.style.background="#d9f0f2";};d.ondragleave=()=>d.style.background="#eef8f9";d.ondrop=ev=>{ev.preventDefault();go2(ev.dataTransfer.files);};},
-  /* 2026-12-21 使用者：確認前可下載修改草稿＝完整 PIQ，改過的格子「原本（刪除線）→ 改成（紅字）」，背景 DRAFT 浮水印，列印／存 PDF 拿去 OCIMF 網站改 */
+  /* 2026-12-21 使用者：確認前可下載修改草稿＝完整 PIQ，改過的格子「原本（刪除線）→ 改成（紅字）」，背景 DRAFT 浮水印，列印／存 PDF 拿去 OCIMF 網站改
+     2026-12-21 使用者：版面要跟 OCIMF 官網 PIQ Report 一樣（封面、章節深藍條、小節灰藍條、題目淺灰底、答案藍綠字），只是多 DRAFT */
   draft(c,st){const X=(this.subs[c]||[]).filter(x=>x.st===st).sort((a,b)=>(a.at||0)-(b.at||0));if(!X.length){toast("這艘船沒有要處理的送出");return;}
     const w=window.open("","_blank");if(!w){toast("⚠ 瀏覽器擋住新視窗，請允許彈出視窗後再按一次",true);return;}
     const U=this.wlUnion(X),doc=this.docs[c],sh=S.byCode[c]||{},byK={};U.forEach(u=>(byK[u.ch.k]=byK[u.ch.k]||[]).push(u));
-    const o0=u=>(u.prev[0]||u).ch.o,emp=v=>v===""||v==null;
-    const cell=(old,u)=>`<s class="o">${emp(old)?"（空白）":e(old)}</s><span class="ar">→</span><b class="n">${emp(u.ch.n)?"（清空）":e(u.ch.n)}</b>`;
-    const blk=(k,q,L)=>{const us=byK[k]||[];let body;
-      if(!us.length)body=C.ansHtml(L);
-      else{const M={},used=new Set();us.forEach(u=>M[u.ch.key]=u);let h="";
-        C.parse(L).forEach(it=>{if(it.t==="f"){const u=M["f:"+it.label];if(u){used.add(u);h+=`<div class="pq-f ch"><span>${e(it.label)}</span><div>${cell(it.val,u)}</div></div>`;}else h+=`<div class="pq-f"><span>${e(it.label)}</span>${emp(it.val)?"":`<b>${e(it.val)}</b>`}</div>`;return;}
-          const hk="t:"+it.hdr.join("|");h+=`<table class="pq-mt"><thead><tr><th></th>${it.hdr.map(x=>`<th>${e(x)}</th>`).join("")}</tr></thead><tbody>${it.rows.map(r=>`<tr><td>${e(r.label)}</td>${it.hdr.map((x,i)=>{const u=M[hk+"#"+r.label+"#"+(i+1)],v=r.cells[i]==null?"":r.cells[i];if(u){used.add(u);return `<td class="ch">${cell(v,u)}</td>`;}return `<td>${e(v)}</td>`;}).join("")}</tr>`).join("")}</tbody></table>`;});
-        us.filter(u=>!used.has(u)).forEach(u=>{h+=u.ch.key==="f:__note"?`<div class="pq-f ch"><span>船上說明（選 Yes 的內容）</span><b class="n">${e(u.ch.n||"")}</b></div>`:`<div class="pq-f ch"><span>＋ 新增：${e(u.ch.lb||u.ch.key)}</span><div>${cell(o0(u),u)}</div></div>`;});
-        body=h;}
-      return `<div class="q ${us.length?"chq":""}"><div class="qh"><span class="k">${e(k)}</span><div class="qt">${e(q||"")}${ZH[k]?`<div class="zh">${e(ZH[k])}</div>`:""}</div>${us.length?`<span class="tag">已修改 ${us.length} 格</span>`:""}</div><div class="a">${body}</div></div>`;};
-    let main="",sec=null,cnt=0;const inDoc=new Set();
-    if(doc&&Array.isArray(doc.blocks)){let buf="",has=false;const end=()=>{if(sec!==null)main+=`<section class="${has?"chs":""}"><h2>${e(sec||"")}</h2>${buf}</section>`;buf="";has=false;};
-      doc.blocks.forEach(b=>{inDoc.add(b[0]);if(b[1]!==sec){end();sec=b[1]||"";}if(byK[b[0]])has=true;buf+=blk(b[0],b[2],b[3]);});end();}
-    const miss=Object.keys(byK).filter(k=>!inDoc.has(k));if(miss.length)main+=`<section class="chs"><h2>本船目前 PIQ 沒有的題目</h2>${miss.map(k=>blk(k,byK[k][0].ch.lb,[])).join("")}</section>`;
-    const sum=`<table class="sum"><thead><tr><th>#</th><th>題號</th><th>欄位</th><th>原本</th><th>改成</th><th>哪一次</th></tr></thead><tbody>${U.map((u,i)=>`<tr><td>${i+1}</td><td class="k">${e(u.ch.k)}</td><td>${e(u.ch.lb||"")}${ZH[u.ch.k]?`<div class="zh">${e(ZH[u.ch.k])}</div>`:""}</td><td><s class="o">${emp(o0(u))?"（空白）":e(o0(u))}</s></td><td><b class="n">${emp(u.ch.n)?"（清空）":e(u.ch.n)}</b></td><td>${e(this.wlVL(c,u.x))}${u.prev.length?" 再改":""}</td></tr>`).join("")}</tbody></table>`;
-    const notes=X.filter(x=>x.note).map(x=>`<div class="note">💬 ${e(this.wlVL(c,x))} 船上說明：${e(x.note)}</div>`).join("");
-    const title=`${c}_PIQ修改草稿_${new Date().toISOString().slice(0,10)}`;
-    w.document.write(`<!DOCTYPE html><html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${e(title)}</title><style>
-*{box-sizing:border-box;-webkit-print-color-adjust:exact;print-color-adjust:exact}body{margin:0;background:#f1f4f7;color:#1d2a36;font:13px/1.45 "Segoe UI","Microsoft JhengHei",sans-serif}
-.wm{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;pointer-events:none;z-index:50}.wm span{transform:rotate(-30deg);font:900 min(22vw,190px)/1 Arial,sans-serif;letter-spacing:.08em;color:rgba(200,30,30,.10);border:10px solid rgba(200,30,30,.10);padding:0 .15em;border-radius:24px}
-.bar{position:sticky;top:0;z-index:60;background:#1a4c75;color:#fff;display:flex;flex-wrap:wrap;gap:10px;align-items:center;padding:10px 16px}.bar b{font-size:15px}.bar button{border:0;border-radius:8px;padding:8px 14px;font-weight:700;font-size:14px;font-family:inherit;cursor:pointer;background:#d97a2b;color:#fff}.bar label{display:flex;gap:6px;align-items:center;cursor:pointer}
-.pg{max-width:960px;margin:0 auto;padding:16px;position:relative}.hd{background:#fff;border:1px solid #d7e0e8;border-radius:10px;padding:14px 16px;margin-bottom:12px}.hd h1{margin:0 0 4px;font-size:20px;color:#0f7a8a}.hd .m{color:#5a6b7a}
-.lg{display:flex;flex-wrap:wrap;gap:14px;margin-top:8px;font-size:12px}.o{color:#7a8794;text-decoration:line-through}.n{color:#d0021b;font-weight:800}.ar{color:#d0021b;margin:0 5px}
-.note{background:#fff7e6;border:1px solid #f0d199;border-radius:8px;padding:6px 10px;margin:6px 0}
-h2{font-size:15px;background:#0f7a8a;color:#fff;margin:16px 0 6px;padding:6px 10px;border-radius:6px;break-after:avoid}h3{font-size:15px;color:#1a4c75;margin:14px 0 6px}
-.q{background:rgba(255,255,255,.92);border:1px solid #e1e7ee;border-radius:8px;padding:8px 10px;margin:5px 0;break-inside:avoid}.q.chq{border:2px solid #d0021b;background:rgba(255,244,244,.93)}
-.qh{display:flex;gap:8px;align-items:flex-start}.qh .k{font-weight:800;color:#1a4c75;white-space:nowrap;min-width:54px}.qt{flex:1}.zh{color:#5a6b7a;font-size:12px}.tag{background:#d0021b;color:#fff;border-radius:10px;padding:1px 8px;font-size:11px;white-space:nowrap}
-.a{margin:5px 0 0 62px}.pq-f{display:flex;gap:10px;padding:2px 0;border-bottom:1px dotted #e3e8ee}.pq-f>span{color:#5a6b7a;min-width:40%;max-width:55%}.pq-f.ch{background:#ffe9e9;border-radius:4px;padding:3px 5px}.pq-bl{color:#9aa6b2}
-.pq-mt,.sum{border-collapse:collapse;width:100%;margin:4px 0;font-size:12px}.pq-mt th,.pq-mt td,.sum th,.sum td{border:1px solid #d7e0e8;padding:3px 6px;text-align:left;vertical-align:top}.pq-mt th,.sum th{background:#eef3f7}td.ch{background:#ffe9e9}.sum{background:#fff}.sum .k{font-weight:700;white-space:nowrap}
-body.only section:not(.chs),body.only .q:not(.chq){display:none}
-@media (max-width:640px){.a{margin-left:0}.pq-f{flex-direction:column;gap:0}.pq-f>span{max-width:none}.pg{padding:10px}}
-@media print{@page{size:A4;margin:12mm}body{background:#fff;font-size:11px}.bar{display:none}.pg{max-width:none;padding:0}.hd{border:0;padding:0}.q{background:transparent}.q.chq{background:rgba(255,236,236,.6)}.wm span{font-size:150px}}
+    const o0=u=>(u.prev[0]||u).ch.o,emp=v=>v===""||v==null,CHE=C.CHE||{};
+    const cell=(old,u)=>`<span class="o">${emp(old)?"（blank）":e(old)}</span> <span class="n">${emp(u.ch.n)?"（clear）":e(u.ch.n)}</span>`;
+    const val=v=>emp(v)?"":`<span class="v">${e(v)}</span>`;
+    const blk=(k,q,L)=>{const us=byK[k]||[],M={},used=new Set();us.forEach(u=>M[u.ch.key]=u);let h="";
+      C.parse(L).forEach(it=>{if(it.t==="f"){const u=M["f:"+it.label];if(u)used.add(u);h+=`<div class="fr ${u?"ch":""}"><div class="fl">${e(it.label)}</div><div class="fv">${u?cell(it.val,u):val(it.val)}</div></div>`;return;}
+        const hk="t:"+it.hdr.join("|");h+=`<table class="mt"><thead><tr><th></th>${it.hdr.map(x=>`<th>${e(x)}</th>`).join("")}</tr></thead><tbody>${it.rows.map(r=>`<tr><th>${e(r.label)}</th>${it.hdr.map((x,i)=>{const u=M[hk+"#"+r.label+"#"+(i+1)],v=r.cells[i]==null?"":r.cells[i];if(u){used.add(u);return `<td class="ch">${cell(v,u)}</td>`;}return `<td>${val(v)}</td>`;}).join("")}</tr>`).join("")}</tbody></table>`;});
+      us.filter(u=>!used.has(u)).forEach(u=>{h+=u.ch.key==="f:__note"?`<div class="fr ch"><div class="fl">（船上說明／Ship's note）</div><div class="fv"><span class="n">${e(u.ch.n||"")}</span></div></div>`:`<div class="fr ch"><div class="fl">＋ ${e(u.ch.lb||u.ch.key)}</div><div class="fv">${cell(o0(u),u)}</div></div>`;});
+      return `<div class="qb ${us.length?"chq":""}"><div class="qh"><span class="qn">${e(k)}.</span><span class="qt">${e(q||"")}</span>${us.length?`<span class="tag">已修改 ${us.length} 格</span>`:""}</div>${h}</div>`;};
+    let main="";const inDoc=new Set();
+    if(doc&&Array.isArray(doc.blocks)){let chap=null,sec=null,cbuf="",chas=false,sbuf="",shas=false;
+      const endS=()=>{if(sec!==null)cbuf+=`<div class="sec ${shas?"chs":""}"><div class="sh">${e(sec)}</div>${sbuf}</div>`;sbuf="";shas=false;sec=null;};
+      const endC=()=>{endS();if(chap!==null)main+=`<section class="chap ${chas?"chs":""}"><div class="chh">${e(chap)}. ${e(CHE[chap]||"")}</div>${cbuf}</section>`;cbuf="";chas=false;};
+      doc.blocks.forEach(b=>{inDoc.add(b[0]);const ch=String(b[0]).split(".")[0];if(ch!==chap){endC();chap=ch;}if(b[1]!==sec){endS();sec=b[1]||"";}if(byK[b[0]]){shas=true;chas=true;}sbuf+=blk(b[0],b[2],b[3]);});endC();}
+    const miss=Object.keys(byK).filter(k=>!inDoc.has(k));if(miss.length)main+=`<section class="chap chs"><div class="chh">本船目前 PIQ 沒有的題目</div><div class="sec chs">${miss.map(k=>blk(k,byK[k][0].ch.lb,[])).join("")}</div></section>`;
+    const sum=`<section class="chap sumc"><div class="chh">修改清單 Change list（DRAFT）</div><div class="sumh">船上送出：${X.map(x=>e(this.wlVL(c,x))).join("、")}｜共 ${new Set(U.map(u=>u.ch.k)).size} 題 ${U.length} 格｜同一格送了好幾次以最新為準｜產出：${e(fmtT(Date.now()))} ${e(Auth.name()||"")}</div>
+      <table class="sum"><thead><tr><th>#</th><th>No.</th><th>Field</th><th>Original</th><th>Change to</th><th>Sent</th></tr></thead><tbody>${U.map((u,i)=>`<tr><td>${i+1}</td><td class="k">${e(u.ch.k)}</td><td>${e(u.ch.lb||"")}${ZH[u.ch.k]?`<div class="zh">${e(ZH[u.ch.k])}</div>`:""}</td><td><span class="o">${emp(o0(u))?"（blank）":e(o0(u))}</span></td><td><span class="n">${emp(u.ch.n)?"（clear）":e(u.ch.n)}</span></td><td>${e(this.wlVL(c,u.x))}${u.prev.length?" 再改":""}</td></tr>`).join("")}</tbody></table>
+      ${X.filter(x=>x.note).map(x=>`<div class="note">💬 ${e(this.wlVL(c,x))} 船上說明：${e(x.note)}</div>`).join("")}</section>`;
+    const title=`${c}_PIQ修改草稿_${new Date().toISOString().slice(0,10)}`,vn=(doc&&doc.name)||sh.name||c;
+    w.document.write(`<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${e(title)}</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Source+Sans+3:wght@400;600;700&display=swap"><style>
+*{box-sizing:border-box;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+body{margin:0;background:#8a9098;color:#333;font:12px/1.4 "Source Sans 3","Source Sans Pro",Calibri,Arial,"Microsoft JhengHei",sans-serif}
+.bar{position:sticky;top:0;z-index:60;background:#003a57;color:#fff;display:flex;flex-wrap:wrap;gap:10px;align-items:center;padding:9px 16px;font-family:"Microsoft JhengHei",sans-serif}.bar b{font-size:15px}
+.bar button{border:0;border-radius:8px;padding:8px 14px;font-weight:700;font-size:14px;font-family:inherit;cursor:pointer;background:#d97a2b;color:#fff}.bar label{display:flex;gap:6px;align-items:center;cursor:pointer;font-size:13px}.bar .h{opacity:.8;font-size:12px}
+.wm{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;pointer-events:none;z-index:50}.wm span{transform:rotate(-35deg);font:700 170px/1 Arial,sans-serif;letter-spacing:.06em;color:rgba(200,30,30,.11);border:9px solid rgba(200,30,30,.11);padding:0 .14em;border-radius:22px}
+.doc{width:210mm;max-width:100%;margin:14px auto;background:#fff;padding:12mm 11mm;box-shadow:0 2px 10px rgba(0,0,0,.25)}
+.cover{background:#003a57;color:#fff;min-height:250mm;padding:24mm 10mm 10mm;position:relative;margin:-12mm -11mm 0}
+.cover .dr{position:absolute;right:10mm;top:12mm;font:700 30px/1 Arial,sans-serif;letter-spacing:.12em;border:3px solid #fff;padding:4px 12px;border-radius:6px}
+.cover h1{font-weight:400;font-size:30px;margin:80mm 0 22mm}.cover .cr{display:flex;border-bottom:1px solid rgba(255,255,255,.25);padding:7px 0;font-size:13px}.cover .cr span{width:44%;color:#b9c9d6}.cover .cr b{font-weight:600}
+.cover .cn{margin-top:18mm;font-family:"Microsoft JhengHei",sans-serif;font-size:13px;line-height:1.7;color:#dce6ee}.cover .cn i{font-style:normal;color:#fff;font-weight:700}
+.chap{break-before:page;margin-top:10mm}.chh{background:#003a57;color:#fff;font-size:16px;font-weight:600;padding:9px 12px}
+.sh{background:#e2e8ee;color:#1d4560;font-size:13.5px;padding:7px 12px;margin-top:3px}
+.qb{background:#f4f6f8;padding:9px 12px 6px;margin-top:3px;break-inside:avoid}
+.qh{display:flex;gap:10px;align-items:flex-start;color:#1d4560;font-size:12.5px;padding-bottom:6px;border-bottom:1px solid #dde3e9;margin-bottom:2px}.qn{white-space:nowrap;min-width:52px}.qt{flex:1}
+.fr{display:flex;gap:12px;padding:6px 0;border-bottom:1px solid #dde3e9}.fl{width:46%;font-size:11.5px;color:#333}.fv{flex:1;font-size:11.5px}.v{color:#1b8496;font-weight:600}
+table.mt{width:100%;border-collapse:collapse;margin:8px 0 4px;font-size:11.5px}.mt th{text-align:left;font-weight:600;color:#333;padding:6px 6px}.mt thead th{padding-top:10px}.mt tbody th{width:17%}.mt td{padding:6px 6px;vertical-align:top}
+.o{color:#8d98a3;text-decoration:line-through;font-size:11px}.n{color:#d0021b;font-weight:700}.o+.n::before{content:"→ ";color:#d0021b}
+.fr.ch,td.ch{background:#ffe8e8}.qb.chq{box-shadow:inset 4px 0 0 #d0021b;background:#fff3f3}.tag{background:#d0021b;color:#fff;border-radius:9px;padding:0 8px;font-size:10.5px;white-space:nowrap;font-family:"Microsoft JhengHei",sans-serif}
+.sumh{font-family:"Microsoft JhengHei",sans-serif;color:#555;font-size:11.5px;margin:8px 0}.zh{color:#777;font-size:10.5px;font-family:"Microsoft JhengHei",sans-serif}
+table.sum{width:100%;border-collapse:collapse;font-size:11.5px}.sum th{background:#e2e8ee;color:#1d4560;text-align:left;padding:5px 7px}.sum td{border-bottom:1px solid #dde3e9;padding:5px 7px;vertical-align:top}.sum .k{white-space:nowrap;color:#1d4560;font-weight:600}
+.note{background:#fff7e6;border:1px solid #f0d199;border-radius:6px;padding:6px 10px;margin:8px 0;font-family:"Microsoft JhengHei",sans-serif}
+.foot{display:flex;justify-content:space-between;border-top:1px solid #ccd3da;margin-top:10mm;padding-top:5px;color:#666;font-size:10px}
+body.only .chap:not(.chs):not(.sumc),body.only .sec:not(.chs),body.only .qb:not(.chq){display:none}body.nosum .sumc{display:none}
+@media(max-width:700px){.doc{padding:6mm 4mm}.cover{margin:-6mm -4mm 0;min-height:auto;padding-bottom:20mm}.cover h1{margin:30mm 0 12mm}.fr{flex-direction:column;gap:2px}.fl{width:auto}.mt{display:block;overflow-x:auto}.wm span{font-size:90px}}
+@page{size:A4;margin:12mm 11mm 14mm;@bottom-left{content:"DRAFT — 船上修改草稿，非 OCIMF 正式版";font-size:9px;color:#888}@bottom-right{content:"Page " counter(page) " of " counter(pages);font-size:9px;color:#888}}
+@media print{body{background:#fff}.bar,.foot{display:none}.doc{width:auto;margin:0;padding:0;box-shadow:none}.cover{margin:0;min-height:268mm}.chap{margin-top:0}.wm span{font-size:150px}}
 </style></head><body><div class="wm"><span>DRAFT</span></div>
-<div class="bar"><b>📄 ${e(c)} PIQ 修改草稿</b><button type="button" onclick="window.print()">🖨 列印／存成 PDF</button><label><input type="checkbox" onchange="document.body.classList.toggle('only',this.checked)"> 只看有修改的題目</label><span style="opacity:.8;font-size:12px">存 PDF：列印視窗的「目的地」選「另存為 PDF」</span></div>
-<div class="pg"><div class="hd"><h1>${e(c)} ${e(sh.zh||"")} ${e((doc&&doc.name)||sh.name||"")} — PIQ 修改草稿 DRAFT</h1>
-<div class="m">本船目前 PIQ 版本：${doc?e(fd(pd(doc.date))||doc.date||""):"（還沒上傳 PIQ PDF）"}　｜　船上送出：${X.map(x=>e(this.wlVL(c,x))).join("、")}　｜　共 ${new Set(U.map(u=>u.ch.k)).size} 題 ${U.length} 格　｜　產出：${e(fmtT(Date.now()))} ${e(Auth.name()||"")}</div>
-<div class="lg"><span><s class="o">原本的內容</s></span><span><b class="n">船上改成的內容（紅字）</b></span><span><span style="border:2px solid #d0021b;padding:0 6px;border-radius:4px">紅框</span> 有修改的題目</span><span>同一格送了好幾次，以最新為準</span></div>${notes}</div>
-<h3>① 修改清單（照這張到 OCIMF 網站逐格改）</h3>${sum}
-<h3>② 完整 PIQ 內容（改過的地方標紅）</h3>${main||'<div class="note">還沒有本船 PIQ PDF，只能列出修改清單。</div>'}</div></body></html>`);
+<div class="bar"><b>📄 ${e(c)} PIQ 修改草稿</b><button type="button" onclick="window.print()">🖨 列印／存成 PDF</button><label><input type="checkbox" onchange="document.body.classList.toggle('only',this.checked)"> 只看有修改的題目</label><label><input type="checkbox" checked onchange="document.body.classList.toggle('nosum',!this.checked)"> 附修改清單</label><span class="h">存 PDF：列印視窗「目的地」選「另存為 PDF」；邊界選「預設」</span></div>
+<div class="doc"><div class="cover"><div class="dr">DRAFT</div><h1>PIQ Report</h1><div class="cr"><span>Vessel Name</span><b>${e(vn)}</b></div><div class="cr"><span>Date</span><b>${doc?e(doc.date||""):"—"}</b></div><div class="cr"><span>Status</span><b>DRAFT — ship's proposed changes</b></div>
+<div class="cn">船上修改草稿（不是 OCIMF 正式版）<br>船上送出：<i>${X.map(x=>e(this.wlVL(c,x))).join("、")}</i>｜改 <i>${new Set(U.map(u=>u.ch.k)).size} 題 ${U.length} 格</i><br>改過的地方：<span style="text-decoration:line-through;color:#9fb2c2">原本的內容</span> → <span style="color:#ff8a8a;font-weight:700">船上改成的內容（紅字）</span></div></div>
+${sum}${main||'<section class="chap"><div class="note">還沒有本船 PIQ PDF，只能列出修改清單。</div></section>'}<div class="foot"><span>DRAFT — 船上修改草稿，非 OCIMF 正式版</span><span>${e(fmtT(Date.now()))}</span></div></div></body></html>`);
     w.document.close();},
   async wlSet(c,from,to){if(!Auth.canReview())return;busy(true,"儲存中…");let n=0;
     try{await this.subRMW(c,null,L=>{L.forEach(x=>{if(x.st!==from)return;x.st=to;x[to]={by:Auth.name(),at:Date.now()};n++;});if(!n)return false;});
