@@ -58,7 +58,7 @@ const P={docs:{},index:{ships:{}},ev:{},cited:{},citedHits:{},subs:{},loaded:fal
      every:{t:"全部題目",d:"",c:"#7a8794",f:()=>true}},
   ansHtml(L){return C.ansHtml(L);},
   short(b){return b?C.short(b[3]):'<span class="pq-bl">（沒有 PIQ）</span>';},
-  shipBtns(){const c=this.s;return GROUPS.filter(g=>g.ships.some(x=>this.tankers().includes(x))).map(g=>`<div class="o1-g"><span>${e(g.label)}</span>${g.ships.filter(x=>this.tankers().includes(x)).map(x=>{const n=this.docs[x]?this.rows(x).filter(r=>r.tags.some(t=>t[0]==="due"||(t[0]==="ev"))).length:0;return `<button type="button" class="${x===c?"on":""}" ${this.docs[x]?"":"style='opacity:.45' title='還沒有上傳 PIQ'"} onclick="Piq.pick('${x}')">${x}${n?`<i class="r" title="期限已過／要有報告">${n}</i>`:""}</button>`;}).join("")}</div>`).join("");},
+  shipBtns(){const c=this.s;return '<div class="o1-lg"><span class="dotr"></span> 有期限已過的題目　📤 船上送出，等海技處理</div>'+GROUPS.filter(g=>g.ships.some(x=>this.tankers().includes(x))).map(g=>`<div class="o1-g"><span>${e(g.label)}</span>${g.ships.filter(x=>this.tankers().includes(x)).map(x=>{const due=this.docs[x]?this.rows(x).some(r=>r.tags.some(t=>t[0]==="due")):false,snd=(this.subs[x]||[]).some(y=>y.st==="new"||y.st==="ok"||y.st==="done");return `<button type="button" class="${x===c?"on":""}" ${this.docs[x]?"":"style='opacity:.45' title='還沒有上傳 PIQ'"} onclick="Piq.pick('${x}')">${x}${due?'<span class="dotr" title="有期限已過的題目"></span>':""}${snd?'<span class="dsnd" title="船上送出，等海技處理">📤</span>':""}</button>`;}).join("")}</div>`).join("");},
   pick(c){this.s=c;this.opk=null;try{localStorage.setItem("piq_ship",c);}catch(err){}this.paint();},
   /* ── 🧾 PIQ 檢查 ── */
   paint(){const B=$("#piqBody");if(!B)return;
