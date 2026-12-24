@@ -46336,7 +46336,7 @@ f();setInterval(f,3000);})();</script>
     const kv=(l,v)=>`<span>${l}</span><div>${v}</div>`,T=v=>String(v||"").trim()?esc(v):'<span style="color:#b2bdc6">（未填）</span>';
     const r=RK[String(d.risk)],rep=RF.filter(([k])=>String(d[k+"Reply"]||"").trim());
     SidePeek.open({t:`${shipFullLabel(d.ship)}　CODE ${d.code||"—"}`,s:[normDateSlash(d.date),d.itype,d.place,d.inspector?`檢查員：${d.inspector}`:""].filter(Boolean).join("　｜　"),mark:tr,
-      html:`<div class="dv-kv">${kv("缺失內容",T(d.detail))}${kv("實際情況",T(d.actual))}${kv("風險",r?`<span class="cl-rk ${r[1]}"><i></i>${r[0]}</span>`:"—")}${kv("須關注",d.ncFocus==="是"?'<span class="cl-fc">⚑ 須關注</span>':"否")}</div>
+      html:`<div class="dv-kv">${normItype(d.itype)==="PSC"?kv("Action Taken",pscChipsHtml(d.psc)||T("")):""}${kv("缺失內容",T(d.detail))}${kv("實際情況",T(d.actual))}${kv("風險",r?`<span class="cl-rk ${r[1]}"><i></i>${r[0]}</span>`:"—")}${kv("須關注",d.ncFocus==="是"?'<span class="cl-fc">⚑ 須關注</span>':"否")}</div>
         <div class="dv-sec">分類</div><div class="dv-kv">${kv("問題別",tags(d.ncProb))}${kv("大類",tags(d.ncMain))}${kv("具體名稱",tags(d.ncLeaf))}${kv("根因",tags(d.ncRoot))}</div>
         <div class="dv-sec">船上填寫的原因與措施</div><div class="dv-kv">${kv("直接原因",T(d.immediateCause))}${kv("根本原因",T(d.rootCause))}${kv("矯正措施",T(d.corrective))}${kv("預防措施",T(d.preventive))}</div>
         ${rep.length?`<div class="dv-sec">對外回覆</div><div class="dv-kv">${rep.map(([k,l])=>kv(l,T(d[k+"Reply"]))).join("")}</div>`:""}`});
@@ -48031,6 +48031,12 @@ body.mob .dx2-f{grid-template-columns:1fr}
 .pe-kv .row2{display:flex;gap:8px;flex-wrap:wrap}.pe-kv .row2>*{flex:1;min-width:120px}
 .pe-sec{font-weight:800;color:#1a4c75;margin:16px 0 8px;font-size:13.5px;border-top:1px solid #eef1f4;padding-top:10px}
 .pe-tip{background:#fff8e6;border:1px solid #f0d9a0;color:#7a5410;border-radius:8px;padding:7px 10px;font-size:12.5px;margin-bottom:10px}
+.pe-psc{display:flex;flex-wrap:wrap;gap:6px}
+.pe-psc button{font:inherit;font-size:12.5px;border:1px solid #c9d5e0;border-radius:7px;background:#fff;color:#33434f;padding:6px 10px;cursor:pointer;text-align:left}
+.pe-psc button b{margin-right:5px}
+.pe-psc button.on{background:#1a4c75;border-color:#1a4c75;color:#fff}
+.pe-psc button.on.dt{background:#c0392b;border-color:#c0392b}
+body.mob .pe-psc{display:grid;grid-template-columns:1fr 1fr}body.mob .pe-psc button{min-height:42px}
 .pe-kv .msel{width:100%}
 body.mob .pe-kv{grid-template-columns:1fr}body.mob .pe-kv>span{padding-top:2px}
 </style>
@@ -48055,8 +48061,11 @@ body.mob .pe-kv{grid-template-columns:1fr}body.mob .pe-kv>span{padding-top:2px}
       const html=`<div class="pe-tip">✎ 編輯中：改完按最下面「💾 儲存」；按「取消」不會存。</div>
         <div class="pe-kv">
           ${kv("船名",`<select data-k="ship">${typeof shipOptionsHtml==="function"?shipOptionsHtml(d.ship||""):`<option>${esc(d.ship||"")}</option>`}</select>`)}
-          ${kv("檢查日期／來源",`<div class="row2">${tx("date",d.date,"2026/11/26")}<select data-k="itype">${itypes.map(s=>`<option ${s===d.itype?"selected":""}>${esc(s)}</option>`).join("")}</select></div>`)}
+          ${kv("檢查日期／來源",`<div class="row2">${tx("date",d.date,"2026/11/26")}<select data-k="itype" onchange="DefsPeekEdit.pscShow(this.value)">${itypes.map(s=>`<option ${s===d.itype?"selected":""}>${esc(s)}</option>`).join("")}</select></div>`)}
           ${kv("CODE／地點",`<div class="row2">${tx("code",d.code)}${tx("place",d.place)}</div>`)}
+          ${(()=>{/* 2026-12-24 使用者：右邊編輯沒有地方填 PSC Action Taken → 補上（可複選，只有檢查來源是 PSC 才顯示；藏起來時原值不動） */
+            const ZH={"10":"已改善","15":"下一港改善","16":"14 天內改善","17":"開航前改善","18":"3 個月內改善","30":"可留置缺失","46":"於約定修船港改善","48":"依船旗國約定條件","49":"依改善行動計畫（RAP）","99":"其他"},on=new Set(pscArr(d.psc)),hid=normItype(d.itype)==="PSC"?"":' style="display:none"';
+            return `<span class="pe-pscrow"${hid}>PSC Action Taken<br><small>可複選</small></span><div class="pe-pscrow"${hid}><div class="pe-psc">${PSC_ACTION_CODES.map(([c,l])=>`<button type="button" data-c="${c}" title="${esc(l)}" aria-pressed="${on.has(c)}" class="${on.has(c)?"on":""}${c==="30"?" dt":""}" onclick="DefsPeekEdit.psc(this)"><b>${c}</b>${ZH[c]||esc(l)}</button>`).join("")}</div><input type="hidden" data-k="psc" value="${esc(d.psc||"")}"></div>`;})()}
           ${kv("檢查員",tx("inspector",d.inspector))}
           ${kv("缺失內容",ta("detail",d.detail))}
           ${kv("實際情況",ta("actual",d.actual))}
@@ -48086,6 +48095,11 @@ body.mob .pe-kv{grid-template-columns:1fr}body.mob .pe-kv>span{padding-top:2px}
       ms.prob.set(tg(d.ncProb));ms.main.set(tg(d.ncMain));ms.leaf.set(tg(d.ncLeaf));ms.root.set(typeof ncFactorSplit==="function"?ncFactorSplit(d.ncRoot):tg(d.ncRoot));showF();
       Object.values(ms).forEach(m=>m.refresh&&m.refresh());
     },
+    /* PSC Action Taken：點一下加、再點一下取消；代碼表沒有的舊代碼照樣保留 */
+    psc(b){const inp=b.parentElement.nextElementSibling,c=b.dataset.c,s=new Set(pscArr(inp.value));s.has(c)?s.delete(c):s.add(c);
+      const on=s.has(c);b.classList.toggle("on",on);b.setAttribute("aria-pressed",on);
+      const K=PSC_ACTION_CODES.map(x=>x[0]);inp.value=K.filter(x=>s.has(x)).concat([...s].filter(x=>!K.includes(x))).join(",");},
+    pscShow(v){document.querySelectorAll(".pe-pscrow").forEach(e=>{e.style.display=normItype(v)==="PSC"?"":"none";});},
     cancel(){const d=cur;cur=null;const tr=document.querySelector("tr.sp-cur");if(d)DefsX.peek(d,tr);else SidePeek.close();},
     save(){
       const d=cur;if(!d)return;
