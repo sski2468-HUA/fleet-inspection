@@ -32511,6 +32511,7 @@ const AirQueue={
       const ids=[...new Set(this.rows.map(r=>(r.payload||{}).revOf).filter(Boolean))];
       this.origMap={};
       if(ids.length){const o=await Cloud.api(`${this.TABLE}?id=in.(${ids.join(",")})&select=id,status,imported_at,payload`)||[];o.forEach(x=>this.origMap[x.id]=x);}
+      await this.loadRevRoots();
     }catch(e){
       box.innerHTML=`<p class="hint">⚠ 讀取失敗：${esc(e.message)}</p>`;return;
     }
@@ -32549,9 +32550,9 @@ const AirQueue={
     this.renderMergeBar();
     if(!this.rows.length){box.innerHTML=`<p class="hint">${this.view==="rejected"?"目前沒有已拒絕的線上填單。":this.view==="imported"?"目前沒有已匯入的線上填單。":"目前沒有待審核的線上填單。"}</p>`;return;}
     box.innerHTML=this.rows.map(r=>{
-      const p=r.payload||{};const b=p.basic||{};const defs=p.defects||[];const pos=p.posComments||[];
+      const p=r.payload||{};const b=p.basic||{};const defs=this.revDefs(p);const pos=p.posComments||[];
       const open=this.expandedId===r.id;
-      const rev=p.revOf?(this.origMap||{})[p.revOf]||{id:p.revOf,status:"?"}:null;
+      const rev=p.revOf?this.revRoot(p)||{id:p.revOf,status:"?"}:null;
       const revBtns=rev&&this.view==="pending"?(rev.status==="imported"
           ?`<button class="btn sm dark" onclick="AirQueue.openRevision(${r.id})">🔍 比對並套用修訂</button><button class="btn sm" onclick="AirQueue.rejectRow(${r.id})">✕ 拒絕</button>`
           :rev.status==="pending"
@@ -32640,10 +32641,47 @@ const AirQueue={
     }
     return {rec,dOff,pOff,how};
   },
+  /* 2026-12-28 修訂的修訂：上一份修訂還沒套用（審核中／未採用）時，往回找到真正已收錄的那一份原送出來比對，
+     不然會被當成新的填單匯入，多出一筆重複紀錄 */
+  async loadRevRoots(){
+    for(let n=0;n<8;n++){
+      const need=[...new Set(Object.values(this.origMap||{}).filter(x=>x.status!=="imported"&&(x.payload||{}).revOf&&!this.origMap[x.payload.revOf]).map(x=>x.payload.revOf))];
+      if(!need.length)return;
+      const o=await Cloud.api(`${this.TABLE}?id=in.(${need.join(",")})&select=id,status,imported_at,payload`)||[];
+      if(!o.length)return;o.forEach(x=>this.origMap[x.id]=x);
+    }
+  },
+  revRoot(p){
+    const m=this.origMap||{},first=m[p.revOf];let x=first,n=0;
+    while(x&&x.status!=="imported"&&(x.payload||{}).revOf&&m[x.payload.revOf]&&n++<8)x=m[x.payload.revOf];
+    return x&&x.status==="imported"?x:first;
+  },
+  /* 船上照公司版本修改的修訂：payload.defects 是公司的完整陣列，顯示時照船上看到的順序、不列已合併掉的 */
+  revDefs(p){const d=p.defects||[];return p.revBase==="company"&&Array.isArray(p.revView)?p.revView.map(i=>d[i]).filter(Boolean).concat(d.slice((p.baseDefects||[]).length)):d;},
+  /* 2026-12-28 F33 #160：船上只改日期，但送出的缺失是公司調整後的順序，照位置比會整批對錯條。
+     沒有公司基準（revBase）的修訂改用「內容」配對：缺失詳情／CODE／實際情況等越像越優先；
+     剩下對不到的才照位置（原順序或公司順序，看哪一種比較吻合）。回傳 pair[修訂第 i 筆]＝原送出第幾筆，-1＝新增 */
+  revMatch(od,nd,rec,dOff){
+    const T=v=>String(v==null?"":v).toLowerCase().replace(/[\s\p{P}\p{S}]+/gu,"");
+    const big=s=>{const m=new Map();for(let i=0;i<s.length-1;i++){const k=s.substr(i,2);m.set(k,(m.get(k)||0)+1);}return m;};
+    const sim=(a,b)=>{if(!a||!b)return 0;if(a===b)return 1;const A=big(a),B=big(b);let h=0,n=Math.max(1,a.length+b.length-2);A.forEach((v,k)=>h+=Math.min(v,B.get(k)||0));return 2*h/n;};
+    const score=(a,b)=>{const eq=k=>T(a[k])&&T(a[k])===T(b[k])?1:0;const s=sim(T(a.detail),T(b.detail));return (s===1?6:s>=.5?s*4:0)+eq("code")*2+eq("actual")*3+eq("corrective")+eq("rootCause")+eq("preventive");};
+    const S=nd.map(n=>od.map(o=>score(o,n)));
+    const idn=nd.map((_,i)=>i<od.length?i:-1);let prior=idn;
+    if(rec&&!dOff&&Array.isArray(rec.viewOrder)){
+      const ds=rec.defects||[],o=[];rec.viewOrder.map(Number).concat(ds.map((_,i)=>i)).forEach(i=>{if(i>=0&&i<od.length&&!o.includes(i)&&ds[i]&&ds[i].mergedInto==null)o.push(i);});
+      const vp=nd.map((_,i)=>i<o.length?o[i]:-1),sum=q=>q.reduce((s,j,i)=>s+(j>=0?S[i][j]:0),0);if(sum(vp)>sum(idn))prior=vp;
+    }
+    const pair=nd.map(()=>-1),used=new Set(),L=[];
+    S.forEach((r,i)=>r.forEach((s,j)=>{if(s>=4)L.push([s+(prior[i]===j?.5:0),i,j]);}));
+    L.sort((a,b)=>b[0]-a[0]).forEach(([,i,j])=>{if(pair[i]<0&&!used.has(j)){pair[i]=j;used.add(j);}});
+    pair.forEach((j,i)=>{const q=prior[i];if(j<0&&q>=0&&!used.has(q)){pair[i]=q;used.add(q);}});
+    return pair;
+  },
   async openRevision(id){
     const r=this.rows.find(x=>x.id===id);if(!r)return;
     const p=r.payload||{};
-    let orig=(this.origMap||{})[p.revOf];
+    let orig=this.revRoot(p);
     if(!orig||!orig.payload){try{orig=(await Cloud.api(`${this.TABLE}?id=eq.${p.revOf}&select=id,status,imported_at,payload`)||[])[0];}catch(e){}}
     if(!orig){toast("⚠ 讀不到原送出 #"+p.revOf);return;}
     const isImp=orig.status==="imported";
@@ -32658,16 +32696,20 @@ const AirQueue={
     const N=(k,v)=>this.revNorm(k,v);
     this.REV_BASIC.forEach(([k,l])=>{if(N(k,ob[k])!==N(k,nb[k])){const cur=rec?rec[k]:undefined;changes.push({scope:"basic",k,l,i:-1,o:ob[k],n:nb[k],cur,conflict:rec?N(k,cur)!==N(k,ob[k]):false});}});
     const od=op.defects||[],nd=p.defects||[];
-    for(let i=0;i<Math.min(od.length,nd.length);i++){
+    const pair=p.revBase==="company"?nd.map((_,i)=>i<od.length?i:-1):this.revMatch(od,nd,rec,T.dOff);
+    const reord=pair.some((j,i)=>j>=0&&j!==i);
+    for(let ni=0;ni<nd.length;ni++){
+      const i=pair[ni];if(i<0)continue; // i＝原送出（填單記錄）的位置，ni＝修訂版裡的位置
       const rd=rec?(rec.defects||[])[T.dOff+i]:null;
       const def=rd&&rd.pushedDefId!=null?App.defs.find(x=>String(x.id)===String(rd.pushedDefId)):null;
-      this.REV_DEF.forEach(([k,l])=>{if(N(k,od[i][k])!==N(k,nd[i][k])){
+      this.REV_DEF.forEach(([k,l])=>{if(N(k,od[i][k])!==N(k,nd[ni][k])){
         const cur=rd?rd[k]:undefined,dcur=def?def[k]:undefined;
-        changes.push({scope:"def",k,l,i,o:od[i][k],n:nd[i][k],cur,def:def?def.id:null,dcur,blank:N(k,nd[i][k])===""&&N(k,od[i][k])!=="",
+        if(rd&&N(k,cur)===N(k,nd[ni][k])&&(!def||N(k,dcur)===N(k,nd[ni][k])))return; // 系統已經是修訂後的內容 → 不用再列
+        changes.push({scope:"def",k,l,i,o:od[i][k],n:nd[ni][k],cur,def:def?def.id:null,dcur,blank:N(k,nd[ni][k])===""&&N(k,od[i][k])!=="",
           conflict:(rd&&N(k,cur)!==N(k,od[i][k]))||(def&&!["photosBefore","photosAfter"].includes(k)&&N(k,dcur)!==N(k,od[i][k])&&N(k,dcur)!==N(k,cur))});
       }});
     }
-    const added=nd.slice(od.length),removed=od.length>nd.length?od.slice(nd.length):[];
+    const added=nd.filter((_,i)=>pair[i]<0),removed=od.map((d,j)=>({code:d.code,j})).filter(x=>!pair.includes(x.j)&&((rec?(rec.defects||[])[T.dOff+x.j]:null)||{}).mergedInto==null);
     const opos=op.posComments||[],npos=p.posComments||[];
     for(let i=0;i<Math.min(opos.length,npos.length);i++)this.REV_POS.forEach(([k,l])=>{if(N(k,opos[i][k])!==N(k,npos[i][k]))changes.push({scope:"pos",k,l,i,o:opos[i][k],n:npos[i][k],cur:rec?((rec.posComments||[])[T.pOff+i]||{})[k]:undefined,conflict:false});});
     const addedPos=npos.slice(opos.length);
@@ -32680,6 +32722,7 @@ const AirQueue={
       <h3 style="margin:0 0 4px;color:var(--navy)">✎ 修訂版比對：#${r.id}（原送出 #${orig.id}）</h3>
       <p class="hint" style="margin:0 0 6px">${esc(shipFullLabel(nb.ship||""))}　${esc(nb.itype||"")} ${esc(nb.date||"")}　｜　修改原因：<b style="color:#7a5200">${esc(p.revReason||"（未填）")}</b></p>
       ${isImp?`<p class="hint" style="margin:0 0 10px">原送出已收錄為填單記錄 ${esc(T.how||"（找不到）")}。<b>只會套用下面勾選的欄位</b>，其他內容不動；該筆缺失已轉入缺失紀錄總表的，同一欄位一起更新。</p>`:`<p class="hint" style="margin:0 0 10px">原送出還在審核中：確認差異後，按清單上的「取代原送出並匯入」即可。</p>`}
+      ${reord?`<p style="margin:0 0 10px;padding:8px 12px;background:#e9f5ed;border:1px solid #b9dcc5;border-radius:8px;font-size:13px;color:#1f6b3e">✓ 船上送出的缺失順序跟原送出不同，系統已<b>依內容對回原本那一條</b>。下面的「缺失 #」是<b>船上原本填單的編號</b>（調整順序後的「原#」）。</p>`:""}
       ${changes.length?`<table style="width:100%;border-collapse:collapse;font-size:12.5px;table-layout:fixed">
         <thead><tr style="background:#eef3f8">${isImp?'<th style="width:34px;padding:6px">套用</th>':""}<th style="width:120px;padding:6px;text-align:left">項目</th><th style="width:110px;padding:6px;text-align:left">欄位</th><th style="padding:6px;text-align:left">原送出</th><th style="padding:6px;text-align:left">修訂後</th>${isImp?'<th style="padding:6px;text-align:left">系統目前（填單／總表）</th>':""}</tr></thead>
         <tbody>${changes.map((c,j)=>`<tr style="border-top:1px solid var(--line);vertical-align:top;${c.conflict?"background:#fff6e0":""}">
@@ -32691,7 +32734,7 @@ const AirQueue={
         </tr>`).join("")}</tbody></table>`:`<p class="hint">既有的欄位沒有差異。</p>`}
       ${added.length?`<div style="margin-top:12px;padding:8px 12px;background:#eef7f0;border:1px solid #c6e3cf;border-radius:8px;font-size:13px">＋ 修訂版<b>新增 ${added.length} 筆缺失</b>：${added.map((d,i)=>`#${od.length+i+1} ${esc(d.code||"")} ${esc(String(d.detail||"").slice(0,40))}`).join("；")}${isImp?`<label style="display:block;margin-top:4px"><input type="checkbox" id="airq-rev-add" checked ${rec?"":"disabled"}> 加入填單記錄（之後請再按「轉入缺失紀錄總表」）</label>`:""}</div>`:""}
       ${addedPos.length&&isImp?`<div style="margin-top:8px;padding:8px 12px;background:#eef7f0;border:1px solid #c6e3cf;border-radius:8px;font-size:13px"><label><input type="checkbox" id="airq-rev-addpos" checked ${rec?"":"disabled"}> 加入修訂版新增的 ${addedPos.length} 則正面評論</label></div>`:""}
-      ${removed.length?`<div style="margin-top:8px;padding:8px 12px;background:#fdecea;border:1px solid #f1c3bd;border-radius:8px;font-size:13px;color:#8a1c12">⚠ 修訂版<b>少了 ${removed.length} 筆缺失</b>（${removed.map((d,i)=>`#${nd.length+i+1} ${esc(d.code||"")}`).join("、")}）。系統<b>不會自動刪除</b>，如確定要刪，請到填單記錄／缺失紀錄總表手動處理。</div>`:""}
+      ${removed.length?`<div style="margin-top:8px;padding:8px 12px;background:#fdecea;border:1px solid #f1c3bd;border-radius:8px;font-size:13px;color:#8a1c12">⚠ 修訂版<b>少了 ${removed.length} 筆缺失</b>（${removed.map(d=>`#${d.j+1} ${esc(d.code||"")}`).join("、")}）。系統<b>不會自動刪除</b>，如確定要刪，請到填單記錄／缺失紀錄總表手動處理。</div>`:""}
       ${(isImp&&changes.some(c=>c.scope==="basic"))?`<p class="hint" style="margin-top:8px">ℹ 基本資料的修改會更新填單記錄與已轉入總表的缺失；「檢查紀錄」那一筆請再確認是否需要調整。</p>`:""}
       <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:14px">
         <button class="btn" onclick="document.getElementById('airq-rev-modal').remove()">關閉</button>
@@ -32744,6 +32787,10 @@ const AirQueue={
     try{await this.ensureUploaded(rec);}catch(e){}
     try{await Cloud.api(`${this.TABLE}?id=eq.${R.row.id}`,{method:"PATCH",headers:Object.assign(Cloud.hdr(),{"Prefer":"return=minimal"}),
       body:JSON.stringify({status:"imported",imported_at:new Date().toISOString(),imported_by:"套用修訂至 #"+rec.id})});}catch(e){console.warn("AirQueue rev mark failed",e);}
+    /* 中間那幾份還在審核中的修訂，內容已包含在這一份 → 標成已由修訂版取代 */
+    {let q=(R.row.payload||{}).revOf,n=0;while(q&&n++<8){const x=(this.origMap||{})[q];if(!x||x.status==="imported")break;
+      if(x.status==="pending")try{await Cloud.api(`${this.TABLE}?id=eq.${x.id}&status=eq.pending`,{method:"PATCH",headers:Object.assign(Cloud.hdr(),{"Prefer":"return=minimal"}),body:JSON.stringify({status:"superseded",imported_by:"由修訂版 #"+R.row.id+" 取代"})});this.rows=this.rows.filter(y=>String(y.id)!==String(x.id));}catch(e){}
+      q=(x.payload||{}).revOf;}}
     if(typeof Audit!=="undefined")Audit.log("套用修訂","AIR審核佇列",`#${rec.id} ${rec.ship} ${rec.date}：船上修訂 #${R.row.id}（原 #${R.orig.id}），套用 ${picked.length} 個欄位${addDefs?`、新增 ${R.added.length} 筆缺失`:""}；同步更新缺失紀錄總表 ${touchedDefs.size} 筆。原因：${(R.row.payload||{}).revReason||""}`);
     const ov=document.getElementById("airq-rev-modal");if(ov)ov.remove();
     this.rows=this.rows.filter(x=>x.id!==R.row.id);this.updateBadge();this.render();this._rev=null;
