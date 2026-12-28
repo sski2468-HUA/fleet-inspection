@@ -4977,6 +4977,7 @@ https://github.com/nodeca/pako/blob/main/LICENSE
             <ul style="margin:6px 0 0;padding-left:20px;line-height:1.8">
               <li>「排程安排」上方「未排／已排」點一下只看那一段，再點一次取消；「🚢 船舶」可一次勾選多艘船。</li>
               <li>點任一列，右邊打開明細，可排日期、選稽核員、勾結案、改備註。</li>
+              <li>通知發出後，在備註下方勾「已發通知」；列印時「已排程」那一區最後一欄會打 ✓。</li>
               <li>計畫檢查日同步到「檢查管控」；預計月同步到「年度計畫暨執行情形」。</li>
               <li>完成後系統會自動開下一輪；做完的那一輪移到「執行與結案」，預設只顯示今年，舊年度用「完成年度」查。</li>
             </ul></details>
@@ -10605,6 +10606,8 @@ const MgrView={
   on(){try{if(!Role.cur)Role.load();return !!(Role.cur&&Role.cur.mgr);}catch(e){return false;}},
   /* 藏：從內部檢查登錄單匯入、結案方式不是 FLOW 的；或檢查來源屬內部檢查、又沒標 FLOW 的（舊資料） */
   hideDef(d){if(!d)return false;const cm=String(d.intAuditCloseMode||"").toUpperCase();if(cm==="FLOW")return false;return !!cm||isInternal(d.itype)||/^(sar-fm|其他：|專項檢查)/i.test(String(d.itype||""));},
+  /* 2026-12-28 內部檢查的報告裡有內控缺失 → Manager 帳號不顯示、也不能開；外部檢查照常。只影響畫面，資料不動 */
+  hideRep(r){return !!r&&this.on()&&(isInternal(r.itype)||/^(sar-fm|其他：|專項檢查)/i.test(String(r.itype||"")));},
   /* 把完整缺失陣列拆成「看得到的」與「藏起來的」，回傳看得到的（非 Manager 時原樣回傳） */
   split(arr){
     arr=arr||[];
@@ -22365,7 +22368,7 @@ const AuditDash2={
       ["auditor","稽核員",r=>`<td>${esc(r.auditorText||"")||'<span class="ic2-lbl">未指派</span>'}</td>`],
       ["def","缺失",r=>`<td style="text-align:center">${r.defCount||"-"}</td>`],
       ["closed","結案",r=>`<td style="text-align:center">${r.closedOut?'<span class="ic2-pill s3">✓</span>':(r.actualAuditDate?'<span class="ic2-pill s2">未結案</span>':"")}</td>`],
-      ["remark","備註",r=>`<td style="width:150px;max-width:150px;color:var(--ink-2);font-size:12px;word-break:break-word">${esc(r.remark||"")}</td>`]
+      ["remark","備註",r=>`<td style="width:150px;max-width:150px;color:var(--ink-2);font-size:12px;word-break:break-word">${esc(r.remark||"")}${isDone?"":this.ntcHtml(r)}</td>`]
     ].filter(c=>!(isDone?["due","month"]:["actual","def","closed"]).includes(c[0]));
     // 2026-11-19 排程安排：沒自訂排序、也沒點流程時，分「未排／已排」兩段，各加一列小標題
     const grp=!isDone&&!(S&&S.k)&&!F.step,gName=r=>r.step==="scheduled"?"sched":"un";
@@ -22425,6 +22428,11 @@ const AuditDash2={
     else this.S=null;
     this.render();
   },
+  /* 2026-12-28 清單備註下方的「已發通知」：已排程的船才列；沒有編輯權限的人只看得到已勾的 */
+  ntcHtml(r){
+    const on=r.noticeSentAt||"",can=AuditDash.canEdit();if(!on&&(!can||r.step!=="scheduled"))return "";
+    return `<label class="ad2-ntc${on?" on":""}"${on?` title="發出日期 ${esc(this.fmt(on))}（可在右邊明細修改）"`:""}><input type="checkbox" data-adntc="${r.id}" ${on?"checked":""} ${can?"":"disabled"}>已發通知${on?" "+esc(on.slice(5).replace("-","/")):""}</label>`;
+  },
   /* 右側明細：每個欄位都直接呼叫 AuditDash 原本的儲存方法 */
   open(id){
     const r=this.rows().find(x=>x.id===id);if(!r)return;
@@ -22456,6 +22464,7 @@ const AuditDash2={
       </dl>
       <h3>備註</h3>
       <div class="note">${r.remark?esc(r.remark):'<span class="lbl">未填寫</span>'}${r.flagNotified?`<div class="lbl">🚩 船籍國通報：${esc(AuditDash.FLAG_NOTIFIED_LABEL[r.flagNotified]||r.flagNotified)}</div>`:""}${r.exemptionStatus?`<div class="lbl">📄 豁免：${esc(AuditDash.EXEMPTION_LABEL[r.exemptionStatus]||r.exemptionStatus)}</div>`:""}</div>
+      <div class="ad2-ntcbox"><label><input type="checkbox" data-adntc="${r.id}" ${r.noticeSentAt?"checked":""} ${dis}> 已發通知</label>${r.noticeSentAt?`<span class="lbl">發出日期</span><input type="date" data-adfield="noticeSentAt" aria-label="發出日期" value="${esc(r.noticeSentAt)}" ${dis}>`:`<span class="lbl">${can?"勾了會帶今天的日期，可以改":"尚未勾選"}</span>`}</div>
       <h3>內稽通知單</h3>
       <div class="btnrow" style="margin-bottom:6px">
         <button class="btn primary" data-adnotice="1">📨 ${r.notice?"開啟內稽通知單":"發內稽通知"}</button>
@@ -22478,8 +22487,9 @@ const AuditDash2={
     $("#ad2-shippop").addEventListener("change",e=>{const c=e.target.closest("[data-adship]");if(!c)return;const k=c.dataset.adship;
       F.ships=c.checked?[...new Set(F.ships.concat(k))]:F.ships.filter(x=>x!==k);this.render();});
     document.addEventListener("click",e=>{const p=$("#ad2-shippop");if(p&&p.style.display!=="none"&&!e.target.closest("#ad2-shipdd"))p.style.display="none";});
+    page.addEventListener("change",e=>{const c=e.target.closest("[data-adntc]");if(c)AuditDash.setNoticeSent(+c.dataset.adntc,c.checked);});
     page.addEventListener("click",e=>{
-      const t=e.target;
+      const t=e.target;if(t.closest(".ad2-ntc"))return; // 勾「已發通知」時不要打開右邊明細
       const st=t.closest("[data-adstep]");if(st){const v=st.dataset.adstep==="all"?null:st.dataset.adstep;F.step=F.step===v?null:v;this.render();return;}
       const so=t.closest("[data-adsort]");if(so){this.sortBy(so.dataset.adsort);return;}
       if(t.closest("[data-adenh]")){F.enh=!F.enh;this.render();return;}
@@ -22510,7 +22520,8 @@ const AuditDash2={
     });
     dr.addEventListener("change",e=>{
       if(!this.cur||this.cur[0]!=="ad")return;
-      const t=e.target,f=t.dataset.adfield,id=this.cur[1];if(!f)return;
+      const t=e.target,f=t.dataset.adfield,id=this.cur[1];if(t.dataset.adntc){AuditDash.setNoticeSent(id,t.checked);return;}if(!f)return;
+      if(f==="noticeSentAt"){AuditDash.setNoticeSent(id,true,t.value);return;}
       if(f==="schedMonth")AuditDash.setSchedMonth(id,t.value);
       else if(f==="plannedDate")AuditDash.setPlannedDate(id,t.value);
       else if(f==="closedOut")AuditDash.setField(id,"closedOut",t.checked);
@@ -26689,6 +26700,13 @@ const AuditDash={
       this.render();
     }
   },
+  /* 2026-12-28 已發通知（使用者自己勾；匯出通知單 PDF 不會自動勾）。存發出日期 YYYY-MM-DD，空白＝沒發；新的一輪從空白開始 */
+  setNoticeSent(id,on,date){
+    const row=this.rowsRaw().find(r=>r.id===id);if(!row)return;
+    const v=on?(date||row.noticeSentAt||todayStr()):"";
+    if(v!==(row.noticeSentAt||""))this.setField(id,"noticeSentAt",v);
+    this.render(); // 沒有權限時也重畫，勾勾會回到原本的樣子
+  },
   setSchedMonth(id,val){
     if(!this.requireEdit())return;
     const row=this.rowsRaw().find(r=>r.id===id);if(!row)return;
@@ -27427,13 +27445,13 @@ const AuditDash={
     // 2026-10 美化：改用共用的 XlsxPretty（深藍標題列、藍綠表頭、框線、隔列底色、凍結表頭、可篩選、狀態上色、A4 橫向）。
     // 表頭放第 1 列，標題由 XlsxPretty 自動加在上方。「各月稽核達成情形」已整合到年度計畫暨執行情形，這裡不再匯出。
     const ST_ZH={scheduled:"已排程",unscheduled:"未排程",done_open:"已完成未結案",done_closed:"已完成已結案"};
-    const hdr=["Sched. Month","Vessel Name 船名","加強稽核","Last Audit Date\n上次稽核日","Planned Audit Port\n計畫港口","Planned Audit Date\n計畫檢查日","Due Date\n到期日","Actual Audit Date\n實際檢查日","排程狀態","缺失數","結案","CSO","Auditor\n稽核員","Remark 備註"];
+    const hdr=["Sched. Month","Vessel Name 船名","加強稽核","Last Audit Date\n上次稽核日","Planned Audit Port\n計畫港口","Planned Audit Date\n計畫檢查日","Due Date\n到期日","Actual Audit Date\n實際檢查日","排程狀態","缺失數","結案","CSO","Auditor\n稽核員","Remark 備註","Notice Sent\n已發通知"];
     const aoa=[hdr,...rows.map(r=>[this.monthDisplay(r.schedMonth),`${r.vesselName}${r.zh?"\n"+r.zh:""}`,r.enhanced?"加強稽核":"",
       r.lastAuditDate||"",r.actualAuditDate?this.actualPortFor(r):(r.plannedPort||""),r.actualAuditDate?(r.plannedDate||""):(r.plannedDate||"未排程"),
       r.actualAuditDate?"":(r.dueDate||""),r.actualAuditDate||"尚未完成",ST_ZH[this.schedStatus(r)]||"",
-      r.actualAuditDate?(r.defCount||0):"",r.actualAuditDate?(r.closedOut?"已結案":"未結案"):"",r.cso||"",r.auditorText||r.auditor||"",r.remark||""])];
+      r.actualAuditDate?(r.defCount||0):"",r.actualAuditDate?(r.closedOut?"已結案":"未結案"):"",r.cso||"",r.auditorText||r.auditor||"",r.remark||"",r.noticeSentAt?"✓":""])];
     const ws=XLSX.utils.aoa_to_sheet(aoa);
-    ws["!cols"]=[{wch:11},{wch:24},{wch:9},{wch:12},{wch:18},{wch:13},{wch:12},{wch:13},{wch:12},{wch:7},{wch:8},{wch:10},{wch:14},{wch:40}];
+    ws["!cols"]=[{wch:11},{wch:24},{wch:9},{wch:12},{wch:18},{wch:13},{wch:12},{wch:13},{wch:12},{wch:7},{wch:8},{wch:10},{wch:14},{wch:40},{wch:12}];
     const wb=XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb,ws,"內稽動態表");
 
@@ -27545,11 +27563,11 @@ Principles for assigning ISM auditors are as follows:
     </tr>`;
     // 已進入排程／未排程：只列 Sched.Month／Vessel／Last Audit／Plan Port／Plan Date／CSO／Auditor／Remark，
     // 不含 Actual Date／缺失數／結案（這兩區船都還沒完成稽核，這幾欄本來就沒有意義）。
-    const rowHtmlBrief=r=>`<tr${r.enhanced?' style="background:#fff3e0"':""}>
+    const rowHtmlBrief=(r,ntc)=>`<tr${r.enhanced?' style="background:#fff3e0"':""}>
       ${includeSchedMonth?`<td style="text-align:center">${esc(r.schedMonth)||"-"}</td>`:""}
       <td style="text-align:left">${r.enhanced?"⭐":""}${esc(r.vesselName)}</td>
       <td style="text-align:center">${esc(r.lastAuditDate)||"-"}</td><td style="text-align:center">${esc(r.plannedPort)||"-"}</td><td style="text-align:center">${esc(r.plannedDate)||"Not Scheduled"}</td>
-      <td style="text-align:center">${esc(r.cso)||"-"}</td><td style="text-align:center">${esc(r.auditorText||r.auditor)||"-"}</td><td style="text-align:left;white-space:pre-wrap">${esc(r.remark)||""}</td>
+      <td style="text-align:center">${esc(r.cso)||"-"}</td><td style="text-align:center">${esc(r.auditorText||r.auditor)||"-"}</td><td style="text-align:left;white-space:pre-wrap">${esc(r.remark)||""}</td>${ntc===true?`<td style="text-align:center;font-weight:700">${r.noticeSentAt?"✓":""}</td>`:""}
     </tr>`;
     const BRIEF_HEAD=`<tr>${includeSchedMonth?'<th style="text-align:center">Sched. Month</th>':""}<th style="text-align:left">Vessel</th><th style="text-align:center">Last Audit</th><th style="text-align:center">Planned Port</th><th style="text-align:center">Planned Date</th><th style="text-align:center">CSO</th><th style="text-align:center">Auditor</th><th style="text-align:left">Remark</th></tr>`;
     const FULL_HEAD=`<tr>${includeSchedMonth?'<th style="text-align:center">Sched. Month</th>':""}<th style="text-align:left">Vessel</th><th style="text-align:center">Last Audit</th><th style="text-align:center">Planned Port</th><th style="text-align:center">Planned Date</th><th style="text-align:center">Actual Date</th><th style="text-align:center">Def. No.</th><th style="text-align:center">Closed</th><th style="text-align:center">CSO</th><th style="text-align:center">Auditor</th><th style="text-align:left">Remark</th></tr>`;
@@ -27578,9 +27596,9 @@ Principles for assigning ISM auditors are as follows:
       const title=PRINT_SECTION_TITLE_EN[k];
       return `<h2 style="font-size:${compact?12:14}px;margin:${compact?"6px 0 3px":"10px 0 4px"};padding:${compact?"2px 6px":"4px 8px"};border-radius:3px;background:#f0f0f0">${title} (${list.length})</h2>
       <table class="${compact?"ad-print-compact":"ad-print-normal"}" style="width:100%;border-collapse:collapse;table-layout:fixed">
-        ${brief?BRIEF_COLGROUP:FULL_COLGROUP}
-        <thead>${brief?BRIEF_HEAD:FULL_HEAD}</thead>
-        <tbody>${list.map(brief?rowHtmlBrief:rowHtmlFull).join("")}</tbody>
+        ${k==="scheduled"?BRIEF_COLGROUP.replace('<col style="width:34%">','<col style="width:26%"><col style="width:8%">'):brief?BRIEF_COLGROUP:FULL_COLGROUP}
+        <thead>${k==="scheduled"?BRIEF_HEAD.replace("</tr>",'<th style="text-align:center">Notice Sent</th></tr>'):brief?BRIEF_HEAD:FULL_HEAD}</thead>
+        <tbody>${list.map(r=>brief?rowHtmlBrief(r,k==="scheduled"):rowHtmlFull(r)).join("")}</tbody>
       </table>`;
     }).join("");
     const enh=this.enhancedShipsList();
@@ -27634,9 +27652,9 @@ Principles for assigning ISM auditors are as follows:
     const sec=(title,n,body)=>`<h4 class="p2-h">${title} (${n})</h4>${body}`;
     let html="";
     if(sectionSet.has("scheduled")&&G.scheduled.length){
-      html+=sec("Scheduled",G.scheduled.length,`<table class="p2-t">${cg(["16%","11%","15.5%","11%","7.5%","13%",""])}
-        <tr><th>Vessel</th><th class="c">Last Audit</th><th>Planned Port</th><th class="c">Planned Date</th><th class="c">CSO</th><th class="c">Auditor</th><th>Remark</th></tr>
-        ${G.scheduled.map(r=>`<tr><td>${nm(r)}</td><td class="c">${v(r.lastAuditDate)}</td><td>${v(r.plannedPort)}</td><td class="c">${v(r.plannedDate)}</td><td class="c">${v(r.cso)}</td><td class="c au">${v(r.auditorText||r.auditor)}</td><td class="rm">${esc(r.remark||"")}</td></tr>`).join("")}</table>`);
+      html+=sec("Scheduled",G.scheduled.length,`<table class="p2-t">${cg(["16%","11%","15.5%","11%","7.5%","12%","","8%"])}
+        <tr><th>Vessel</th><th class="c">Last Audit</th><th>Planned Port</th><th class="c">Planned Date</th><th class="c">CSO</th><th class="c">Auditor</th><th>Remark</th><th class="c" style="white-space:normal">Notice Sent</th></tr>
+        ${G.scheduled.map(r=>`<tr><td>${nm(r)}</td><td class="c">${v(r.lastAuditDate)}</td><td>${v(r.plannedPort)}</td><td class="c">${v(r.plannedDate)}</td><td class="c">${v(r.cso)}</td><td class="c au">${v(r.auditorText||r.auditor)}</td><td class="rm">${esc(r.remark||"")}</td><td class="c"><b>${r.noticeSentAt?"✓":""}</b></td></tr>`).join("")}</table>`);
     }
     if(sectionSet.has("unscheduled")&&G.unscheduled.length){
       const L=G.unscheduled,per=Math.ceil(L.length/3);let tr="";
@@ -47042,7 +47060,7 @@ body.tn .msel .panel .chip.op:hover{background:#eef3f8}
     if($("#ov-selcount"))$("#ov-selcount").textContent=this.selRows.size?`已選 ${this.selRows.size} 筆`:"";
     if($("#ov-selall"))$("#ov-selall").checked=pg.length>0&&pg.every(r=>this.selRows.has(String(r.id)));
     $("#ov-tbody").innerHTML=pg.map(r=>{
-      const idx=App.insp.indexOf(r),intl=isInternal(r.itype),n=(r.reports||[]).length,bd=typeof intAuditTopicBreakdown==="function"?intAuditTopicBreakdown(r):"";
+      const idx=App.insp.indexOf(r),intl=isInternal(r.itype),n=(MgrView.hideRep(r)?[]:r.reports||[]).length,bd=typeof intAuditTopicBreakdown==="function"?intAuditTopicBreakdown(r):"";
       return `<tr class="${this.selRows.has(String(r.id))?"sel":""}">
         <td><input type="checkbox" ${this.selRows.has(String(r.id))?"checked":""} onchange="Ov.toggleSelRow('${r.id}',this.checked)"></td>
         <td class="ovx-date">${esc(inspDateText(r))}</td>
@@ -47052,7 +47070,7 @@ body.tn .msel .panel .chip.op:hover{background:#eef3f8}
         <td class="ovx-sm">${esc(r.inspector||"")}</td><td class="ovx-sm">${esc(r.unit||"")}</td><td class="ovx-sm ovx-flag">${esc(r.flagType||"")}</td>
         <td class="ovx-num"${bd?` title="${esc(bd)}"`:""}>${InspPeek.cell(r,"defs")}</td>
         <td class="ovx-num ovx-pos">${+r.npos?InspPeek.cell(r,"pos"):`<span class="ovx-nil">–</span>`}</td>
-        <td style="white-space:nowrap">${r._impAt?`<span title="轉入/匯入於 ${esc(new Date(r._impAt).toLocaleString("zh-TW",{hour12:false}))}${r._impBy?"，操作者："+esc(r._impBy):""}" style="cursor:help;color:var(--ink-3);font-size:12px">ℹ</span>`:""}<button class="btn sm" title="編輯這筆檢查" onclick="Ov.openEdit(${idx})">✎</button>${n?`<button class="btn sm ovx-dl" title="下載報告（${n} 個檔案）" onclick="OvRepDl.open('${esc(String(r.id))}',this)">⬇ 報告${n>1?`<small>${n}</small>`:""}</button>`:""}</td></tr>`;
+        <td style="white-space:nowrap">${r._impAt?`<span title="轉入/匯入於 ${esc(new Date(r._impAt).toLocaleString("zh-TW",{hour12:false}))}${r._impBy?"，操作者："+esc(r._impBy):""}" style="cursor:help;color:var(--ink-3);font-size:12px">ℹ</span>`:""}<button class="btn sm" title="編輯這筆檢查" onclick="Ov.openEdit(${idx})">✎</button>${n?`<button class="btn sm ovx-dl" title="在畫面上預覽報告（${n} 份），看完再下載" onclick="OvRepDl.open('${esc(String(r.id))}',0)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H6a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8z"/><path d="M14 3v5h5M9 13h6M9 17h6"/></svg>報告${n>1?`<small>${n}</small>`:""}</button>`:""}</td></tr>`;
     }).join("")||`<tr><td colspan="13" class="empty">無符合資料</td></tr>`;
     $("#ov-pager").innerHTML=pagerHtml(this.page,pages,total,"Ov","ov");
     try{decorateRows();}catch(e){console.warn("ovx rows",e);}
@@ -47067,9 +47085,10 @@ body.tn .msel .panel .chip.op:hover{background:#eef3f8}
   const icon=f=>/pdf/i.test(f.type||f.name)?"📕":/sheet|excel|xls/i.test(f.type||f.name)?"📗":/word|doc/i.test(f.type||f.name)?"📘":/image/i.test(f.type||"")?"🖼":"📄";
   let upN=0;
   function filesHtml(r){
+    if(MgrView.hideRep(r))return ""; /* Manager 帳號：內部檢查的報告不顯示 */
     const L=r.reports||[];
     return `<div class="ovx-files" id="ovx-files"><h4>📎 報告檔案（${L.length}）${admin()?`<label class="btn sm">＋ 上傳報告<input type="file" multiple hidden accept=".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.jpg,.jpeg,.png,.zip" onchange="OvReports.add('${esc(String(r.id))}',this)"></label>`:""}</h4>
-      ${L.map((f,i)=>`<div class="ovx-file">${icon(f)} <a href="${esc(href(f))}" target="_blank" rel="noopener">${esc(f.name||"檔案")}</a><span class="hint">${size(f.size)}${f.by?"・"+esc(f.by):""}${f.at?"・"+new Date(f.at).toLocaleDateString("zh-TW"):""}</span>${admin()?`<button class="x" title="從這筆檢查移除這個檔案" onclick="OvReports.del('${esc(String(r.id))}',${i})">✕ 移除</button>`:""}</div>`).join("")||`<div class="hint">${admin()?"還沒有報告檔案。可以上傳檢查報告（PDF、Word、Excel、圖片），每檔 20MB 以內。":"還沒有報告檔案。"}</div>`}
+      ${L.map((f,i)=>`<div class="ovx-file">${icon(f)} <a href="${esc(href(f))}" target="_blank" rel="noopener" title="在畫面上預覽" onclick="event.preventDefault();OvRepDl.open('${esc(String(r.id))}',${i})">${esc(f.name||"檔案")}</a><span class="hint">${size(f.size)}${f.by?"・"+esc(f.by):""}${f.at?"・"+new Date(f.at).toLocaleDateString("zh-TW"):""}</span>${admin()?`<button class="x" title="從這筆檢查移除這個檔案" onclick="OvReports.del('${esc(String(r.id))}',${i})">✕ 移除</button>`:""}</div>`).join("")||`<div class="hint">${admin()?"還沒有報告檔案。可以上傳檢查報告（PDF、Word、Excel、圖片），每檔 20MB 以內。":"還沒有報告檔案。"}</div>`}
       ${upN?`<div class="hint">上傳中…</div>`:""}</div>`;
   }
   function openPeek(id,tr){
@@ -47354,30 +47373,8 @@ body.tn button[onclick="AdvFilterEngine.open('ov')"],body.tn #ov-adv-filter-chip
 /* ════════ 2026-11-25 檢查紀錄列表：有報告的列，在 ✎ 前面放「⬇ 報告」下載鍵 */
 #ov-tbody .ovx-dl{margin-left:4px;color:#1f5f8b;border-color:#9fc0da;background:#eef5fb;font-weight:700}
 #ov-tbody .ovx-dl small{margin-left:3px;background:#1f5f8b;color:#fff;border-radius:8px;padding:0 5px;font-size:10.5px}
-.ovx-dlmenu{position:fixed;z-index:400;background:#fff;border:1px solid #c9d5e0;border-radius:8px;box-shadow:0 8px 24px rgba(12,36,51,.18);padding:4px;min-width:220px;max-width:380px}
-.ovx-dlmenu a{display:block;padding:7px 10px;border-radius:6px;color:#1f2d38;text-decoration:none;font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.ovx-dlmenu a:hover{background:#eef3f8}
-.ovx-dlmenu a small{color:#8a97a2;margin-left:6px}
 </style>
-<script>
-(function(){
-  const href=f=>/pdf|image/i.test(f.type||"")?f.url:`${f.url}?download=${encodeURIComponent(f.name||"")}`;
-  const size=n=>{n=+n||0;return n>=1048576?(n/1048576).toFixed(1)+" MB":Math.max(1,Math.round(n/1024))+" KB";};
-  let menu=null;const close=()=>{if(menu){menu.remove();menu=null;}};
-  document.addEventListener("click",e=>{if(menu&&!e.target.closest(".ovx-dlmenu,.ovx-dl"))close();});
-  window.addEventListener("scroll",close,true);
-  window.OvRepDl={open(id,btn){
-    close();const r=(App.insp||[]).find(x=>String(x.id)===String(id));const L=(r&&r.reports)||[];if(!L.length)return;
-    if(L.length===1){window.open(href(L[0]),"_blank","noopener");return;}
-    menu=document.createElement("div");menu.className="ovx-dlmenu";
-    menu.innerHTML=L.map(f=>`<a href="${esc(href(f))}" target="_blank" rel="noopener" title="${esc(f.name||"")}">⬇ ${esc(f.name||"檔案")}<small>${size(f.size)}</small></a>`).join("");
-    document.body.appendChild(menu);const b=btn.getBoundingClientRect(),w=menu.offsetWidth,h=menu.offsetHeight;
-    menu.style.left=Math.max(8,Math.min(b.right-w,innerWidth-w-8))+"px";
-    menu.style.top=(b.bottom+4+h>innerHeight?Math.max(8,b.top-h-4):b.bottom+4)+"px";
-    menu.addEventListener("click",e=>{if(e.target.closest("a"))setTimeout(close,0);});
-  }};
-})();
-</script>
+<!-- 2026-12-28 原本這裡是「⬇ 報告」下拉選單（直接下載），改成先預覽：程式在檔尾 RepView -->
 
 <style>
 /* ════════ 2026-11-26 期間選單：快選放最上面、說明放最下面、預設只顯示最近 2 年 */
@@ -48854,7 +48851,7 @@ body.mob #a2-card td.c9,body.mob #a2-card td.c5,body.mob #a2-card td.c8{display:
     SidePeek.open({t:shipFullLabel(d.ship),s:[normDateSlash(d.date),d.itype,d.place].filter(Boolean).join("　｜　"),mark:tr,
       html:`<div class="dv-kv"><span>填報</span><div>${esc(o)||"—"}</div><span>缺失／正評</span><div>${nDef(d)} 條缺失、${+d.npos||0} 則正評</div>${d.inspector?`<span>檢查員</span><div>${esc(d.inspector)}</div>`:""}</div>
         <div class="dv-sec">處理進度・下一步</div><div class="a2-chk">${S.map((x,i)=>`<span class="o ${x[1]?"ok":"todo"}">${x[1]?"✓":"!"}</span><span>${esc(x[0])}</span>${x[1]?`<span class="done">已完成</span>`:x[2]||x[4]?`<span class="bts">${x[2]?`<button type="button" onclick="window._a2S[${i}][2]()">${x[3]}</button>`:""}${x[4]?`<button type="button" class="gh" title="這筆的缺失不需要分享給船隊自查，標記後不再列入「還沒分享自查」" onclick="window._a2S[${i}][4]()">不需要</button>`:""}</span>`:`<span class="hint">—</span>`}`).join("")}</div>
-        ${(()=>{const R=typeof airReportsOf==="function"?airReportsOf(d):[];return R.length?`<div class="dv-sec">📎 船上上傳的報告（${R.length}）</div><div>${R.map(f=>`<div class="a2-dl"><a href="${esc(f.url)}" target="_blank" rel="noopener">📄 ${esc(f.name||"報告.pdf")}</a></div>`).join("")}<div class="hint">轉入檢查紀錄時，會一起放進那筆檢查紀錄的「⬇ 報告」</div></div>`:"";})()}
+        ${(()=>{const R=typeof airReportsOf==="function"?airReportsOf(d):[];return R.length?`<div class="dv-sec">📎 船上上傳的報告（${R.length}）</div><div>${R.map(f=>`<div class="a2-dl"><a href="${esc(f.url)}" target="_blank" rel="noopener">📄 ${esc(f.name||"報告.pdf")}</a></div>`).join("")}<div class="hint">轉入檢查紀錄時，會一起放進那筆檢查紀錄的「報告」</div></div>`:"";})()}
         ${defs.length?`<div class="dv-sec">缺失清單（${nDef(d)}）</div><div>${defs.map(x=>`<div class="a2-dl" style="white-space:pre-line"><b>${esc(x.code||"—")}</b>${x._mg?`<span style="font-size:11.5px;color:#2e7d4f;font-weight:700;margin-right:4px">🔗 已合併 ${x._mg+1} 條</span>`:""}${esc(String(x.detail||x.actual||""))}${(()=>{const n=(x.photosBefore||[]).filter(f=>f&&f.url).length,m=(x.photosAfter||[]).filter(f=>f&&f.url).length;return n+m?`<div style="margin-top:3px;font-size:12px;color:#1a4c75">📎 船上附證據：矯正前 ${n}・矯正後 ${m}（開啟編輯可看）</div>`:"";})()}${fuDefNote(x)}</div>`).join("")}${nDef(d)>defs.length?`<div class="hint">…還有 ${nDef(d)-defs.length} 條，請開啟編輯看全部</div>`:""}</div>`:""}`,
       foot:`<button class="btn primary" type="button" onclick="Air._a2open('${esc(String(id))}')">✎ 開啟編輯</button>${nDef(d)?`<button class="btn" type="button" onclick="Air.goToExternalReply(${id},0)">🌐 對外回覆</button>`:""}${canShare()&&nDef(d)?`<button class="btn" type="button" onclick="Air.openShareCheckWizard(${id})">📤 分享自查</button>`:""}<button class="btn" type="button" onclick="Air._a2menu('${esc(String(id))}',this)">⋯</button>`});
   }
@@ -51188,7 +51185,7 @@ body.tn #air-form-main.vrail #air-sub-view .av-nav{display:none!important}
     const h=`<div class="avrep"><b>📎 檢查報告（${R.length}）</b>
       ${R.map((f,i)=>`<a class="f" href="${esc(f.url)}" target="_blank" rel="noopener" title="${esc(f.name||"")}">📄 ${esc(f.name||"報告.pdf")}<span class="by">${isAdded(f)?"海技上傳":"船上上傳"}${insp?(inInsp(f)?"・已在檢查紀錄":"・尚未同步"):""}</span></a>${isAdded(f)&&adm()?`<button type="button" class="x" title="移除這份報告" onclick="Air._repDel(${i})">×</button>`:""}`).join("")||`<span class="hint">船上沒有上傳報告</span>`}
       ${adm()?`<label class="up">${upN?"上傳中…":"＋ 上傳完整檢查報告"}<input type="file" accept="application/pdf,.pdf,image/*,.doc,.docx" multiple style="display:none" onchange="Air._repAdd(this)"></label>`:""}
-      <span class="sy">${insp?"已轉入檢查紀錄：新上傳的會自動同步到那筆檢查紀錄的「⬇ 報告」":"轉入檢查紀錄時會一起帶過去"}</span></div>`;
+      <span class="sy">${insp?"已轉入檢查紀錄：新上傳的會自動同步到那筆檢查紀錄的「報告」":"轉入檢查紀錄時會一起帶過去"}</span></div>`;
     sec.insertAdjacentHTML("beforeend",h);
   }
   function syncInsp(d){
@@ -51213,7 +51210,7 @@ body.tn #air-form-main.vrail #air-sub-view .av-nav{display:none!important}
   };
   Air._repDel=function(i){
     const d=(App.air||[]).find(x=>x.id===Air.editId);if(!d)return;const R=airReportsOf(d),f=R[i];if(!f||!isAdded(f))return;
-    if(!confirm(`移除「${f.name||"報告"}」？\n（只從這筆填單移除；已同步到檢查紀錄的，請到檢查紀錄的「⬇ 報告」移除）`))return;
+    if(!confirm(`移除「${f.name||"報告"}」？\n（只從這筆填單移除；已同步到檢查紀錄的，請到檢查紀錄的「報告」移除）`))return;
     d.reports=(d.reports||[]).filter(x=>x!==f);d.updatedAt=Date.now();App.saveAll();try{Cloud.flushNow();}catch(e){}paint();toast("✓ 已移除");
   };
   const _rv=Air.renderView;Air.renderView=function(){const r=_rv.apply(this,arguments);try{paint();}catch(e){console.warn("avrep",e);}return r;};
@@ -51531,7 +51528,7 @@ html[data-fz] #airQuickModal.aq-side .modal{height:calc(100vh / var(--fz))!impor
   let REP=[];
   function paintRep(){const L=$i("aq-rep-list");if(!L)return;
     L.innerHTML=REP.length?REP.map((f,i)=>`<div style="display:flex;gap:8px;align-items:center;font-size:13px;background:#fff;border:1px solid #e3e8ec;border-radius:6px;padding:4px 8px"><span style="flex:1;min-width:0;overflow-wrap:anywhere">📄 ${esc(f.name)}</span><span class="hint" style="font-size:11.5px;white-space:nowrap">${(f.size/1048576).toFixed(1)} MB</span><button type="button" class="btn sm" data-i="${i}" title="不要這個檔案">✕</button></div>`).join("")
-      :`<span class="hint" style="font-size:12px">還沒選檔案（可以不附，之後也能在檢查紀錄的「⬇ 報告」補上傳）</span>`;
+      :`<span class="hint" style="font-size:12px">還沒選檔案（可以不附，之後也能在檢查紀錄的「報告」補上傳）</span>`;
     L.querySelectorAll("button[data-i]").forEach(b=>b.onclick=()=>{REP.splice(+b.dataset.i,1);paintRep();});}
   const _open=Air.openQuick;
   Air.openQuick=function(o){const r=_open.apply(this,arguments);try{setMode(o&&o.inspOnly?"insp":"");}catch(e){}return r;};
@@ -52911,3 +52908,127 @@ setInterval(()=>DupChk.inject(),1500);
   document.head.appendChild(css);
 })();
 </script>
+
+<!-- 2026-12-28 檢查紀錄「報告」：先在畫面上預覽，看完再決定下載（下載這份／全部下載成一個壓縮檔）。
+     跟內部檢查登錄的預覽（IARep）同一個樣子；PDF 用系統內嵌的 pdf.js 畫，平板／手機也能看。只讀檔案，不會改資料。 -->
+<style id="repv-css">
+#ov-tbody .ovx-dl{display:inline-flex;align-items:center;gap:4px;vertical-align:middle}
+#ov-tbody .ovx-dl svg{width:13px;height:13px;flex:none}
+body.mob table.ovx-tbl.mcard tr[data-oid]:has(.ovx-dl){grid-template-areas:"s s s n" "d c t n" "r r r n"}
+body.mob table.ovx-tbl.mcard tr[data-oid]:has(.ovx-dl)>td:nth-child(13){display:block!important;grid-area:r;margin-top:3px}
+body.mob table.ovx-tbl.mcard tr[data-oid]:has(.ovx-dl)>td:nth-child(13)>*:not(.ovx-dl){display:none!important}
+body.mob #ov-tbody .ovx-dl{min-height:40px;padding:0 11px!important;margin:0!important}
+#repView{position:fixed;inset:0;z-index:12000;background:#59656f;display:flex;flex-direction:column}
+#repView button:focus-visible{outline:2px solid #d97a2b;outline-offset:2px}
+#repView .rh{display:flex;align-items:center;gap:8px;flex-wrap:wrap;background:#1a4c75;color:#fff;padding:9px 14px}
+#repView .rh .t{flex:1 1 240px;min-width:0}#repView .rh .t b{display:block;font-size:15px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#repView .rh .t small{font-size:12px;opacity:.85}
+#repView .rh button{border:1px solid rgba(255,255,255,.5);background:transparent;color:#fff;border-radius:7px;padding:7px 12px;font-weight:700;font-size:13px;font-family:inherit;cursor:pointer;white-space:nowrap}
+#repView .rh button:hover{background:rgba(255,255,255,.14)}#repView .rh button.dl{background:#d97a2b;border-color:#d97a2b}#repView .rh button:disabled{opacity:.6;cursor:default}
+#repView .rz{display:flex;align-items:center;gap:4px}#repView .rz span{min-width:46px;text-align:center;font-size:12.5px;font-variant-numeric:tabular-nums}
+#repView .rt{display:flex;gap:6px;overflow-x:auto;background:#eef2f6;padding:7px 14px;flex:none}
+#repView .rt button{border:1px solid #c7d3de;background:#fff;border-radius:7px;padding:6px 11px;font-weight:600;font-size:12.5px;font-family:inherit;color:#33475b;cursor:pointer;white-space:nowrap;max-width:320px;overflow:hidden;text-overflow:ellipsis;flex:none}
+#repView .rt button.on{background:#1a4c75;border-color:#1a4c75;color:#fff}
+#repView .rb{flex:1;min-height:0;overflow:auto;padding:14px 12px 30px;-webkit-overflow-scrolling:touch}
+#repView .pg{margin:0 auto 12px;background:#fff;box-shadow:0 2px 10px rgba(0,0,0,.3)}#repView .pg canvas{display:block;width:100%;height:100%}
+#repView .msg{max-width:460px;margin:60px auto;background:#fff;border-radius:10px;padding:22px;text-align:center;font-size:14px;line-height:1.7;color:#33475b}
+@media(max-width:700px){#repView .rh{padding:8px 10px}#repView .rh .t{flex:1 1 0;min-width:calc(100% - 100px)}#repView .rh .cl{order:1}#repView .rh .rz,#repView .rh .dl,#repView .rh .all{order:2}#repView .rh button{padding:9px 11px}#repView .rb{padding:8px 6px 24px}#repView .rt button{padding:9px 12px;max-width:240px}}
+</style>
+<script>
+const RepView=(function(){
+  const E=s=>esc(String(s==null?"":s)),CDN="https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/";
+  let seq=0,wk=null,doc=null,io=null,cur=null,zoom=1,back=null,busy=false;
+  const box=()=>document.getElementById("repView"),body=()=>document.querySelector("#repView .rb");
+  const nm=(f,k)=>String(f.name||"報告"+(k+1)+".pdf");
+  /* 解讀 PDF 放到背景做，頁數多時畫面不會卡；用的是系統內嵌的同一份 pdf.js，不成功就照原本方式 */
+  function worker(){if(wk&&!wk.destroyed)return wk;wk=null;
+    try{const s=[...document.scripts].find(x=>!x.src&&x.textContent.slice(0,6000).includes("pdfjsWorker=t()"));if(!s)return null;
+      wk=new pdfjsLib.PDFWorker({port:new Worker(URL.createObjectURL(new Blob([s.textContent],{type:"text/javascript"})))});return wk;}catch(e){console.warn("報告預覽 worker",e);return null;}}
+  function drop(){if(io){io.disconnect();io=null;}if(doc){try{doc.destroy();}catch(e){}doc=null;}if(cur&&cur.img){URL.revokeObjectURL(cur.img);cur.img=null;}}
+  function close(){seq++;drop();cur=null;const b=box();if(b)b.remove();if(back&&back.isConnected)try{back.focus();}catch(e){}back=null;}
+  /* o={title,sub,zip,files:[{name,url,type,size}]} */
+  function open(o,i){
+    const L=(o.files||[]).filter(f=>f&&f.url);if(!L.length){toast("⚠ 沒有報告檔案");return;}
+    if(!box()){back=document.activeElement;const d=document.createElement("div");d.id="repView";d.setAttribute("role","dialog");d.setAttribute("aria-modal","true");d.setAttribute("aria-label","檢查報告預覽");document.body.appendChild(d);}
+    drop();cur={o,L,i:Math.max(0,Math.min(i||0,L.length-1)),buf:new Map()};go(cur.i);
+  }
+  function go(i){if(!cur)return;drop();cur.i=i;zoom=1;paint();}
+  function paint(){
+    const {L,i,o}=cur,n=L.length;
+    box().innerHTML=`<div class="rh"><div class="t"><b title="${E(nm(L[i],i))}">${E(nm(L[i],i))}</b><small>${E(o.sub||"")}<span class="pn"></span></small></div>
+      <div class="rz"><button type="button" aria-label="縮小" onclick="RepView.zoom(-1)">－</button><span>100%</span><button type="button" aria-label="放大" onclick="RepView.zoom(1)">＋</button></div>
+      <button type="button" class="dl" onclick="RepView.download()">${n>1?"下載這份":"下載"}</button>${n>1?`<button type="button" class="all" title="${n} 份報告打包成一個壓縮檔" onclick="RepView.all()">全部下載（${n}）</button>`:""}<button type="button" class="cl" onclick="RepView.close()">✕ 關閉</button></div>
+      ${n>1?`<div class="rt">${L.map((x,k)=>`<button type="button" class="${k===i?"on":""}" title="${E(nm(x,k))}" onclick="RepView.go(${k})">${k+1}. ${E(nm(x,k))}</button>`).join("")}</div>`:""}<div class="rb"></div>`;
+    const on=box().querySelector(".rt .on");if(on)on.scrollIntoView({block:"nearest",inline:"nearest"});
+    if(busy){const b=box().querySelector(".all");if(b)b.disabled=true;}
+    box().querySelector(".cl").focus();show(L[i]);
+  }
+  const msg=h=>{const b=body();if(b)b.innerHTML=`<div class="msg">${h}</div>`;};
+  /* 看過的檔案留著，下載時不用再抓一次 */
+  async function get(c,f){if(c.buf.has(f.url))return c.buf.get(f.url);const r=await fetch(f.url);if(!r.ok)throw new Error("檔案讀不到（"+r.status+"）");const b=await r.arrayBuffer();c.buf.set(f.url,b);return b;}
+  async function show(f){
+    const my=++seq,c=cur;msg("報告讀取中…");
+    try{
+      const isImg=/^image\//.test(f.type||"")||/\.(jpe?g|png|webp|gif)$/i.test(f.name||""),isPdf=/pdf/i.test(f.type||"")||/\.pdf$/i.test(f.name||f.url||"");
+      if(!isImg&&!isPdf){msg("這種檔案（Word、Excel、壓縮檔等）不能在畫面上預覽，<br>請按上面的「下載」再開啟。");return;}
+      const buf=await get(c,f);if(my!==seq)return;
+      if(isImg){c.img=URL.createObjectURL(new Blob([buf],{type:f.type||"image/jpeg"}));body().innerHTML='<div class="pg"><img alt="檢查報告" style="display:block;width:100%"></div>';body().querySelector("img").src=c.img;c.ratio=0;size();return;}
+      const p={data:new Uint8Array(buf.slice(0)),cMapUrl:CDN+"cmaps/",cMapPacked:true,standardFontDataUrl:CDN+"standard_fonts/"},w=worker();if(w)p.worker=w;
+      const d=await pdfjsLib.getDocument(p).promise;
+      if(my!==seq){d.destroy();return;}doc=d;
+      const v=(await d.getPage(1)).getViewport({scale:1});if(my!==seq)return;c.ratio=v.height/v.width;
+      box().querySelector(".pn").textContent=`　共 ${d.numPages} 頁`;
+      body().innerHTML=Array.from({length:d.numPages},(_,k)=>`<div class="pg" data-p="${k+1}"></div>`).join("");size();watch(my);
+    }catch(e){if(my!==seq)return;console.warn(e);msg(`預覽載不出來：${E(e.message||e)}<br>可以按上面的「下載」，或 <a href="${E(f.url)}" target="_blank" rel="noopener">在新分頁開啟</a>。`);}
+  }
+  function size(){const b=body();if(!b)return;const w=Math.round(Math.min(b.clientWidth-(b.clientWidth<700?12:24),1000)*zoom);
+    b.querySelectorAll(".pg").forEach(p=>{p.style.width=w+"px";const q=+p.dataset.r||cur.ratio;if(q)p.style.height=Math.round(w*q)+"px";});
+    const z=box().querySelector(".rz span");if(z)z.textContent=Math.round(zoom*100)+"%";}
+  /* 只畫看得到的頁，離開畫面就放掉 */
+  function watch(my){if(io)io.disconnect();
+    io=new IntersectionObserver(es=>es.forEach(e=>{if(my!==seq)return;const p=e.target;if(e.isIntersecting)draw(p,my);else{p._t=(p._t||0)+1;p.innerHTML="";}}),{root:body(),rootMargin:"900px 0px"});
+    body().querySelectorAll(".pg").forEach(p=>io.observe(p));}
+  async function draw(p,my){const k=p._t=(p._t||0)+1;
+    try{const g=await doc.getPage(+p.dataset.p);if(my!==seq||p._t!==k)return;
+      const v0=g.getViewport({scale:1}),q=v0.height/v0.width;if(Math.abs(q-(+p.dataset.r||cur.ratio))>.002){p.dataset.r=q;p.style.height=Math.round(p.clientWidth*q)+"px";}
+      const s=Math.min(p.clientWidth*Math.min(window.devicePixelRatio||1,2),2600)/v0.width,v=g.getViewport({scale:s}),c=document.createElement("canvas");c.width=Math.round(v.width);c.height=Math.round(v.height);
+      await g.render({canvasContext:c.getContext("2d"),viewport:v}).promise;if(my!==seq||p._t!==k)return;p.innerHTML="";p.appendChild(c);
+    }catch(e){if(my===seq)console.warn("第 "+p.dataset.p+" 頁畫不出來",e);}}
+  function zoomBy(d){if(!cur)return;const S=[.5,.75,1,1.25,1.5,2,3],n=S.indexOf(zoom),z=S[Math.max(0,Math.min(S.length-1,n+d))];if(z===zoom)return;const b=body(),at=b.scrollTop/Math.max(1,b.scrollHeight);zoom=z;size();b.scrollTop=at*b.scrollHeight;b.scrollLeft=(b.scrollWidth-b.clientWidth)/2;if(doc)watch(seq);}
+  function save(blob,name){const u=URL.createObjectURL(blob),a=document.createElement("a");a.href=u;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),60000);}
+  async function download(){if(!cur)return;const c=cur,i=c.i,f=c.L[i];
+    try{save(new Blob([await get(c,f)],{type:f.type||"application/octet-stream"}),nm(f,i));}catch(e){toast("⚠ 下載失敗："+(e.message||e));}}
+  /* 全部下載：打包成一個壓縮檔；有讀不到的檔案會列出檔名，不會默默少一份 */
+  async function all(){if(!cur||busy)return;const c=cur,n=c.L.length;busy=true;
+    const lab=t=>{const b=cur===c&&box()&&box().querySelector(".all");if(b){b.disabled=!!t;b.textContent=t||`全部下載（${n}）`;}};
+    try{const zip=new JSZip(),used=new Set(),bad=[];
+      for(let k=0;k<n;k++){lab(`打包中 ${k+1}／${n}`);const f=c.L[k];
+        const b0=nm(f,k).replace(/[\\/:*?"<>|]/g,"_"),m=b0.match(/^(.*?)(\.[A-Za-z0-9]+)?$/);let x=b0,q=2;while(used.has(x.toLowerCase()))x=`${m[1]}(${q++})${m[2]||""}`;used.add(x.toLowerCase());
+        try{zip.file(x,await get(c,f));}catch(e){console.warn(e);bad.push(nm(f,k));}}
+      if(bad.length===n)throw new Error("檔案都讀不到，請檢查網路後再試");
+      save(await zip.generateAsync({type:"blob",compression:"STORE"}),(c.o.zip||"檢查報告").replace(/[\\/:*?"<>|]/g,"-")+".zip");
+      toast(bad.length?`⚠ 已下載 ${n-bad.length} 份，這幾份讀不到：${bad.join("、")}`:`✓ 已下載 ${n} 份報告（壓縮檔）`);
+    }catch(e){toast("⚠ 下載失敗："+(e.message||e));}finally{busy=false;lab("");const b=box()&&box().querySelector(".all");if(b)b.disabled=false;}}
+  window.addEventListener("keydown",e=>{if(e.key==="Escape"&&box()){e.preventDefault();e.stopImmediatePropagation();close();}},true);
+  let rt=0;window.addEventListener("resize",()=>{if(!cur)return;clearTimeout(rt);rt=setTimeout(()=>{if(cur&&box()){size();if(doc)watch(seq);}},200);});
+  return {open,go,close,zoom:zoomBy,download,all};
+})();
+window.OvRepDl={open(id,i){
+  const r=(App.insp||[]).find(x=>String(x.id)===String(id));if(!r||MgrView.hideRep(r))return;const d=inspDateText(r);
+  RepView.open({files:r.reports||[],sub:`${shipFullLabel(r.ship)}　${r.itype||""}　${d}`,zip:`${r.ship||""} ${r.itype||""} ${d} 檢查報告`.trim()},+i||0);
+}};
+</script>
+
+<style id="ad2-ntc-css">
+/* 2026-12-28 內稽動態「已發通知」勾選（清單備註下方＋右側明細） */
+.ad2-ntc{display:flex;width:max-content;max-width:100%;align-items:center;gap:6px;margin-top:5px;padding:3px 8px 3px 6px;border:1px solid #c7d3de;border-radius:6px;background:#fff;font-size:12.5px;color:#5b6a75;cursor:pointer;white-space:nowrap}
+.ad2-ntc input{width:16px!important;height:16px!important;min-height:0!important;margin:0;accent-color:#2e7d4f;cursor:pointer;flex:none}
+.ad2-ntc.on{background:#e9f5ed;border-color:#9ccbae;color:#1f6b3e;font-weight:700}
+.ad2-ntcbox{margin-top:8px;border:1px solid #dbe3ea;border-radius:7px;padding:8px 12px;display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center}
+.ad2-ntcbox label{display:inline-flex;align-items:center;gap:8px;font-weight:700;min-height:32px;cursor:pointer}
+.ad2-ntcbox input[type=checkbox]{width:19px!important;height:19px!important;min-height:0!important;margin:0;accent-color:#2e7d4f;flex:none}
+.ad2-ntcbox input[type=date]{width:auto!important}
+.ad2-ntc:focus-within,.ad2-ntcbox label:focus-within{outline:2px solid #d97a2b;outline-offset:1px}
+body.mob .ad2-ntc{padding:8px 12px;font-size:14px}body.mob .ad2-ntc input{width:20px!important;height:20px!important}body.mob .ad2-ntcbox label{min-height:42px}
+body.mob table.mcard td:has(>.ad2-ntc){flex-wrap:wrap}
+</style>

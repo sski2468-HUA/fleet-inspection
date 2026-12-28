@@ -7270,13 +7270,13 @@ tr.ux-r:has(.ialk-tag)>td{background:#fff8ef}tr.ux-r:has(.ialk-tag)>td:first-chi
 #iaRep .rb{flex:1;overflow:auto;padding:14px 12px 30px;-webkit-overflow-scrolling:touch}
 #iaRep .pg{margin:0 auto 12px;background:#fff;box-shadow:0 2px 10px rgba(0,0,0,.3)}#iaRep .pg canvas{display:block;width:100%;height:100%}
 #iaRep .msg{max-width:460px;margin:60px auto;background:#fff;border-radius:10px;padding:22px;text-align:center;font-size:14px;line-height:1.7;color:#33475b}
-@media(max-width:700px){#iaRep .rh{padding:8px 10px}#iaRep .rh .t{flex:1 1 100%}#iaRep .rh button{padding:9px 12px}#iaRep .rh .cl{margin-left:auto}#iaRep .rb{padding:8px 6px 24px}}
+@media(max-width:700px){#iaRep .rh{padding:8px 10px}#iaRep .rh .t{flex:1 1 0;min-width:calc(100% - 100px)}#iaRep .rh .cl{order:1}#iaRep .rh .rz,#iaRep .rh .dl,#iaRep .rh .all{order:2}#iaRep .rh button{padding:9px 11px}#iaRep .rb{padding:8px 6px 24px}}
 </style>
 <script>
 const IARep=(function(){
   const E=s=>esc(String(s==null?"":s)),CDN="https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/";
   const ICO='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H6a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8z"/><path d="M14 3v5h5M9 13h6M9 17h6"/></svg>';
-  let main={},st="",seq=0,lib=null,doc=null,io=null,cur=null,zoom=1,bytes=null;
+  let main={},st="",seq=0,lib=null,doc=null,io=null,cur=null,zoom=1,bytes=null,busy=false;
   const mgr=()=>{try{return MgrIA.on();}catch(e){return false;}};
   const ids=r=>{const m=r&&r.imported&&r.imported.inspIds;return m?[...new Set(Object.values(m).filter(x=>x!=null))]:[];};
   function list(r){
@@ -7321,7 +7321,7 @@ const IARep=(function(){
     const {L,i,r,id}=cur,f=L[i];
     box().innerHTML=`<div class="rh"><div class="t"><b title="${E(f.name||"")}">${E(f.name||"報告.pdf")}</b><small>${E(shipLabel(r.ship))}　${E(dateText(r))}<span class="pn"></span></small></div>
       <div class="rz"><button type="button" aria-label="縮小" onclick="IARep.zoom(-1)">－</button><span>100%</span><button type="button" aria-label="放大" onclick="IARep.zoom(1)">＋</button></div>
-      <button type="button" class="dl" onclick="IARep.download()">下載</button><button type="button" class="cl" onclick="IARep.close()">✕ 關閉</button></div>
+      <button type="button" class="dl" onclick="IARep.download()">${L.length>1?"下載這份":"下載"}</button>${L.length>1?`<button type="button" class="all" title="${L.length} 份報告打包成一個壓縮檔" onclick="IARep.all()"${busy?" disabled":""}>全部下載（${L.length}）</button>`:""}<button type="button" class="cl" onclick="IARep.close()">✕ 關閉</button></div>
       ${L.length>1?`<div class="rt">${L.map((x,k)=>`<button type="button" class="${k===i?"on":""}" title="${E(x.name||"")}" onclick="IARep.open(${id},${k})">${E(x.name||"報告 "+(k+1))}</button>`).join("")}</div>`:""}<div class="rb"></div>`;
     box().querySelector(".cl").focus();show(f);
   }
@@ -7360,9 +7360,21 @@ const IARep=(function(){
     try{let b=bytes;if(!b){const r=await fetch(f.url);if(!r.ok)throw new Error(r.status);b=await r.arrayBuffer();}
       const u=URL.createObjectURL(new Blob([b],{type:f.type||"application/octet-stream"})),a=document.createElement("a");a.href=u;a.download=f.name||"報告.pdf";document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),60000);
     }catch(e){toast("⚠ 下載失敗："+(e.message||e),true);}}
+  /* 2026-12-28 全部下載：打包成一個壓縮檔；有讀不到的檔案會列出檔名（跟主系統檢查紀錄的 RepView 一樣） */
+  async function all(){if(!cur||busy)return;const c=cur,n=c.L.length,now=bytes,at=c.i;busy=true;
+    const lab=t=>{const b=cur&&cur.id===c.id&&box()&&box().querySelector(".all");if(b){b.disabled=!!t;b.textContent=t||`全部下載（${n}）`;}};
+    try{if(typeof JSZip==="undefined")throw new Error("壓縮元件沒有載入，請重新整理後再試");
+      const zip=new JSZip(),used=new Set(),bad=[];
+      for(let k=0;k<n;k++){lab(`打包中 ${k+1}／${n}`);const f=c.L[k];
+        const b0=String(f.name||`報告${k+1}.pdf`).replace(/[\\/:*?"<>|]/g,"_"),m=b0.match(/^(.*?)(\.[A-Za-z0-9]+)?$/);let x=b0,q=2;while(used.has(x.toLowerCase()))x=`${m[1]}(${q++})${m[2]||""}`;used.add(x.toLowerCase());
+        try{let b=k===at?now:null;if(!b){const r=await fetch(f.url);if(!r.ok)throw new Error(r.status);b=await r.arrayBuffer();}zip.file(x,b);}catch(e){console.warn(e);bad.push(f.name||`報告${k+1}`);}}
+      if(bad.length===n)throw new Error("檔案都讀不到，請檢查網路後再試");
+      const u=URL.createObjectURL(await zip.generateAsync({type:"blob",compression:"STORE"})),a=document.createElement("a");a.href=u;a.download=`${c.r.ship||""} ${dateText(c.r)} 檢查報告`.trim().replace(/[\\/:*?"<>|]/g,"-")+".zip";document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),60000);
+      toast(bad.length?`⚠ 已下載 ${n-bad.length} 份，這幾份讀不到：${bad.join("、")}`:`✓ 已下載 ${n} 份報告（壓縮檔）`,!!bad.length);
+    }catch(e){toast("⚠ 下載失敗："+(e.message||e),true);}finally{busy=false;lab("");}}
   document.addEventListener("keydown",e=>{if(e.key==="Escape"&&box()){e.stopImmediatePropagation();close();}},true);
   let rt=0;window.addEventListener("resize",()=>{if(!cur)return;clearTimeout(rt);rt=setTimeout(()=>{if(cur&&box()){size();if(doc)watch(seq);}},200);});
-  return {list,cell,open,close,zoom:zoomBy,download,sync};
+  return {list,cell,open,close,zoom:zoomBy,download,all,sync};
 })();
 </script>
 </body>
