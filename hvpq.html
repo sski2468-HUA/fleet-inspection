@@ -1067,10 +1067,13 @@ const Sum={
    ・同型船對照上方「🔄 更新」：只套用已確認的船上最新版（hvpq_live_<船>） */
 const Live={view:"list",ship:"",only:"new",page:1,per:20,spage:1,sper:30,sall:false,drafts:{},P:{},_qByN:null,_qOpt:null,
   allShips(){return GROUPS.reduce((a,g)=>a.concat(g.ships),[]);},
-  async load(){try{await HL.load(this.allShips());}catch(e){console.warn("live",e);}this.badge();},
+  async load(){try{await HL.load(this.allShips());this._ok=true;}catch(e){console.warn("live",e);}this.badge();},
+  /* 2026-12-28 使用者：主系統上方選單 HVPQ／PIQ 要有紅字。數字一律＝工作清單卡片 ①＋②（船數；同船送好幾次算 1、退回等重送不算），並回報給主系統 */
+  todoN(){const d=this.wlData();return d.A.length+d.B.length;},
+  tellTop(){if(!this._ok)return;try{const w=window.parent;if(w&&w!==window&&w.HvpqTodo)w.HvpqTodo.set({h:this.todoN()});}catch(e){}},
   newN(){return this.allShips().reduce((n,s)=>n+HL.subsOf(s).filter(x=>x.st==="new").length,0);},
   unreadN(){return this.allShips().reduce((n,s)=>n+HL.unread(s,"co"),0);},
-  badge(){const b=$("#nLive");if(!b)return;const n=this.newN(),u=this.unreadN();b.innerHTML=(n?` <span class="tag o">${n} 待確認</span>`:"")+(u?`<span class="hl-badge">💬${u}</span>`:"");},
+  badge(){this.tellTop();const b=$("#nLive");if(!b)return;const n=this.todoN(),u=this.unreadN();b.innerHTML=(n?` <span class="tag o" title="① 要上傳 OCIMF＋② 差更新後的 PDF，共 ${n} 艘">${n} 艘待處理</span>`:"")+(u?`<span class="hl-badge">💬${u}</span>`:"");},
   onChange(s,quiet){this.badge();if(quiet)return;if($("#pg-live").classList.contains("on")){const y=window.scrollY;this.paint();window.scrollTo(0,y);}if($("#pg-ship").classList.contains("on")&&Ship.sub==="hv"&&this._inPrep){const y=window.scrollY;this.paintShip();window.scrollTo(0,y);}if($("#pg-mx").classList.contains("on"))this.paintBar();},
   qTitle(k){if(Ed.ix){if(!this._qByN){this._qByN={};Object.values(Ed.ix.q).forEach(q=>this._qByN[q.n]=q);}if(this._qByN[k])return this._qByN[k].t;}return qTextOf(k);},
   qOptions(){if(!Ed.ix)return [];if(!this._qOpt)this._qOpt=Object.values(Ed.ix.q).sort((a,b)=>a.n.localeCompare(b.n,undefined,{numeric:true})).map(q=>[q.n,q.t]);return this._qOpt;},
@@ -1606,7 +1609,7 @@ const GuideP={ch:"1",page:1,per:30,_all:null,
  .pq-a{overflow-x:auto}.pq-mt{min-width:100%}
  .pq-det{border-color:#f0c59a!important}.pq-ctl input{min-width:0;flex:1 1 100%}}
 </style>
-<script src="piq-core.js?v=20261222d"></script><script src="piq.js?v=20261222a"></script>
+<script src="piq-core.js?v=20261222d"></script><script src="piq.js?v=20261228a"></script>
 <style>/* 2026-12-18 使用者「做進去」：HVPQ／PIQ 切分（模擬_HVPQ_PIQ切分.html）— 先選 HVPQ 或 PIQ，下面功能列只出現那一組 */
 #hpSw{display:flex;align-items:center;gap:10px 14px;flex-wrap:wrap;background:#fff;padding:8px 12px;border-bottom:1px solid var(--line)}
 #hpSw .sw{display:inline-flex;background:#eef2f6;border-radius:12px;padding:4px;gap:4px}
@@ -1646,7 +1649,7 @@ html.pgfull #hpSw{display:none!important}
     try{localStorage.setItem("hvpq_mode",M);}catch(e){}
   }
   /* 船上修改回傳待確認數：顯示在 HVPQ 按鈕上 */
-  function badge(){let n=0;try{n=Live.newN();}catch(e){}const b=document.getElementById("hpBd");if(b){b.textContent=n;b.style.display=n?"":"none";b.title=n?`船上修改回傳 ${n} 件待確認`:"";}}
+  function badge(){let n=0;try{n=Live.todoN();}catch(e){}const b=document.getElementById("hpBd");if(b){b.textContent=n;b.style.display=n?"":"none";b.title=n?`船上修改回傳 ${n} 艘待處理`:"";}}
   const nl=document.getElementById("nLive");if(nl)new MutationObserver(badge).observe(nl,{childList:true,subtree:true,characterData:true});
   const _go=window.go;
   window.go=function(p){const m=isP(p)?"p":"h";if(m!==M){M=m;apply();}

@@ -53079,3 +53079,76 @@ window.OvRepDl={open(id,i){
 body.mob .ad2-ntc{padding:8px 12px;font-size:14px}body.mob .ad2-ntc input{width:20px!important;height:20px!important}body.mob .ad2-ntcbox label{min-height:42px}
 body.mob table.mcard td:has(>.ad2-ntc){flex-wrap:wrap}
 </style>
+
+<style id="hvtodo-css">
+/* 2026-12-28 上方選單「HVPQ／PIQ」紅字：船上修改回傳還有幾艘船要海技處理 */
+#tnav .hvtd{margin-left:4px;display:inline-block;font-weight:700}
+#mobSheet .hvtd{background:#c0392b;color:#fff;border-radius:9px;font-size:12px;line-height:20px;padding:0 8px;margin-left:8px;font-weight:700;display:inline-block}
+</style>
+<script>
+/* ════════ 2026-12-28 HVPQ／PIQ 待處理紅字（使用者：不然不知道要進去做）════════
+   數字＝進去後「船上修改回傳」工作清單上要海技處理的船數（跟卡片同一個算法，同一艘船送好幾次只算 1）：
+     HVPQ：① 要上傳 OCIMF（new）＋② 差更新後的 PDF（ok）；PIQ：① 等確認（new）＋② 要到 OCIMF 改（ok）＋③ 差新 PDF（done）
+     退回船上等重送的不算（不用海技做事）。
+   只讀 app_db hvpq_sub_*、piq_sub_*，不寫任何東西；只有海技（Owner／管理員，Manager 分身除外）看得到。
+   HVPQ／PIQ 頁面開著時，由 hvpq.html／piq.js 直接回報最新數字，處理完馬上變少。 */
+const HvpqTodo={
+  h:0,p:0,at:0,busy:false,
+  can(){try{return typeof Role!=="undefined"&&!!Role.cur&&Role.isAdmin()&&!(Role.isManager&&Role.isManager());}catch(e){return false;}},
+  async refresh(force){
+    if(!this.can()||typeof Cloud==="undefined"||!Cloud.enabled()||this.busy)return;
+    if(!force&&Date.now()-this.at<5*60*1000)return;
+    this.busy=true;
+    try{
+      const get=k=>Cloud.api(`app_db?select=k,payload&k=like.${k}*&limit=200`);
+      const [H,P]=await Promise.all([get("hvpq_sub_"),get("piq_sub_")]);
+      const cnt=(R,sts)=>(R||[]).reduce((n,r)=>{const L=(r.payload&&Array.isArray(r.payload.list))?r.payload.list:[];return n+sts.filter(st=>L.some(x=>x&&x.st===st)).length;},0);
+      this.h=cnt(H,["new","ok"]);this.p=cnt(P,["new","ok","done"]);this.at=Date.now();
+    }catch(e){console.warn("HvpqTodo",e);} // 讀不到就維持原本的數字
+    finally{this.busy=false;}
+    this.paint();
+  },
+  /* HVPQ／PIQ 頁面回報：{h:數字} 或 {p:數字} */
+  set(o){if(o&&Number.isFinite(o.h))this.h=o.h;if(o&&Number.isFinite(o.p))this.p=o.p;this.paint();},
+  n(){return this.can()?this.h+this.p:0;},
+  tip(){return `船上修改回傳待海技處理：${[this.h?`HVPQ ${this.h} 艘`:"",this.p?`PIQ ${this.p} 艘`:""].filter(Boolean).join("、")}`;},
+  put(host){ // 有變才動畫面，避免觀察器一直觸發
+    if(!host)return;let b=host.querySelector(".hvtd");const n=this.n();
+    if(!n){if(b)b.remove();return;}
+    if(!b){b=document.createElement("span");b.className="tn-bdg hvtd";host.appendChild(b);}
+    if(b.textContent!==String(n))b.textContent=n;const t=this.tip();if(b.title!==t)b.title=t;
+  },
+  /* 直接開到「船上修改回傳」（只有 PIQ 有待處理時開「船上 PIQ 修改」） */
+  open(){
+    const p=!this.h&&this.p?"piqlive":"live",f=Embed.frames.hvpq;
+    if(f){Embed.fromExternal("__hvpq__");try{f.contentWindow.go(p);}catch(e){console.warn("HvpqTodo.open",e);}}
+    else Embed.open("hvpq",{hash:"#"+p,x:"__hvpq__"});
+  },
+  paint(){
+    /* 數字有變 → 待辦清單、首頁一起重算 */
+    const s=this.h+"|"+this.p+"|"+this.can();if(s!==this._s){this._s=s;try{Todo.render();}catch(e){}}
+    try{
+      const i=TopNav.MENU.findIndex(m=>m.x==="__hvpq__");
+      if(i>=0)this.put(document.querySelector(`#tnav .tn-it[data-i="${i}"]>button`));
+      const sh=document.getElementById("mobSheet");
+      if(sh)this.put([...sh.querySelectorAll("a[data-i]")].find(a=>/HVPQ/.test(a.textContent)));
+      /* 手機：選單收在「更多」裡，所以「更多」也要有紅字 */
+      const mb=document.querySelector('#mobBar button[data-k="4"]');
+      if(mb){let b=mb.querySelector(".bd");const n=this.n();if(!n){if(b)b.remove();}else{if(!b){b=document.createElement("b");b.className="bd";mb.appendChild(b);}if(b.textContent!==String(n))b.textContent=n;if(b.title!==this.tip())b.title=this.tip();}}
+    }catch(e){console.warn("HvpqTodo.paint",e);}
+  }
+};
+window.HvpqTodo=HvpqTodo; // hvpq.html 用 window.parent.HvpqTodo 回報
+(function(){
+  /* 切換身分、待辦重算時一起更新（換成非海技就收起來） */
+  if(typeof Todo!=="undefined"&&Todo.refreshBadge){const o=Todo.refreshBadge;Todo.refreshBadge=function(){const r=o.apply(this,arguments);HvpqTodo.paint();HvpqTodo.refresh();return r;};}
+  /* 待辦清單也列一項：平板的選單要往右滑才看得到 HVPQ／PIQ，待辦按鈕則一直都在 */
+  if(typeof Todo!=="undefined"&&Todo.compute){const c=Todo.compute;Todo.compute=function(){const L=c.apply(this,arguments)||[];if(HvpqTodo.n())L.push({icon:"📑",text:HvpqTodo.tip(),action:()=>HvpqTodo.open()});return L;};}
+  if(typeof Home!=="undefined"&&Home.GRP)Home.GRP["📑"]=["📑 HVPQ／PIQ","#1a4c75"];
+  let t=0;const mo=new MutationObserver(()=>{clearTimeout(t);t=setTimeout(()=>HvpqTodo.paint(),40);});
+  let k=0;const iv=setInterval(()=>{["mobSheet","mobBar"].forEach(id=>{const el=document.getElementById(id);if(el&&!el._hvtd){el._hvtd=1;mo.observe(el,{childList:true});}});
+    HvpqTodo.paint();HvpqTodo.refresh();if(++k>=20)clearInterval(iv);},1500);
+  setInterval(()=>{if(!document.hidden)HvpqTodo.refresh();},60*1000); // 自己有 5 分鐘節流
+  document.addEventListener("visibilitychange",()=>{if(!document.hidden)HvpqTodo.refresh();});
+})();
+</script>

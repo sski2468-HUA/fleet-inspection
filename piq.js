@@ -21,7 +21,7 @@ const P={docs:{},index:{ships:{}},ev:{},cited:{},citedHits:{},subs:{},loaded:fal
       ok(api("sync_defs?select=payload->>ship,payload->>date,payload->>itype,payload->>detail,payload->>actual&or=(payload->>detail.ilike.*PIQ*,payload->>actual.ilike.*PIQ*)&limit=1000")),ok(api("app_db?select=k,payload&k=like.piq_sub_*&limit=100")),ok(getKey("piq_pol_off")).then(v=>{this.polOff=(v&&typeof v==="object")?v:{};})]);
     this.docs={};(docs||[]).forEach(r=>{const c=r.k.replace("piq_doc_","");if(r.payload&&Array.isArray(r.payload.blocks))this.docs[c]=r.payload;});
     this.index=ix&&ix.ships?ix:{ships:{}};this.ev={};(evs||[]).forEach(r=>{this.ev[r.k.replace("piq_ev_","")]=r.payload||{};});
-    this.subs={};(subs||[]).forEach(r=>{this.subs[r.k.replace("piq_sub_","")]=(r.payload&&r.payload.list)||[];});
+    this.subsOk=Array.isArray(subs);this.subs={};(subs||[]).forEach(r=>{this.subs[r.k.replace("piq_sub_","")]=(r.payload&&r.payload.list)||[];});
     this.cited={};this.citedHits={};(defs||[]).forEach(d=>{const t=(d.detail||"")+" "+(d.actual||"");if(!/PIQ/i.test(t))return;
       /* 只抓 PIQ 字樣附近的題號（同一筆也可能提到 HVPQ 題號） */
       const segs=t.split(/(?=HVPQ|PIQ)/i).filter(x=>/^PIQ/i.test(x));const nums=new Set();segs.forEach(sg=>(sg.slice(0,400).match(/\b\d{1,2}\.\d{1,2}\.\d{1,4}\b/g)||[]).forEach(n=>nums.add(n)));
@@ -161,8 +161,10 @@ const P={docs:{},index:{ships:{}},ev:{},cited:{},citedHits:{},subs:{},loaded:fal
   /* ── 📥 船上 PIQ 修改 ── */
   all(){const A=[];Object.entries(this.subs).forEach(([c,L])=>L.forEach(x=>A.push(Object.assign({c},x))));return A.sort((a,b)=>(b.at||0)-(a.at||0));},
   LF:{todo:["待處理",x=>x.st==="new"||x.st==="ok"||x.st==="done"],new:["等海技確認",x=>x.st==="new"],ok:["要到 OCIMF 改",x=>x.st==="ok"],done:["等新 PDF 核對",x=>x.st==="done"],vf:["核對完成",x=>x.st==="vf"],ret:["已退回",x=>x.st==="ret"],all:["全部",()=>true]},
-  badge(){const n=this.all().filter(x=>x.st==="new").length;const b=$("#nPiqLive");if(b)b.innerHTML=n?` <span class="tag o">${n} 待確認</span>`:"";
-    const sw=document.querySelector('#hpSw button[data-m="p"] span');if(sw){let i=sw.querySelector("i.pqbd");if(!i){i=document.createElement("i");i.className="pqbd";sw.appendChild(i);}i.textContent=n;i.style.display=n?"":"none";i.title=n?`船上 PIQ 修改 ${n} 件待確認`:"";}},
+  /* 2026-12-28 數字＝工作清單卡片 ①＋②＋③（船數），並回報給主系統上方選單的紅字 */
+  badge(){const G=this.wlData(),n=G.new.length+G.ok.length+G.done.length;const b=$("#nPiqLive");if(b)b.innerHTML=n?` <span class="tag o" title="① 等海技確認＋② 要到 OCIMF 改＋③ 差新 PDF，共 ${n} 艘">${n} 艘待處理</span>`:"";
+    if(this.subsOk)try{const w=window.parent;if(w&&w!==window&&w.HvpqTodo)w.HvpqTodo.set({p:n});}catch(err){}
+    const sw=document.querySelector('#hpSw button[data-m="p"] span');if(sw){let i=sw.querySelector("i.pqbd");if(!i){i=document.createElement("i");i.className="pqbd";sw.appendChild(i);}i.textContent=n;i.style.display=n?"":"none";i.title=n?`船上 PIQ 修改 ${n} 艘待處理`:"";}},
   paintLive(){const B=$("#piqLiveBody");if(!B)return;const A=this.all(),F=this.LF[this.lf]||this.LF.todo,L=A.filter(F[1]),can=Auth.canReview();
     B.innerHTML=`<div class="hint" style="margin-bottom:8px">船上在「🧰 HVPQ／PIQ 工具 → ✏️ PIQ 線上編輯」改好送出公司。海技確認後，照下面的 <b>OCIMF 修改清單</b>到 OCIMF 網站逐格改；改好按「✓ OCIMF 網站已改好」，再到「📂 各輪 PIQ 檔案」上傳 OCIMF 下載的新 PDF，系統自動核對，船上就能下載新的 PDF 存檔。</div>
       ${this.wlHtml(can)}<h3 style="margin:14px 0 6px;color:var(--navy)">🗂 全部送出紀錄</h3>
@@ -295,5 +297,5 @@ const _go=window.go;window.go=function(p){const r=_go.apply(this,arguments);if(/
 /* 網址直接開 #piq… */
 const h=(location.hash||"").slice(1);if(/^piq/.test(h))setTimeout(()=>{try{go(h);}catch(err){}},0);
 /* HVPQ／PIQ 切換鈕上的「船上 PIQ 修改待確認」數字：只讀送出紀錄（輕量） */
-setTimeout(async()=>{if(P.loaded)return;try{const r=await api("app_db?select=k,payload&k=like.piq_sub_*&limit=100");(r||[]).forEach(x=>{P.subs[x.k.replace("piq_sub_","")]=(x.payload&&x.payload.list)||[];});P.badge();}catch(err){}},2500);
+setTimeout(async()=>{if(P.loaded)return;try{const r=await api("app_db?select=k,payload&k=like.piq_sub_*&limit=100");(r||[]).forEach(x=>{P.subs[x.k.replace("piq_sub_","")]=(x.payload&&x.payload.list)||[];});P.subsOk=Array.isArray(r);P.badge();}catch(err){}},2500);
 })();
