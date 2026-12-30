@@ -13038,10 +13038,11 @@ const ShipRisk={
       const ap=[];let am;
       const are=/APCIS檢查\s+(\d{4}-\d{2}-\d{2})\s*\|\s*([^|\n]*?)\s*\|\s*缺失\s*(\d+)\s*\|\s*滯留\s*(yes|no)\s*\|\s*([^\n]*)/gi;
       while((am=are.exec(seg0)))ap.push({d:am[1],place:am[2].trim(),n:+am[3],det:am[4].toLowerCase()==="yes",type:am[5].trim()});
-      const rre=/^[ \t]*(Initial|Follow-?up|Remote[^\t\n]*)\t(\d{2})\.(\d{2})\.(\d{4})\t([^\t\n]*)\t(?:[^\t\n]*\t){4}(\d+)\t(yes|no)/gim;
-      while((am=rre.exec(seg0)))ap.push({d:`${am[4]}-${am[3]}-${am[2]}`,place:am[5].trim(),n:+am[6],det:am[7].toLowerCase()==="yes",type:am[1].trim()});
+      /* 2026-12-30 Type 欄是圖示，複製出來可能是空白 → 類型選填 */const rre=/^[ \t]*(?:([^\t\n]*?)[ \t]*\t)?[ ]*(\d{2})\.(\d{2})\.(\d{4})[ ]*\t([^\t\n]*)\t(?:[^\t\n]*\t)*?(\d+)[ ]*\t[ ]*(yes|no)\b/gim;
+      while((am=rre.exec(seg0)))ap.push({d:`${am[4]}-${am[3]}-${am[2]}`,place:am[5].trim(),n:+am[6],det:am[7].toLowerCase()==="yes",type:/initial|follow|remote/i.test(am[1]||"")?am[1].trim():"?"});
+      { const T=x=>Date.parse(x+"T00:00:00Z"); ap.forEach(r=>{if(r.type==="?")r.type=ap.some(q=>q!==r&&q.place===r.place&&T(q.d)<T(r.d)&&T(r.d)-T(q.d)<=14*864e5)?"Follow-up":"Initial";}); }
       const hasAp=ap.length>0||/APCIS檢查\s*（無檢查紀錄）/.test(seg0);
-      const seg=seg0.replace(/APCIS檢查[^\n]*/g,"").replace(/^[ \t]*(Initial|Follow-?up|Remote)\t[^\n]*$/gim,"").replace(/Outstanding deficiencies[\s\S]*$/i,"");
+      const seg=seg0.replace(/APCIS檢查[^\n]*/g,"").replace(/^[ \t]*(Initial|Follow-?up|Remote)\t[^\n]*$/gim,"").replace(/^[^\n]*\d{2}\.\d{2}\.\d{4}[ ]*\t[^\n]*\t(?:yes|no)\b[^\n]*$/gim,"").replace(/Outstanding deficiencies[\s\S]*$/i,"");
       const lv=/HRS|高風險|High\s*Risk/i.test(seg)?"HRS":/SRS|標準風險|Standard\s*Risk/i.test(seg)?"SRS":/LRS|低風險|Low\s*Risk/i.test(seg)?"LRS":"";
       if(!lv&&!hasAp)return;
       const pm=seg.match(/Priority\s*(I{1,2}|1|2)\b|無優先級|No\s*Priority/i);
@@ -13092,18 +13093,29 @@ const ShipRisk={
       const t=T();const h=t.slice(0,t.indexOf("Ship data")).replace(/MEMORANDUM[^\n]*/,"").replace(/\s+/g," ").trim();
       /* 2026-12-17 順便讀「Inspections」檢查歷史（日期、港口、缺失數、滯留、類型），回主系統核對有沒有漏登 */
       /* 2026-12-17 第一版全部讀成「無檢查紀錄」→ 改成不靠固定欄位位置：先找表格列，找不到再解析整頁文字 */
-      const rd=()=>{const o=[],seen={};const add=(d,pl,n,dt,ty)=>{const k=d+"|"+ty;if(seen[k])return;seen[k]=1;o.push([d,pl,n,dt,ty]);};
-        document.querySelectorAll("tr").forEach(tr=>{const c=[...tr.cells].map(x=>(x.innerText||x.textContent||"").replace(/\s+/g," ").trim());
-          const i=c.findIndex(x=>/^(Initial|Follow-?up|Remote)/i.test(x));if(i<0)return;const dm=(c[i+1]||"").match(/\d{2}\.\d{2}\.\d{4}/);if(!dm)return;
-          let j=-1;for(let k=c.length-1;k>i+1;k--){if(/^(yes|no)$/i.test(c[k])){j=k;break;}}if(j<0)return;const nm=(c[j-1]||"").match(/\d+/);
-          add(dm[0],c[i+2]||"",nm?nm[0]:"?",c[j].toLowerCase(),c[i].replace(/\s.*$/,""));});
-        if(!o.length){const tx=(document.body.innerText||"").split(/\n/);tx.forEach(l=>{const m=l.match(/(Initial|Follow-?up|Remote[A-Za-z -]*?)\s*\t\s*(\d{2}\.\d{2}\.\d{4})\s*\t\s*([^\t]*)\t.*?\t\s*(\d+)\s*\t\s*(yes|no)\b/i);if(m)add(m[2],m[3].trim(),m[4],m[5].toLowerCase(),m[1].trim());});}
+      const rd=()=>{const o=[],seen={};
+        /* 2026-12-30 APCIS 的 Type 欄只有圖示（□初查 ■複查 ◪遠端複查 ⊠遠端初查），沒有文字 → 改用日期欄找檢查列，類型看圖示、對照上方 Legend */
+        const K=e=>{const im=e.tagName==="IMG"?e:(e.querySelector&&e.querySelector("img"));if(im)return "i:"+(im.getAttribute("src")||"");const x=(e.children&&e.children.length)?[...e.querySelectorAll("*")].find(y=>!y.children.length&&!(y.textContent||"").trim()&&(y.className||y.getAttribute("style"))):((!(e.textContent||"").trim()&&(e.className||e.getAttribute("style")))?e:null);if(x)return "c:"+x.className+"|"+(x.getAttribute("style")||"");const t=(e.textContent||"").trim();return t&&t.length<=2?"t:"+t:"";};
+        const N=t=>/remote/i.test(t)?(/follow/i.test(t)?"Remote follow-up":"Remote initial"):/follow/i.test(t)?"Follow-up":/initial/i.test(t)?"Initial":"";
+        const map={};const lgs=[...document.querySelectorAll("*")].filter(x=>/Legend:/.test(x.textContent||"")&&/initial inspection/i.test(x.textContent||""));
+        if(lgs.length){const L=lgs.reduce((a,b)=>(a.textContent||"").length<=(b.textContent||"").length?a:b);const w=document.createTreeWalker(L,NodeFilter.SHOW_ELEMENT|NodeFilter.SHOW_TEXT);let cur="",nd;while((nd=w.nextNode())){if(nd.nodeType===1){if(!nd.children.length&&!(nd.textContent||"").trim()){const k=K(nd);if(k)cur=k;}}else{const s=(nd.textContent||"").replace(/Legend:/,"");const put=(k,v)=>{if(k&&v)map[k]=(k in map&&map[k]!==v)?"":v;};const ps=[...s.matchAll(/([^\sA-Za-z0-9\-–])\s*[-–]\s*([A-Za-z][A-Za-z -]*)/g)];if(ps.length)ps.forEach(p=>put("t:"+p[1],N(p[2])));else{const q=s.trim();if(q&&!/[A-Za-z\-–]/.test(q))cur="t:"+q;else if(cur&&N(s)){put(cur,N(s));cur="";}}}}}
+        const ty=td=>{if(!td)return "?";const k=K(td);if(k&&map[k])return map[k];const h=[...td.querySelectorAll("*")].map(e=>[e.getAttribute("alt"),e.getAttribute("title"),e.getAttribute("src"),e.className].join(" ")).join(" ")+" "+(td.title||"")+" "+(td.className||"");const n=N(h);if(n)return n;const t=(td.textContent||"").trim();return /[■▪◼]/.test(t)?"Follow-up":/[□▫◻]/.test(t)?"Initial":/[◪⧄]/.test(t)?"Remote follow-up":/[⊠☒]/.test(t)?"Remote initial":"?";};
+        const add=(d,pl,n,dt,tp)=>{const k=d+"|"+pl+"|"+tp;if(seen[k])return;seen[k]=1;o.push([d,pl,n,dt,tp]);};
+        document.querySelectorAll("tr").forEach(tr=>{const cs=[...tr.cells],c=cs.map(x=>(x.innerText||x.textContent||"").replace(/\s+/g," ").trim());
+          const i=c.findIndex(x=>/^\d{2}\.\d{2}\.\d{4}$/.test(x));if(i<0)return;let j=-1;for(let k=c.length-1;k>i;k--){if(/^(yes|no)$/i.test(c[k])){j=k;break;}}if(j-i<4)return;
+          const nm=(c[j-1]||"").match(/\d+/);add(c[i],c[i+1]||"",nm?nm[0]:"?",c[j].toLowerCase(),i>0?ty(cs[i-1]):"?");});
+        if(!o.length)(document.body.innerText||"").split(/\n/).forEach(l=>{const m=l.match(/^([^\t]*)\t?\s*(\d{2}\.\d{2}\.\d{4})\s*\t\s*([^\t]*)\t.*?\t\s*(\d+)\s*\t\s*(yes|no)\b/i);if(m)add(m[2],m[3].trim(),m[4],m[5].toLowerCase(),N(m[1])||"?");});
+        const D=x=>{const m=x.split(".");return Date.UTC(+m[2],+m[1]-1,+m[0]);};
+        if(o.length&&o.every(r=>/follow/i.test(r[4])))o.forEach(r=>{r[4]="?";}); /* 不可能全部都是複查＝圖示判斷錯，改用日期＋港口判斷 */
+        o.forEach(r=>{if(r[4]==="?")r[4]=o.some(q=>q!==r&&q[1]===r[1]&&D(q[0])<D(r[0])&&D(r[0])-D(q[0])<=14*864e5)?"Follow-up":"Initial";});
         return o;};
+      const hasRow=()=>[...document.querySelectorAll("tr")].some(tr=>tr.cells.length>=8&&[...tr.cells].some(x=>/^\s*\d{2}\.\d{2}\.\d{4}\s*$/.test(x.textContent||"")));
+
       const lg=()=>/Legend:/.test(document.body.innerText||"");
       let ins=rd();
       if(!ins.length&&lg()){await un(()=>rd().length>0,5000);ins=rd();}
       if(!ins.length&&!lg()){const tb=[...document.querySelectorAll("a,li,span,button,div,td")].find(x=>x.children.length===0&&(x.textContent||"").trim()==="Inspections");if(tb){tb.click();await un(()=>rd().length||lg(),10000);await sl(400);ins=rd();}}
-      return {h,ins,ok:ins.length>0||lg()};
+      return {h,ins,ok:ins.length>0||(lg()&&!hasRow())}; /* 有日期列卻讀不出來＝沒讀到，不寫「無檢查紀錄」 */
     };
     const now=new Date(),stamp=now.getFullYear()+"/"+(now.getMonth()+1)+"/"+now.getDate()+" "+String(now.getHours()).padStart(2,"0")+":"+String(now.getMinutes()).padStart(2,"0");
     const line=(code,imo,h,ins,ok)=>{
