@@ -12925,7 +12925,7 @@ const InspPeek={
     const items=this.items,isDefs=this.kind==="defs",body=$("#ipk-body");
     this.photos=[];
     $("#ipk-jump").style.display="none";
-    body.innerHTML=!items.length?`<div class="ipk-none">${isDefs?"缺失紀錄總表":"正面評價/優秀案例"}找不到這次檢查的資料。</div>`
+    body.innerHTML=!items.length?`<div class="ipk-none">${isDefs&&InspPeek.r&&InspPeek.r.apcisFill?`這筆是從 APCIS 補登，只有缺失數（${esc(String(InspPeek.r.ndef))} 項），缺失內容還沒補。`:`${isDefs?"缺失紀錄總表":"正面評價/優秀案例"}找不到這次檢查的資料。`}</div>`
       :isDefs?this.defTable(items):this.posTable(items);
     body.scrollTop=0;
   },
@@ -13162,6 +13162,74 @@ const ShipRisk={
     pass(false);pass(true);
     return {rows:res,miss:res.filter(x=>x.st==="miss").length,diff:res.filter(x=>x.st==="diff").length,ok:res.filter(x=>x.st==="ok").length,at:v.apcisAt||"",start};
   },
+  /* ── 2026-12-30 使用者：過往漏登的 PSC 直接從 APCIS 一鍵補登 ──
+     只開放 2025 年以前（2026 年起要走船上線上填單，才有缺失內容和報告）；
+     APCIS 只有日期、港口、缺失數、滯留，缺失內容要另外補。寫入前先問雲端，別台電腦已建的不重複。 */
+  FILL_BEFORE:Date.UTC(2026,0,1),_filling:false,_cmpOnly:null,_fillL:[],
+  canFill(x){return this.canEdit()&&x.st==="miss"&&x.t<this.FILL_BEFORE;},
+  _port(p){
+    const m=String(p||"").trim().match(/^(.*?)\s*\(([^()]*)\)\s*$/);if(!m)return String(p||"").trim();
+    const al={"viet nam":"Vietnam","korea, republic of":"South Korea","republic of korea":"South Korea","korea":"South Korea","russian federation":"Russia","hong kong, china":"Hong Kong","hong kong (china)":"Hong Kong","united states of america":"USA"};
+    const c=al[m[2].trim().toLowerCase()]||m[2].trim(),v=`${m[1].trim()}, ${c}`;
+    return (typeof PORTS!=="undefined"&&PORTS.find(q=>q.toLowerCase()===v.toLowerCase()))||v;
+  },
+  _hasDefs(r){const t=this._pd(r.date);return (App.defs||[]).some(d=>d.ship===r.ship&&/PSC/i.test(String(d.itype||""))&&Math.abs(this._pd(d.date)-t)<=2*864e5);},
+  _missOf(only){
+    const src=(this.editing?this.draft:this.data.ships)||{},out=[];
+    (only?[only]:this.ships().map(s=>s.code)).forEach(c=>{const r=this.apcisCmp(c,src[c]);if(r)r.rows.forEach(x=>{if(this.canFill(x))out.push({code:c,d:x.a.d,n:x.a.n,det:!!x.a.det,place:this._port(x.a.place)});});});
+    return out;
+  },
+  fillOne(code,d,btn){
+    const l=this._missOf(code).filter(x=>x.d===d).slice(0,1);if(!l.length)return;
+    if(btn){btn.disabled=true;btn.textContent="補登中…";}
+    this._fill(l).then(()=>this.showCmp(this._cmpOnly||undefined));
+  },
+  openFill(only){
+    this._fillL=this._missOf(only);const L=this._fillL;if(!L.length)return;
+    document.getElementById("rkCmpBody").innerHTML=`<h4 style="margin:4px 0 6px;color:var(--navy)">⚡ 一次補登 ${L.length} 筆過往 PSC 檢查紀錄</h4>
+      <p class="hint" style="margin:0 0 8px;line-height:1.7">港口可以直接改；不要補的取消勾選。APCIS 沒有檢查員和缺失內容，<b>有缺失的只會先記缺失數</b>，內容之後再補。</p>
+      <div class="tblwrap" style="overflow-x:auto"><table class="tbl rkc-t"><thead><tr><th><input type="checkbox" id="rkf-all" checked aria-label="全選" style="width:18px;height:18px"></th><th>船名</th><th>檢查日期</th><th>港口, 國家</th><th>缺失數</th><th>滯留</th></tr></thead><tbody>
+      ${L.map((x,i)=>`<tr><td><input type="checkbox" class="rkf-c" data-i="${i}" checked aria-label="補登這筆" style="width:18px;height:18px"></td><td><b>${esc(shipFullLabel(x.code))}</b></td><td style="font-family:var(--mono)">${esc(normDateSlash(x.d))}</td><td><input class="rkf-p" data-i="${i}" value="${esc(x.place)}" aria-label="港口" style="width:230px;padding:5px 7px"></td><td>${x.n} 項${x.n?` <span class="hint">內容待補</span>`:""}</td><td>${x.det?`<b style="color:#b3261e">滯留</b>`:"否"}</td></tr>`).join("")}</tbody></table></div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px"><button type="button" class="btn primary" id="rkf-go">✓ 建立 ${L.length} 筆</button><button type="button" class="btn" id="rkf-back">← 返回比對</button></div>`;
+    const go=document.getElementById("rkf-go"),cs=[...document.querySelectorAll(".rkf-c")],all=document.getElementById("rkf-all");
+    const cnt=()=>{const n=cs.filter(c=>c.checked).length;go.textContent=`✓ 建立 ${n} 筆`;go.disabled=!n;all.checked=n===cs.length;};
+    cs.forEach(c=>c.onchange=cnt);all.onchange=()=>{cs.forEach(c=>c.checked=all.checked);cnt();};
+    document.getElementById("rkf-back").onclick=()=>this.showCmp(this._cmpOnly||undefined);
+    go.onclick=async()=>{
+      const pick=cs.filter(c=>c.checked).map(c=>Object.assign({},L[+c.dataset.i],{place:document.querySelector(`.rkf-p[data-i="${c.dataset.i}"]`).value.trim()}));
+      const bad=pick.find(x=>!x.place||!isValidPort(x.place));if(bad){toast(`⚠ ${shipFullLabel(bad.code)} ${normDateSlash(bad.d)} 的港口要寫成「港口, 國家」`,true);return;}
+      go.disabled=true;go.textContent="補登中…";
+      if(await this._fill(pick))this.showCmp(this._cmpOnly||undefined);else cnt();
+    };
+  },
+  async _fill(list){
+    if(this._filling)return false;
+    if(!this.canEdit()){toast("⚠ 補登僅限 Owner／管理員操作",true);return false;}
+    if(typeof Cloud==="undefined"||!Cloud.enabled()){toast("⚠ 需要連上雲端才能補登，避免和別台電腦重複建立",true);return false;}
+    this._filling=true;
+    try{
+      let cloud;
+      try{const codes=[...new Set(list.map(x=>x.code))];cloud=(await Cloud.api(`sync_insp?select=id,payload&payload->>itype=eq.PSC&payload->>ship=in.(${codes.map(encodeURIComponent).join(",")})&limit=1000`)||[]).map(r=>Object.assign({},r.payload,{id:r.id}));}
+      catch(e){toast("⚠ 讀不到雲端的檢查紀錄，先不建立，請稍後再試",true);return false;}
+      const local=new Set((App.insp||[]).map(r=>String(r.id))),by=typeof Audit!=="undefined"?Audit.user():"",add=[],skip=[];
+      list.forEach(x=>{
+        const t=this._pd(x.d);
+        if(cloud.some(r=>!local.has(String(r.id))&&r.ship===x.code&&Math.abs(this._pd(r.date)-t)<=2*864e5)){skip.push(x);return;}
+        if(!this._missOf(x.code).some(y=>y.d===x.d)){skip.push(x);return;}
+        const rec={id:App.nextInspId(),ship:x.code,vtype:((typeof SHIPINFO!=="undefined"?SHIPINFO:[]).find(s=>s.code===x.code)||{}).vtype||"tanker",itype:"PSC",date:normDateSlash(x.d),dateTo:"",loc:x.place,inspector:"",unit:"",ndef:x.n,npos:0,flagType:"",detain:x.det?"Y":"",_impAt:Date.now(),_impBy:by,apcisFill:true};
+        App.insp.push(rec);add.push(rec);
+      });
+      if(add.length){
+        App.saveAll();try{Cloud.flushNow();}catch(e){}
+        try{if(App.refreshMeta)App.refreshMeta();}catch(e){}
+        try{Audit.log("新增","檢查紀錄",`APCIS 補登 ${add.length} 筆：${add.map(r=>r.ship+" "+r.date).join("、")}`);}catch(e){}
+        try{this.render();}catch(e){}try{Ov.render();}catch(e){}
+      }
+      const nd=add.filter(r=>+r.ndef>0).length;
+      toast((add.length?`✓ 已補登 ${add.length} 筆 PSC 檢查紀錄${nd?`，其中 ${nd} 筆的缺失內容待補`:""}`:"沒有建立新紀錄")+(skip.length?`；⚠ ${skip.length} 筆別台電腦已建立，請按「載入最新資料」`:""),!!skip.length);
+      return true;
+    }finally{this._filling=false;}
+  },
   cmpCell(code,v){if(!document.getElementById("rk-cmp-css"))this.showCmp("__css__");const c=this.apcisCmp(code,v);if(!c)return `<span class="hint">—</span>`;
     if(!c.rows.length)return `<span class="hint" title="APCIS 沒有讀到這艘船的檢查歷史">未讀到 APCIS 檢查</span>`;
     const b=c.miss?`<span class="rk-cmp bad">❗ 漏登 ${c.miss}</span>`:c.diff?`<span class="rk-cmp warn">⚠ 不一致 ${c.diff}</span>`:`<span class="rk-cmp ok">✓ 對上 ${c.ok}</span>`;
@@ -13169,20 +13237,21 @@ const ShipRisk={
   showCmp(only){
     if(!document.getElementById("rk-cmp-css")){const st=document.createElement("style");st.id="rk-cmp-css";st.textContent=`.rk-cmp{display:inline-block;border-radius:99px;padding:2px 9px;font-size:12px;font-weight:700;border:1px solid transparent;cursor:pointer;background:#eef4f9;color:#1a4c75}
 .rk-cmp.bad{background:#fdecea;color:#b3261e;border-color:#f3b8b1}.rk-cmp.warn{background:#fff4e6;color:#a4520f;border-color:#f1cf9f}.rk-cmp.ok{background:#e6f4ec;color:#1e7a46;border-color:#b9dfc8}
-button.rk-cmpb{border:0;background:none;padding:0;cursor:pointer}.rkc-t td,.rkc-t th{font-size:12.5px;white-space:nowrap}.rkc-t tr.miss td{background:#fdf1ef}.rkc-t tr.diff td{background:#fff8ee}.rkc-t tr.old td,.rkc-t tr.fu td{color:#8795a3}
-@media(max-width:700px){#rkCmpModal .modal{max-width:100%!important;margin:0}.rkc-t td,.rkc-t th{font-size:12px}}`;document.head.appendChild(st);}
+button.rk-cmpb{border:0;background:none;padding:0;cursor:pointer}.rkc-t td,.rkc-t th{font-size:12.5px;white-space:nowrap}.rkc-t tr.miss td{background:#fdf1ef}.rkc-t tr.diff td{background:#fff8ee}.rkc-t tr.old td,.rkc-t tr.fu td{color:#8795a3}.btn.rkf-b{background:#d97a2b;border-color:#d97a2b;color:#fff;font-weight:700}.btn.rkf-b:disabled{opacity:.6}@media(max-width:1000px){.btn.rkf-b{min-height:40px;padding:6px 12px}}
+@media(max-width:700px){#rkCmpModal .modal{max-width:100%!important;margin:0}.rkc-t td,.rkc-t th{font-size:12px}.rkc-t.rkc-m td:last-child,.rkc-t.rkc-m th:last-child{position:sticky;right:0;background:#fff;box-shadow:-6px 0 8px -6px rgba(20,40,60,.25)}.rkc-t.rkc-m tr.miss td:last-child{background:#fdf1ef}.rkc-t.rkc-m tr.diff td:last-child{background:#fff8ee}.rkc-t.rkc-m .rkf-b{display:block;margin-top:4px}}`;document.head.appendChild(st);}
     if(only==="__css__")return;
+    this._cmpOnly=only||null;
     let m=document.getElementById("rkCmpModal");if(!m){m=document.createElement("div");m.className="modal-bg";m.id="rkCmpModal";m.innerHTML=`<div class="modal" style="max-width:980px"><div class="mh"><h3>📋 APCIS 檢查歷史 ↔ 系統 PSC 檢查紀錄</h3><button class="x" onclick="document.getElementById('rkCmpModal').classList.remove('show')">✕</button></div><div class="mb" id="rkCmpBody"></div></div>`;document.body.appendChild(m);}
-    const src=(this.editing?this.draft:this.data.ships)||{};const codes=only?[only]:this.ships().map(s=>s.code).filter(c=>{const r=this.apcisCmp(c,src[c]);return r&&(r.miss||r.diff);});
+    const src=(this.editing?this.draft:this.data.ships)||{};const codes=only?[only]:this.ships().map(s=>s.code).filter(c=>{const r=this.apcisCmp(c,src[c]);return r&&(r.miss||r.diff);});const fAll=only?0:this._missOf().length;
     const ST={miss:["❗ 系統沒有","miss"],diff:["⚠ 不一致","diff"],ok:["✓ 對上","ok"],fu:["複查（不另登錄）","fu"],old:["系統資料開始前","old"]};
     const fd=s=>{const t=this._pd(s);if(isNaN(t))return esc(s||"");const d=new Date(t);return `${d.getUTCFullYear()}/${d.getUTCMonth()+1}/${d.getUTCDate()}`;};
     const st0=this._sysStart();
-    const body=codes.map(c=>{const r=this.apcisCmp(c,src[c]);if(!r)return "";
-      return `<h4 style="margin:12px 0 6px;color:var(--navy)">${esc(shipFullLabel(c))}　<span class="hint">APCIS ${r.rows.length} 筆・查詢 ${esc(r.at||"")}</span>　${r.miss?`<span class="rk-cmp bad">❗ 漏登 ${r.miss}</span>`:""} ${r.diff?`<span class="rk-cmp warn">⚠ 不一致 ${r.diff}</span>`:""}</h4>
-      <div class="tblwrap" style="overflow-x:auto"><table class="tbl rkc-t"><thead><tr><th>APCIS 日期</th><th>港口</th><th>類型</th><th>APCIS 缺失／滯留</th><th>系統紀錄</th><th>結果</th></tr></thead><tbody>
+    const body=codes.map(c=>{const r=this.apcisCmp(c,src[c]);if(!r)return "";const nf=r.rows.filter(x=>this.canFill(x)).length;
+      return `<h4 style="margin:12px 0 6px;color:var(--navy)">${esc(shipFullLabel(c))}　<span class="hint">APCIS ${r.rows.length} 筆・查詢 ${esc(r.at||"")}</span>　${r.miss?`<span class="rk-cmp bad">❗ 漏登 ${r.miss}</span>`:""} ${r.diff?`<span class="rk-cmp warn">⚠ 不一致 ${r.diff}</span>`:""}${nf>1?`　<button type="button" class="btn sm rkf-b" onclick="ShipRisk.openFill('${c}')">⚡ 這艘一次補登 ${nf} 筆</button>`:""}</h4>
+      <div class="tblwrap" style="overflow-x:auto"><table class="tbl rkc-t rkc-m"><thead><tr><th>APCIS 日期</th><th>港口</th><th>類型</th><th>APCIS 缺失／滯留</th><th>系統紀錄</th><th>結果</th></tr></thead><tbody>
       ${r.rows.map(x=>`<tr class="${x.st}"><td style="font-family:var(--mono)">${fd(x.a.d)}</td><td>${esc(x.a.place)}</td><td>${esc(x.a.type)}</td><td>${x.a.n} 項${x.a.det?`・<b style="color:#b3261e">滯留</b>`:""}</td>
-        <td>${x.s?`${esc(x.s.date)}・${esc(x.s.ndef||"0")} 項${String(x.s.detain||"").toUpperCase().startsWith("Y")?"・滯留":""}${x.dn?` <b style="color:#a4520f">（缺失數不同）</b>`:""}${x.dt?` <b style="color:#a4520f">（滯留不同）</b>`:""}`:`<span class="hint">—</span>`}</td><td><b>${ST[x.st][0]}</b></td></tr>`).join("")}</tbody></table></div>`;}).join("");
-    document.getElementById("rkCmpBody").innerHTML=`<p class="hint" style="margin:0 0 6px;line-height:1.7">APCIS 只有 <b>Tokyo MOU 區域</b>的港口國檢查，所以只找「APCIS 有、系統沒有」（日期差 2 天內算同一次）。複查（Follow-up）系統通常不另外登錄，不算漏登；系統 PSC 資料從 ${st0?fd(new Date(st0).toISOString()):"—"} 開始，更早的不比對。漏登的請通知船上補登，補登後這裡會自動變成 ✓。</p>`+(body||`<p style="font-weight:700;color:#1e7a46">✓ 沒有漏登或不一致的紀錄。</p>`);
+        <td>${x.s?`${esc(x.s.date)}・${esc(x.s.ndef||"0")} 項${String(x.s.detain||"").toUpperCase().startsWith("Y")?"・滯留":""}${x.dn?` <b style="color:#a4520f">（缺失數不同）</b>`:""}${x.dt?` <b style="color:#a4520f">（滯留不同）</b>`:""}${x.s.apcisFill?`<div class="hint">APCIS 補登${+x.s.ndef&&!this._hasDefs(x.s)?"・缺失內容待補":""}</div>`:""}`:`<span class="hint">—</span>`}</td><td><b>${ST[x.st][0]}</b>${this.canFill(x)?`　<button type="button" class="btn sm rkf-b" onclick="ShipRisk.fillOne('${c}','${esc(x.a.d)}',this)">＋ 補登</button>`:x.st==="miss"&&this.canEdit()?`<div class="hint">請船上線上填單</div>`:""}</td></tr>`).join("")}</tbody></table></div>`;}).join("");
+    document.getElementById("rkCmpBody").innerHTML=`<p class="hint" style="margin:0 0 6px;line-height:1.7">APCIS 只有 <b>Tokyo MOU 區域</b>的港口國檢查，所以只找「APCIS 有、系統沒有」（日期差 2 天內算同一次）。複查（Follow-up）系統通常不另外登錄，不算漏登；系統 PSC 資料從 ${st0?fd(new Date(st0).toISOString()):"—"} 開始，更早的不比對。<b>2025 年以前</b>漏登的可以按「＋ 補登」直接建立檢查紀錄；2026 年起的請船上線上填單，才有缺失內容和報告。補好後這裡會自動變成 ✓。</p>${fAll>1?`<button type="button" class="btn rkf-b" style="margin:4px 0 2px" onclick="ShipRisk.openFill()">⚡ 全船隊一次補登 ${fAll} 筆（2025 年以前）</button>`:""}`+(body||`<p style="font-weight:700;color:#1e7a46">✓ 沒有漏登或不一致的紀錄。</p>`);
     m.classList.add("show");
   },
   /* 其他頁面（檢查管控等）在船名旁標示 Tokyo MOU 高風險船 */
@@ -44484,7 +44553,7 @@ window.addEventListener("DOMContentLoaded",async()=>{
     inspView(kind,r){
       const isDefs=kind==="defs",word=isDefs?"缺失":"正面評價",items=InspPeek.itemsOf(kind,r);
       InspPeek.r=r;InspPeek.kind=kind;InspPeek.items=items;InspPeek.photos=[];
-      const html=!items.length?`<div class="ipk-none">${isDefs?"缺失紀錄總表":"正面評價/優秀案例"}找不到這次檢查的資料。</div>`:isDefs?InspPeek.defTable(items):InspPeek.posTable(items);
+      const html=!items.length?`<div class="ipk-none">${isDefs&&InspPeek.r&&InspPeek.r.apcisFill?`這筆是從 APCIS 補登，只有缺失數（${esc(String(InspPeek.r.ndef))} 項），缺失內容還沒補。`:`${isDefs?"缺失紀錄總表":"正面評價/優秀案例"}找不到這次檢查的資料。`}</div>`:isDefs?InspPeek.defTable(items):InspPeek.posTable(items);
       const n=+(isDefs?r.ndef:r.npos)||0;
       const cnt=n===items.length?`檢查紀錄 ${n} 筆，${word}紀錄 ${items.length} 筆，數量相符`:`<span style="color:var(--bad);font-weight:700">⚠ 檢查紀錄寫 ${n} 筆，${word}紀錄實際找到 ${items.length} 筆，數量不符</span>`;
       return {t:`${shipFullLabel(r.ship)}　${r.itype||""}${r.remote&&isOnboardVisit(r.itype)?"（🖥 遠端訪船）":""}　${inspDateText(r)}`, /* 2026-12-03 遠端訪船在明細標題也標出來 */short:`${r.ship} ${inspDateText(r)}`,
@@ -48761,6 +48830,8 @@ body.mob #a2-card td.c9,body.mob #a2-card td.c5,body.mob #a2-card td.c8{display:
   /* 2026-11-27 使用者：上面只放「還要處理的」，已轉入／已回覆／已分享這種做完的不用列 */
   const FLOW=[["todo","待處理（還沒轉入）","r",d=>Air.statusText(d)==="待處理"],["nodef","缺失還沒轉入","a",d=>nDef(d)>0&&!!d.usedInsp&&!d.usedDef],
     ["pend","對外回覆未轉入","a",pend],["noshare","還沒分享自查","a",d=>nDef(d)>0&&!shared(d)&&!d.noShare],["done","全部處理完成","g",d=>STEPS(d).every(([l,s])=>s!==0)]];
+  /* 2026-12-30 給「海技審核」紅字用：跟處理流程 ①～④ 卡片同一個算法（分享、回覆資料讀到了才算） */
+  Air._a2flowN=()=>FLOW.map((x,i)=>[x,i]).filter(([x])=>x[0]!=="done"&&!(x[0]==="noshare"&&!Air._shareIds)&&!(x[0]==="pend"&&!Air._replyPend)).map(([x,i])=>["①②③④"[i]+" "+x[1],(App.air||[]).filter(x[3]).length]);
   let KW="",FL=null,curV=null,LIM=100,ROWS=[];
   /* 篩選：關鍵字、期間（月曆）、流程 */
   const _f=Air.filtered;
@@ -49864,7 +49935,7 @@ body.tn.sp-on table.cl-t.cl-x1 td:nth-child(6) .cl-det{max-width:none!important}
     return (r.types||[]).some(k=>{const x=(App.insp||[]).find(i=>i.id===ids[k]);if(!x)return true;
       return x.date!==date||String(x.dateTo||"")!==dTo||String(x.inspector||"")!==String(r.inspector||"")||String(x.loc||"")!==String(r.psn||"")||(k==="onboard visit"&&!!x.remote!==!!r.remote);});};
   const newItems=r=>(r.defs||[]).some(d=>d.importedDefId==null)||(r.best||[]).some(b=>(b.category||b.brief||b.people)&&b.importedPosId==null)||basicChanged(r);
-  const stOf=r=>r.draft?"draft":!r.imported?"ready":(newItems(r)||iaImpStale(r)||iaImpStaleOld(r))?"upd":"done";
+  const stOf=r=>r.draft?"draft":!r.imported?"ready":(newItems(r)||iaImpStale(r)||iaImpStaleOld(r))?"upd":"done";Q._iaqStOf=stOf; /* 2026-12-30 海技審核紅字共用 */
   const ST={ready:["待匯入","or"],upd:["有更新，要重新匯入","pu"],draft:["草稿（督導還沒送出）","gy"],done:["已匯入","gr"]};
   /* ── 📅 期間 ── */
   function ymLabel(){if(!S.f&&!S.t)return "全部期間";if(S.f===S.t)return S.f.replace("-"," 年 ")+" 月";if(S.f&&S.t&&S.f.slice(0,4)===S.t.slice(0,4)&&S.f.endsWith("-01")&&S.t.endsWith("-12"))return S.f.slice(0,4)+" 整年";return (S.f||"最早").replace("-","/")+" ～ "+(S.t||"最新").replace("-","/");}
@@ -53150,7 +53221,7 @@ const HvpqTodo={
       if(sh)this.put([...sh.querySelectorAll("a[data-i]")].find(a=>/HVPQ/.test(a.textContent)));
       /* 手機：選單收在「更多」裡，所以「更多」也要有紅字 */
       const mb=document.querySelector('#mobBar button[data-k="4"]');
-      if(mb){let b=mb.querySelector(".bd");const n=this.n();if(!n){if(b)b.remove();}else{if(!b){b=document.createElement("b");b.className="bd";mb.appendChild(b);}if(b.textContent!==String(n))b.textContent=n;if(b.title!==this.tip())b.title=this.tip();}}
+      if(mb){let b=mb.querySelector(".bd");const rv=window.RvTodo?RvTodo.total():0,n=this.n()+rv;if(!n){if(b)b.remove();}else{if(!b){b=document.createElement("b");b.className="bd";mb.appendChild(b);}if(b.textContent!==String(n))b.textContent=n;const tp=[this.n()?this.tip():"",rv?`海技審核 ${rv} 項`:""].filter(Boolean).join("；");if(b.title!==tp)b.title=tp;}}
     }catch(e){console.warn("HvpqTodo.paint",e);}
   }
 };
@@ -53166,5 +53237,118 @@ window.HvpqTodo=HvpqTodo; // hvpq.html 用 window.parent.HvpqTodo 回報
     HvpqTodo.paint();HvpqTodo.refresh();if(++k>=20)clearInterval(iv);},1500);
   setInterval(()=>{if(!document.hidden)HvpqTodo.refresh();},60*1000); // 自己有 5 分鐘節流
   document.addEventListener("visibilitychange",()=>{if(!document.hidden)HvpqTodo.refresh();});
+})();
+</script>
+
+<style id="rvtodo-css">
+/* 2026-12-30 海技審核下拉：每一項右邊紅字＋下面一行小字說明是哪些 */
+#tnav .tn-dd a[data-rv]{flex-wrap:wrap;row-gap:1px}
+#tnav .tn-dd a[data-rv]>.tn-bdg{margin-left:auto}
+#tnav .tn-dd .rv-why{max-width:360px}
+.rv-why{flex:0 0 100%;order:9;font-size:12px;line-height:1.45;color:#a5432f;font-weight:400;white-space:normal}
+#mobSheet a[data-rv]{flex-wrap:wrap;row-gap:2px}
+#mobSheet a[data-rv]>.rv-b{background:#c0392b;color:#fff;border-radius:9px;font-size:12px;line-height:20px;padding:0 8px;font-weight:700}
+</style>
+<script>
+/* ════════ 2026-12-30 海技審核：每一項有公司要處理的都顯示紅字，「海技審核」旁邊顯示加總 ════════
+   規則：紅字＝點進去後那一頁「要處理」的卡片加起來，小字寫是哪幾張卡片，所以一定對得上。
+     填單紀錄／審核：處理流程 ①～④；Follow Up：船上補傳、待採用；審核佇列：待審核；
+     內部檢查匯入：待匯入＋有更新＋船上回報待套用；US VGP年報：已送出等公司確認＋公司確認中。
+   船上還沒做的（草稿、退回中、追蹤中）不算。只讀雲端，不寫任何東西；只有海技（Owner／管理員，Manager 分身除外）看得到。 */
+const RvTodo={
+  vgp:null,ia:null,vAt:0,iAt:0,busy:false,_c:new Map(),
+  can(){return HvpqTodo.can();},
+  ITEMS:[["t","air","nav-air-badge"],["x","__air_followup__","nav-fu-badge"],["x","__air_queue__","nav-cq-badge"],["t","intaudit","air-ia-badge"],["x","__vgp__","nav-vgp-badge"]],
+  /* 每一項的明細 [[卡片名稱,數字],…] */
+  parts(){
+    const P={};if(!this.can())return P;
+    try{if(typeof Air!=="undefined"&&Air._a2flowN)P["nav-air-badge"]=Air._a2flowN();}catch(e){}
+    try{if(typeof Air!=="undefined"&&Air._fuShipPendList)P["nav-fu-badge"]=[["船上補傳，待採用",Air._fuShipPendList().reduce((s,o)=>s+o.n,0)]];}catch(e){}
+    const q=document.getElementById("nav-cq-badge");P["nav-cq-badge"]=[["待審核",q&&q.style.display!=="none"?parseInt(q.textContent)||0:0]];
+    if(this.ia)P["air-ia-badge"]=[["待匯入",this.ia.ready],["有更新，要重新匯入",this.ia.upd],["船上回報待套用",this.ia.apply]];
+    if(this.vgp)P["nav-vgp-badge"]=[["已送出，等公司確認",this.vgp.sub],["公司確認中",this.vgp.chk]];
+    Object.keys(P).forEach(k=>P[k]=P[k].filter(x=>x[1]>0));
+    return P;
+  },
+  sum(L){return (L||[]).reduce((a,x)=>a+x[1],0);},
+  why(L){return (L||[]).map(x=>`${x[0]} ${x[1]}`).join("・");},
+  total(){const P=this.parts();return this.can()?Object.values(P).reduce((a,L)=>a+this.sum(L),0):0;},
+  /* US VGP年報頁面回報（按確認、退回後馬上變） */
+  setVgp(o){this.vgp={sub:+o.sub||0,chk:+o.chk||0};this.vAt=Date.now();this.paint();},
+  countIa(rows,apply){
+    const st=typeof IntAuditQueue!=="undefined"&&IntAuditQueue._iaqStOf;if(!st)return;
+    const n={ready:0,upd:0,apply:apply};rows.forEach(r=>{const k=st(r);if(k==="ready"||k==="upd")n[k]++;});this.ia=n;
+  },
+  async loadVgp(){
+    const c=await Cloud.api("app_db?select=cur:payload->>cur&k=eq.vgp_cfg")||[];let y=+(c[0]&&c[0].cur);
+    if(!y){const b=await Cloud.api("app_db?select=year:payload->>year&k=eq.vgp_base_idx")||[];y=b[0]&&+b[0].year?+b[0].year+1:0;}
+    if(!y)return;
+    const d=await Cloud.api(`app_db?select=k,st:payload->>st&k=like.vgp_ar_${y}_*&limit=200`)||[];
+    this.vgp={sub:d.filter(x=>x.st==="sub").length,chk:d.filter(x=>x.st==="chk").length};this.vAt=Date.now();
+  },
+  /* 登錄單先看更新時間，只重抓有變的，不會每次都下載全部 */
+  async loadIa(){
+    const T=IntAuditQueue.TABLE,L=await Cloud.api(`${T}?select=id,updated_at&order=id.desc&limit=500`)||[],need=L.filter(x=>!this._c.has(x.id)||this._c.get(x.id).u!==String(x.updated_at));
+    for(let i=0;i<need.length;i+=60){const R=await Cloud.api(`${T}?select=id,payload&id=in.(${need.slice(i,i+60).map(x=>encodeURIComponent(x.id)).join(",")})`)||[];
+      const u=new Map(need.map(x=>[String(x.id),String(x.updated_at)]));R.forEach(r=>this._c.set(r.id,{u:u.get(String(r.id)),r:Object.assign({},r.payload,{id:r.id})}));}
+    const ids=new Set(L.map(x=>x.id));[...this._c.keys()].forEach(k=>{if(!ids.has(k))this._c.delete(k);});
+    const b=await Cloud.api("intaudit_replies?select=id,a:payload->>appliedAt&status=eq.reviewed&limit=2000").catch(()=>[])||[];
+    this.countIa([...this._c.values()].map(x=>x.r),b.filter(x=>!x.a).length);this.iAt=Date.now();
+  },
+  async refresh(force){
+    if(!this.can()||typeof Cloud==="undefined"||!Cloud.enabled()||this.busy)return;
+    const old=t=>force||Date.now()-t>=5*60*1000;if(!old(this.vAt)&&!old(this.iAt))return;
+    this.busy=true;
+    try{if(old(this.vAt)){try{await this.loadVgp();}catch(e){console.warn("RvTodo vgp",e);}} // 讀不到就維持原本的數字
+      if(old(this.iAt)){try{await this.loadIa();}catch(e){console.warn("RvTodo ia",e);}}}
+    finally{this.busy=false;}
+    this.paint();
+  },
+  /* 側邊欄對應項目放徽章；上方選單沿用 TopNav.sync 自動帶過去並加總 */
+  badge(k,v,id,n){
+    let b=document.getElementById(id);
+    if(!b){const s=document.querySelector(k==="t"?`#sidebar .nav-item[data-tab="${v}"]`:`#sidebar .nav-item[data-external="${v}"]`);if(!s)return;
+      b=document.createElement("span");b.id=id;b.style.cssText="display:none;background:#d97a2b;color:#fff;font-size:10px;font-weight:800;border-radius:10px;padding:1px 6px;margin-left:auto";s.appendChild(b);}
+    const t=n?String(n):"";if(b.textContent!==t)b.textContent=t;const d=n?"":"none";if(b.style.display!==d)b.style.display=d;
+  },
+  line(a,L){
+    let w=a.querySelector(".rv-why");const t=this.why(L);if(!t){if(w)w.remove();return;}
+    if(!w){w=document.createElement("span");w.className="rv-why";a.appendChild(w);}if(w.textContent!==t)w.textContent=t;
+  },
+  paint(){
+    try{
+      const P=this.parts(),mi=TopNav.MENU.findIndex(m=>m.id==="rv");if(mi<0)return;const dd=TopNav.MENU[mi].dd,it=document.querySelector(`#tnav .tn-it[data-i="${mi}"]`);
+      const all=[];
+      this.ITEMS.forEach(([k,v,id])=>{
+        const L=P[id];if(id!=="nav-cq-badge"&&(L||!this.can()))this.badge(k,v,id,this.sum(L));
+        const j=dd.findIndex(d=>d[k]===v);if(j<0)return;if(this.sum(L))all.push(dd[j].lbl.replace(/^[^\u4e00-\u9fffA-Za-z]+/,"").replace(/\u3000/g," ")+" "+this.sum(L));
+        const a=it&&it.querySelector(`.tn-dd a[data-j="${j}"]`);if(!a)return;a.dataset.rv=id;
+        if(!a.querySelector("[data-sub]")){const s=document.createElement("span");s.className="tn-bdg";s.dataset.sub=id;s.style.display="none";a.appendChild(s);}
+        this.line(a,L);
+      });
+      const tb=it&&it.querySelector(`[data-bdg="${mi}"]`),tip=all.length?"公司要處理："+all.join("、"):"";if(tb&&tb.title!==tip)tb.title=tip;
+      /* 手機「更多」選單 */
+      const sh=document.getElementById("mobSheet");
+      if(sh)this.ITEMS.forEach(([k,v,id])=>{const d=dd.find(d=>d[k]===v);if(!d)return;const a=[...sh.querySelectorAll("a[data-i]")].find(a=>a.dataset.rv===id||a.textContent.replace(/[^\u4e00-\u9fffA-Za-z]/g,"").startsWith(d.lbl.replace(/[^\u4e00-\u9fffA-Za-z]/g,"")));if(!a)return;
+        a.dataset.rv=id;const n=this.sum(P[id]);let b=a.querySelector(".rv-b");if(!n){if(b)b.remove();}else{if(!b){b=document.createElement("span");b.className="rv-b";const s=a.querySelector("small");a.insertBefore(b,s||null);}if(b.textContent!==String(n))b.textContent=n;}
+        this.line(a,P[id]);});
+      TopNav.sync();
+    }catch(e){console.warn("RvTodo.paint",e);}
+  }
+};
+window.RvTodo=RvTodo; // vgp-annual.html 用 window.parent.RvTodo 回報
+(function(){
+  const later=(()=>{let t=0;return()=>{clearTimeout(t);t=setTimeout(()=>HvpqTodo.paint(),120);};})();
+  const p=HvpqTodo.paint;HvpqTodo.paint=function(){RvTodo.paint();return p.apply(this,arguments);}; // 紅字一起重畫（含手機「更多」）
+  const r=HvpqTodo.refresh;HvpqTodo.refresh=function(f){RvTodo.refresh(f);return r.apply(this,arguments);};
+  if(typeof Air!=="undefined"&&Air.renderList){const o=Air.renderList;Air.renderList=function(){const x=o.apply(this,arguments);later();return x;};}
+  if(typeof AirQueue!=="undefined"&&AirQueue.setBadges){const o=AirQueue.setBadges;AirQueue.setBadges=function(){const x=o.apply(this,arguments);later();return x;};}
+  if(typeof IntAuditQueue!=="undefined"){
+    /* 匯入頁讀完資料 → 直接用同一批資料重算，匯入後馬上變少 */
+    const o=IntAuditQueue.refresh;IntAuditQueue.refresh=async function(){const x=await o.apply(this,arguments);
+      if(Array.isArray(this.all)&&RvTodo.can()){RvTodo.countIa(this.all,(this.replyAll||[]).filter(y=>y.status==="reviewed"&&!(y.payload&&y.payload.appliedAt)).length);later();}return x;};
+    IntAuditQueue.pollBadge=async function(){return RvTodo.refresh();};
+  }
+  if(typeof TopNav!=="undefined"){const o=TopNav.toggleDD;TopNav.toggleDD=function(){RvTodo.paint();return o.apply(this,arguments);};}
 })();
 </script>
